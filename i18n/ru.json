@@ -975,8 +975,5 @@
  "Save the PIN": "Сохранить PIN-код",
  "Remove the PIN": "Удалить PIN-код",
  "Lock": "Заблокировать",
- "Set a PIN under Options to lock categories.": "Задайте PIN-код в разделе «Параметры», чтобы блокировать категории.",
- "Vertical zoom": "Вертикальное увеличение",
- "4-way zoom": "Увеличение в 4 направлениях",
- "Default": "По умолчанию"
+ "Set a PIN under Options to lock categories.": "Задайте PIN-код в разделе «Параметры», чтобы блокировать категории."
 }

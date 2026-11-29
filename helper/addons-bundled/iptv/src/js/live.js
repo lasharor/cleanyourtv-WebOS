@@ -74,8 +74,7 @@ var LIVE = (function () {
   var NX = { on: false, left: 0, t: 0, r: null, seq: null },
     SL = { at: 0, warn: false },
     SLEEPS = [0, 15, 30, 60, 90, 120],
-    FIT = ['', 'original', '16x9', '4x3', 'vertZoom', 'allDirZoom'],
-    fitSent = ''; /* the TV's own aspect ratio, set through the service ('': the viewer's own) */
+    FIT = ['contain', 'cover', 'fill'];
   var START_MS = 15000,
     STALL_MS = 8000;
   function lesc(s) {
@@ -1940,19 +1939,15 @@ var LIVE = (function () {
   }
   function fitOf() {
     var m = fitAll()[fitKey()];
-    return FIT.indexOf(m) > 0 ? m : '';
+    return FIT.indexOf(m) > 0 ? m : 'contain';
   }
-  /* the video is drawn by the TV's player under the page: its format is the TV's aspect ratio, which the service sets for the launcher */
   function applyFit() {
-    var m = cur ? fitOf() : '';
-    if (m === fitSent) return;
-    fitSent = m;
-    api(LIVE_API + '/aspect', { mode: m || 'restore' }).catch(function () {});
+    if (video) video.style.objectFit = fitOf();
   }
   function setFit(m) {
     var a = fitAll();
     delete a[fitKey()];
-    if (m) a[fitKey()] = m;
+    if (m !== 'contain') a[fitKey()] = m;
     var ks = Object.keys(a);
     while (ks.length > 300) delete a[ks.shift()];
     try {
@@ -1961,11 +1956,7 @@ var LIVE = (function () {
     applyFit();
   }
   function fitName(m) {
-    return m === '16x9'
-      ? '16:9'
-      : m === '4x3'
-        ? '4:3'
-        : t(m === 'original' ? 'Original' : m === 'vertZoom' ? 'Vertical zoom' : m === 'allDirZoom' ? '4-way zoom' : 'Default');
+    return t(m === 'cover' ? 'Zoom' : m === 'fill' ? 'Stretch' : 'Original');
   }
   function sleepLeft() {
     return SL.at ? Math.max(1, Math.ceil((SL.at - Date.now()) / 60000)) : 0;
@@ -2420,10 +2411,6 @@ var LIVE = (function () {
     saveVodPos();
     if (NX.on) stopNext();
     closePin();
-    if (fitSent) {
-      fitSent = '';
-      api(LIVE_API + '/aspect', { mode: 'restore' }).catch(function () {}); /* the viewer's own format again outside Live TV */
-    }
     setSleep(0);
     LK.open = false; /* the PIN is asked again next time */
     MG.open = false;

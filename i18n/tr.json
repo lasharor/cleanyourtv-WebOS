@@ -941,8 +941,5 @@
  "Save the PIN": "PIN kodunu kaydet",
  "Remove the PIN": "PIN kodunu kaldır",
  "Lock": "Kilitle",
- "Set a PIN under Options to lock categories.": "Kategorileri kilitlemek için Seçenekler’de bir PIN ayarlayın.",
- "Vertical zoom": "Dikey yakınlaştırma",
- "4-way zoom": "4 yönlü yakınlaştırma",
- "Default": "Varsayılan"
+ "Set a PIN under Options to lock categories.": "Kategorileri kilitlemek için Seçenekler’de bir PIN ayarlayın."
 }

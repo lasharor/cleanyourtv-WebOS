@@ -758,40 +758,6 @@ run(async () => {
     );
     pipes = [];
     ok((await sx.set(0)).error && (await sx.list()).tracks.length === 0, 'subtitles: nothing playing, nothing to list or switch');
-    // the picture format: the TV's aspect ratio for the launcher; the viewer's own value is kept first and put back with 'restore'
-    const asp = require(path.join(root, 'helper', 'addons-bundled', 'iptv', 'aspect.js')),
-      aspFile = path.join(process.env.CYTV_LIVE_DIR, 'aspect.test.json'),
-      acalls = [];
-    let tvValue = '4x3';
-    const ax = asp.create({
-      luna: async (uri, p) => {
-        acalls.push([uri.split('/').pop(), p]);
-        if (/getSystemSettings/.test(uri)) return { returnValue: true, settings: { arcPerApp: tvValue } };
-        tvValue = p.settings.arcPerApp;
-        return { returnValue: true };
-      },
-      file: aspFile,
-    });
-    ok(
-      (await ax.set('allDirZoom')).ok &&
-        tvValue === 'allDirZoom' &&
-        acalls[1][1].app_id === 'com.webos.app.home' &&
-        acalls[1][1].category === 'aspectRatio' &&
-        JSON.parse(fs.readFileSync(aspFile, 'utf8')).arcPerApp === '4x3',
-      "picture format: set for the launcher, after keeping the viewer's own value"
-    );
-    await ax.set('vertZoom');
-    ok(
-      JSON.parse(fs.readFileSync(aspFile, 'utf8')).arcPerApp === '4x3',
-      "picture format: a second change keeps the first value, not Live TV's own"
-    );
-    ok(
-      (await ax.set('restore')).mode === '4x3' && tvValue === '4x3' && !fs.existsSync(aspFile),
-      "picture format: restore puts the viewer's value back"
-    );
-    acalls.length = 0;
-    ok((await ax.set('restore')).ok && acalls.length === 0, 'picture format: nothing changed, nothing to put back');
-    ok((await ax.set('cover')).error && (await ax.set()).error, 'picture format: an unknown format is refused');
     // the phone page's own script: it must parse, and its PIN check must keep its backslash through the page template
     const mui = require(path.join(root, 'helper', 'addons-bundled', 'iptv', 'manage.js')),
       mhtml = mui.page(k => k, 'en'),

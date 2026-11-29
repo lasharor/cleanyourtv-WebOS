@@ -1014,8 +1014,5 @@
  "Save the PIN": "Guardar el PIN",
  "Remove the PIN": "Quitar el PIN",
  "Lock": "Bloquear",
- "Set a PIN under Options to lock categories.": "Configure un PIN en Opciones para bloquear categorías.",
- "Vertical zoom": "Zoom vertical",
- "4-way zoom": "Zoom en 4 direcciones",
- "Default": "Predeterminado"
+ "Set a PIN under Options to lock categories.": "Configure un PIN en Opciones para bloquear categorías."
 }
