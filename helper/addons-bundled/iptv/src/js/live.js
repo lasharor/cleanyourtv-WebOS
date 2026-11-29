@@ -61,7 +61,8 @@ var LIVE = (function () {
     seekTo = 0,
     vodG = -1,
     forceG = -1,
-    vodTick = 0;
+    vodTick = 0,
+    osdHeld = false; /* the banner stays up (radio, a paused film) */
   var START_MS = 15000,
     STALL_MS = 8000;
   function lesc(s) {
@@ -156,6 +157,7 @@ var LIVE = (function () {
     if (cur === -1) {
       /* a film the viewer paused is not a stall; while it plays, its place is kept every 10 s and the banner's time follows */
       if (++vodTick % 10 === 0) saveVodPos();
+      if (osdHeld && !video.paused) showOsd(); /* played again (Play on the remote, or play() answering late): the banner goes in 5 s */
       if ($('lv-osd').classList.contains('on')) fillOsd();
       if (video.paused && !video.ended) {
         lastProgressAt = Date.now();
@@ -511,7 +513,10 @@ var LIVE = (function () {
     layer('lv-osd', true);
     clearTimeout(osdT);
     var c = byNum[cur];
-    if (c && (c.fl & 8 || (c.num === -1 && video && video.paused))) return; /* radio has no picture; a paused film shows where it is */
+    /* radio has no picture; a film the viewer paused shows where it is. A film that is still starting counts as playing: its video is
+       paused until the first picture, and the banner would never go. */
+    osdHeld = !!(c && (c.fl & 8 || (c.num === -1 && video && video.paused && started && !pend && !failed)));
+    if (osdHeld) return;
     osdT = setTimeout(function () {
       layer('lv-osd', false);
     }, 5500);
