@@ -692,6 +692,72 @@ run(async () => {
         live.manageSet({ kind: 'movie', names: ['Action'], locked: true }) === '',
       'PIN: four digits are kept; anything else is refused'
     );
+    // subtitles inside a film's file: listed from the pipeline's sourceInfo or the player's log, switched on the film's pipeline
+    const sb = require(path.join(root, 'helper', 'addons-bundled', 'iptv', 'subtitles.js'));
+    ok(
+      JSON.stringify(
+        sb.fromInfo({ sourceInfo: { programInfo: [{ subtitleTrackInfo: [{ language: 'ru', type: 'text' }, { language: 'en' }] }] } })
+      ) === '[{"i":0,"lang":"ru"},{"i":1,"lang":"en"}]' && sb.fromInfo({ returnValue: true }) === null,
+      'subtitles: the tracks of a sourceInfo, with their language'
+    );
+    const logText = [
+      'x starfish smp.api handleSubtitleTrackInfo {"uid":"_A", "msg":"trackNo[1] event[1|fr|0|taglist|0]"}',
+      'x starfish smp.api handleSubtitleTrackInfo {"uid":"_A", "msg":"trackNo[0] event[0|fr|0|taglist|0]"}',
+      'x starfish smp.api handleSubtitleTrackInfo {"uid":"_A", "msg":"trackNo[0] event[0|fr|0|taglist|0]"}',
+      'x starfish smp.api handleSubtitleTrackInfo {"uid":"_B", "msg":"trackNo[0] event[0|en|0|taglist|0]"}',
+    ].join('\n');
+    ok(
+      JSON.stringify(sb.fromLog(logText, '_A')) === '[{"i":0,"lang":"fr"},{"i":1,"lang":"fr"}]',
+      "subtitles: the player's log, one film's tracks once each"
+    );
+    const calls = [],
+      logf = path.join(process.env.CYTV_LIVE_DIR, 'messages.test');
+    fs.writeFileSync(logf, logText);
+    let pipes = [
+      { type: 'cirmc', id: '_X' },
+      { type: 'media', id: '_A', appId: 'com.webos.app.home' },
+    ];
+    const sx = sb.create({
+      luna: async (uri, p, o) => {
+        calls.push([uri.split('/').pop(), p, o && o.appId]);
+        return /getActivePipelines/.test(uri) ? pipes : { returnValue: true };
+      },
+      run: async () => ({ out: '{"returnValue":true}\n{"sourceInfo":{"subtitleTrackInfo":[{"language":"de"}]}}\n' }),
+      logFile: logf,
+      sleep: async () => {},
+    });
+    r = { j: await sx.list() };
+    ok(r.j.tracks.length === 2 && r.j.on === -1, 'subtitles: a playing film lists its tracks from the log');
+    calls.length = 0;
+    r = { j: await sx.set(1) };
+    ok(
+      r.j.ok &&
+        calls[1][0] === 'selectTrack' &&
+        calls[1][1].index === 1 &&
+        calls[1][1].mediaId === '_A' &&
+        calls[1][2] === 'com.webos.app.home' &&
+        calls[2][0] === 'setSubtitleEnable' &&
+        calls[2][1].enable === true &&
+        (await sx.list()).on === 1,
+      "subtitles: a track is chosen on the film's pipeline, as the launcher, and shown"
+    );
+    calls.length = 0;
+    await sx.set(-1);
+    ok(calls.length === 2 && calls[1][0] === 'setSubtitleEnable' && calls[1][1].enable === false, 'subtitles: -1 hides them');
+    ok((await sx.set(99)).error && (await sx.set('1')).error, 'subtitles: a bad track number is refused');
+    let n = 0;
+    const sw = sb.create({
+      luna: async () => (++n > 2 ? pipes.concat([{ type: 'media', id: '_C' }]) : pipes),
+      run: async () => ({ out: '{"returnValue":true}\n{"sourceInfo":{"subtitleTrackInfo":[{"language":"de"}]}}\n' }),
+      logFile: logf,
+      sleep: async () => {},
+    });
+    ok(
+      (await sw.watch()) === '_C' && JSON.stringify((await sw.list()).tracks) === '[{"i":0,"lang":"de"}]',
+      'subtitles: a film that starts is read while it loads'
+    );
+    pipes = [];
+    ok((await sx.set(0)).error && (await sx.list()).tracks.length === 0, 'subtitles: nothing playing, nothing to list or switch');
     // the phone page's own script: it must parse, and its PIN check must keep its backslash through the page template
     const mui = require(path.join(root, 'helper', 'addons-bundled', 'iptv', 'manage.js')),
       mhtml = mui.page(k => k, 'en'),

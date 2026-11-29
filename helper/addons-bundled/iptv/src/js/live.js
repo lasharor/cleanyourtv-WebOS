@@ -224,6 +224,7 @@ var LIVE = (function () {
       }
       seekTo = 0;
       setTimeout(applyTrackPrefs, 800);
+      setTimeout(loadLgSubs, 1200);
     });
     /* tracks can come after the metadata (HLS): the chosen language again, and the banner says the menu has them */
     try {
@@ -1311,6 +1312,7 @@ var LIVE = (function () {
   }
   function playVod(r, seq) {
     saveVodPos();
+    api(LIVE_API + '/subtitles/watch', {}).catch(function () {}); /* the service reads the file's subtitles while it loads */
     vodG = L.g;
     var k = vodKey(r);
     byNum[-1] = {
@@ -2023,14 +2025,47 @@ var LIVE = (function () {
       out.push({ i: i, lang: a[i].language || '', name: trackName(a[i], i, t('Track')), on: !!a[i].enabled });
     return out;
   }
+  /* the subtitles of the video element (HLS); else those inside the file (an MKV's), which the TV's player draws itself: the service
+     lists them and switches them (LGS, for the stream playing: gen) */
+  var LGS = { gen: -1, tracks: [], on: -1, tries: 0 };
   function textList() {
     var tt = video && video.textTracks,
       out = [];
-    if (!tt || !tt.length) return out;
-    for (var i = 0; i < tt.length; i++)
-      if (tt[i].kind === 'subtitles' || tt[i].kind === 'captions')
-        out.push({ i: i, lang: tt[i].language || '', name: trackName(tt[i], i, t('Subtitles')), on: tt[i].mode === 'showing' });
-    return out;
+    if (tt && tt.length)
+      for (var i = 0; i < tt.length; i++)
+        if (tt[i].kind === 'subtitles' || tt[i].kind === 'captions')
+          out.push({ i: i, lang: tt[i].language || '', name: trackName(tt[i], i, t('Subtitles')), on: tt[i].mode === 'showing' });
+    if (out.length || LGS.gen !== gen) return out;
+    return lgNames(LGS.tracks).map(function (x) {
+      return { i: x.i, lang: x.lang, name: x.name, on: LGS.on === x.i, lg: true, nth: x.nth };
+    });
+  }
+  /* two tracks of one language (often the forced lines, then every line) are told apart by a number */
+  function lgNames(list) {
+    var count = {},
+      seen = {};
+    list.forEach(function (x) {
+      count[x.lang] = (count[x.lang] || 0) + 1;
+    });
+    return list.map(function (x, j) {
+      var n = (seen[x.lang] = (seen[x.lang] || 0) + 1),
+        base = trackName({ language: x.lang }, j, t('Subtitles'));
+      return { i: x.i, lang: x.lang, nth: n, name: count[x.lang] > 1 ? base + ' ' + n : base };
+    });
+  }
+  function loadLgSubs() {
+    var g = gen;
+    api(LIVE_API + '/subtitles').then(
+      function (r) {
+        if (g !== gen) return;
+        LGS = { gen: g, tracks: (r && r.tracks) || [], on: r && r.on >= 0 ? r.on : -1, tries: LGS.gen === g ? LGS.tries + 1 : 1 };
+        /* the player's log can come a moment after the picture: asked again a few times */
+        if (!LGS.tracks.length && LGS.tries < 4) setTimeout(loadLgSubs, 2500);
+        else applyTrackPrefs();
+        if (M.open) drawMenu();
+      },
+      function () {}
+    );
   }
   function pickAudio(i) {
     var a = video && video.audioTracks;
@@ -2042,6 +2077,24 @@ var LIVE = (function () {
   }
   function pickText(i) {
     /* -1: no subtitles */
+    var tl = textList();
+    if (tl.length && tl[0].lg) {
+      var pk = null;
+      tl.forEach(function (x) {
+        if (x.i === i) pk = x;
+      });
+      LGS.on = i;
+      api(LIVE_API + '/subtitles', { track: i }).then(
+        function (r) {
+          if (r && r.error) toastL(t(r.error));
+        },
+        function () {}
+      );
+      try {
+        localStorage.setItem('live.slang', pk ? pk.lang + (pk.nth > 1 ? '#' + pk.nth : '') : 'off');
+      } catch (e) {}
+      return;
+    }
     var tt = video && video.textTracks;
     if (!tt) return;
     for (var j = 0; j < tt.length; j++)
@@ -2069,7 +2122,20 @@ var LIVE = (function () {
         })
       )
         pickText(-1);
-    } else if (sl) for (x = 0; x < tl.length; x++) if (tl[x].lang === sl && !tl[x].on) pickText(tl[x].i);
+    } else if (sl) {
+      /* 'fr#2': the second French track (of the file's subtitles); else the first of that language */
+      var want = sl.split('#'),
+        nth = +(want[1] || 1),
+        hit = null,
+        first = null;
+      for (x = 0; x < tl.length; x++)
+        if (tl[x].lang === want[0]) {
+          if (!first) first = tl[x];
+          if ((tl[x].nth || 1) === nth) hit = tl[x];
+        }
+      hit = hit || first;
+      if (hit && !hit.on) pickText(hit.i);
+    }
   }
 
   /* Manage your content: a code and a QR code for the phone page; the TV reads its channels again once the page changed them */

@@ -8,6 +8,8 @@ const http = require('http'),
 const nc = require('../../netcompat'),
   { URL, URLSearchParams } = nc;
 const manageUi = require('./manage');
+// subtitles inside a film's file, shown by the TV's player (see subtitles.js)
+const subs = require('./subtitles').create({ luna: require('../../luna'), run: require('../../exec').run });
 const P = require('../../paths'),
   fetch = require('../../fetch'),
   web = require('../../web'),
@@ -1410,6 +1412,16 @@ async function handle(req, res, u, body) {
       source: settings.stalker ? 'stalker' : settings.playlistUrl ? (xtreamOf(settings.playlistUrl) ? 'xtream' : 'm3u') : '',
     });
   // films and series of an Xtream account: ?kind=movie|series, &cat=<category id> for its items, /info?kind=…&id=… for one of them
+  // subtitles of the file playing: GET → {tracks: [{i, lang}], on}; POST {track} (-1: none); POST /watch when a film starts
+  if (u === '/api/live/subtitles' && req.method === 'GET') return json(await subs.list());
+  if (u === '/api/live/subtitles' && req.method === 'POST') {
+    const b = await body(req);
+    return json(await subs.set(b && b.track));
+  }
+  if (u === '/api/live/subtitles/watch' && req.method === 'POST') {
+    subs.watch().catch(() => {});
+    return json({ ok: true });
+  }
   // the parental PIN typed on the TV: {pin} → {ok} or {error}
   if (u === '/api/live/pin' && req.method === 'POST') {
     const b = await body(req);

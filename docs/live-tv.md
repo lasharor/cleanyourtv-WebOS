@@ -143,8 +143,12 @@ Closing Live TV stops the timer.
 
 **Audio language and subtitles.** When a channel, film or episode carries more than one audio language, or subtitles, the Yellow menu shows
 **Audio language** and **Subtitles**; OK steps to the next one (subtitles go Off, then each track, then Off again). The choice is kept and
-picked again on the next film or channel that has the same language. The list is what the TV's player reports for the stream: subtitles
-burned into the picture, or tracks the player does not expose, cannot be chosen.
+picked again on the next film or channel that has the same language. Subtitles come from two places: the stream's own text tracks
+(HLS), or the tracks inside the file of a film or an episode (MKV). The TV's player does not hand the second kind to the page; it draws
+them itself on its own layer, so Live TV asks the service, which switches them on the film's media pipeline (`com.webos.media`
+`selectTrack` and `setSubtitleEnable`, as the launcher). Their list is read while the film loads, or from the player's log. Two tracks of
+one language (often the forced lines, then every line) are shown as **French 1** and **French 2**. Subtitles burned into the picture
+cannot be chosen.
 
 The tabs are **All channels**, **Favourites**, **Recent**, then **Radio**, **Movies** and **Series** when there are any (see
 [Films, series and radio](#films-series-and-radio-xtream-codes)), and one per category of your playlist. Channels show badges for country,
