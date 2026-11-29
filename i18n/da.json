@@ -1785,5 +1785,8 @@
  "Live TV from your own M3U playlist and XMLTV guide: a channel list, a guide and an info banner, with the number buttons to tune, favourites and recent channels. It is a page next to Home, on the green button. It also gives the voice assistant and AI agents one tool, iptv (find a channel, what is on, the guide, favourites, check a stream, reload). With an Xtream Codes address it also has Radio, Movies and Series tabs: films and episodes play with pause, seeking and the place you left them.": "Live TV fra din egen M3U-playliste og XMLTV-guide: en kanalliste, en guide og et infobanner med taltasterne til at skifte kanal, favoritter og seneste kanaler. Det er en side ved siden af Hjem på den grønne knap. Den giver også stemmeassistenten og AI-agenter ét værktøj, iptv (find en kanal, hvad der vises, guiden, favoritter, tjek en stream, genindlæs). Med en Xtream Codes-adresse er der også fanerne Radio, Film og Serier: film og afsnit afspilles med pause, spoling og fortsætter, hvor du slap.",
  "Search in": "Søg i",
  "Red: search elsewhere": "Rød: søg et andet sted",
- "Channels, films and series": "Kanaler, film og serier"
+ "Channels, films and series": "Kanaler, film og serier",
+ "Season": "Sæson",
+ "Specials": "Specialafsnit",
+ "episodes": "afsnit"
 }

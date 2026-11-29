@@ -690,7 +690,8 @@ var LIVE = (function () {
   var STAR = '<svg class="st" viewBox="0 0 24 24"><path d="M12 2l3 7 7 .6-5.3 4.7 1.7 7.2L12 17.8 5.6 21.5l1.7-7.2L2 9.6 9 9z"/></svg>';
   function badges(c) {
     var h = '';
-    if (c.lib && (c.lib.type === 'cat' || c.lib.type === 'series')) return '<div class="bds"><span class="bd">›</span></div>';
+    if (c.lib && (c.lib.type === 'cat' || c.lib.type === 'series' || c.lib.type === 'season'))
+      return '<div class="bds"><span class="bd">›</span></div>';
     if (c.lib && vodPos(vodKey(c))) return '<div class="bds"><span class="bd">' + lesc(clock(vodPos(vodKey(c)))) + '</span></div>';
     if (isFav(c)) h += STAR;
     if (c.q) h += '<span class="bd">' + c.q + '</span>';
@@ -939,13 +940,31 @@ var LIVE = (function () {
           i[5]
         );
       });
-    if (r.episodes)
-      return r.episodes.map(function (e) {
+    if (r.episodes) {
+      var eps = r.episodes.map(function (e) {
         var se = (e[0] ? 'S' + e[0] + ' ' : '') + 'E' + e[1];
         return libRow(kind, 'ep', String(e[3]).split('/').pop(), e[2] || se, r.cover, se + (e[5] ? '  ·  ' + e[5] : ''), e[3], {
           plot: e[4],
+          season: e[0],
         });
       });
+      /* several seasons: a row per season first, its episodes one OK further (they come in season order) */
+      var seasons = [];
+      eps.forEach(function (ep) {
+        var n = ep.lib.extra.season,
+          last = seasons[seasons.length - 1];
+        if (!last || last.n !== n) seasons.push((last = { n: n, eps: [] }));
+        last.eps.push(ep);
+      });
+      if (seasons.length < 2) return eps;
+      return seasons.map(function (x) {
+        var name = x.n ? t('Season') + ' ' + x.n : t('Specials');
+        return libRow(kind, 'season', String(x.n), name, r.cover, x.eps.length + ' ' + t('episodes'), '', {
+          eps: x.eps,
+          plot: r.plot || '',
+        });
+      });
+    }
     return [];
   }
   function libList(k) {
@@ -1010,6 +1029,16 @@ var LIVE = (function () {
     }
     var s = LB[k];
     libTop(k).ci = L.ci;
+    if (ch.lib.type === 'season') {
+      /* the episodes of one season, already read with the series */
+      s.stack.push({ title: s.stack[s.stack.length - 1].title + ' · ' + ch.name, req: '', rows: ch.lib.extra.eps, ci: 0 });
+      Q = '';
+      L.list = listFor(L.g);
+      L.ci = 0;
+      drawList();
+      fetchVisible();
+      return;
+    }
     if (ch.lib.type === 'cat' || ch.lib.type === 'series') {
       s.stack.push({
         title: ch.name,

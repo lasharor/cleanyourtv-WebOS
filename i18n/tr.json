@@ -908,5 +908,8 @@
  "Live TV from your own M3U playlist and XMLTV guide: a channel list, a guide and an info banner, with the number buttons to tune, favourites and recent channels. It is a page next to Home, on the green button. It also gives the voice assistant and AI agents one tool, iptv (find a channel, what is on, the guide, favourites, check a stream, reload). With an Xtream Codes address it also has Radio, Movies and Series tabs: films and episodes play with pause, seeking and the place you left them.": "Kendi M3U oynatma listenizden ve XMLTV rehberinizden canlı TV: kanal listesi, rehber ve bilgi bandı; numara tuşlarıyla kanal değiştirme, favoriler ve son kanallar. Ana ekranın yanında, yeşil düğmedeki bir sayfadır. Ayrıca sesli asistana ve yapay zekâ ajanlarına bir araç verir: iptv (kanal bulma, ne yayında, rehber, favoriler, yayını denetleme, yeniden yükleme). Bir Xtream Codes adresiyle Radyo, Filmler ve Diziler sekmeleri de vardır: filmler ve bölümler duraklatma, ileri-geri sarma ile ve kaldığınız yerden oynatılır.",
  "Search in": "Şurada ara:",
  "Red: search elsewhere": "Kırmızı: başka yerde ara",
- "Channels, films and series": "Kanallar, filmler ve diziler"
+ "Channels, films and series": "Kanallar, filmler ve diziler",
+ "Season": "Sezon",
+ "Specials": "Özel bölümler",
+ "episodes": "bölüm"
 }

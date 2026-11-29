@@ -981,5 +981,8 @@
  "Live TV from your own M3U playlist and XMLTV guide: a channel list, a guide and an info banner, with the number buttons to tune, favourites and recent channels. It is a page next to Home, on the green button. It also gives the voice assistant and AI agents one tool, iptv (find a channel, what is on, the guide, favourites, check a stream, reload). With an Xtream Codes address it also has Radio, Movies and Series tabs: films and episodes play with pause, seeking and the place you left them.": "TV en directo desde tu propia lista M3U y guía XMLTV: una lista de canales, una guía y un rótulo de información, con los botones numéricos para sintonizar, favoritos y canales recientes. Es una página junto al inicio, en el botón verde. También da al asistente de voz y a los agentes de IA una herramienta, iptv (buscar un canal, qué se emite, la guía, favoritos, comprobar una emisión, recargar). Con una dirección Xtream Codes también tiene las pestañas Radio, Películas y Series: las películas y episodios se reproducen con pausa, avance y donde lo dejaste.",
  "Search in": "Buscar en",
  "Red: search elsewhere": "Rojo: buscar en otro sitio",
- "Channels, films and series": "Canales, películas y series"
+ "Channels, films and series": "Canales, películas y series",
+ "Season": "Temporada",
+ "Specials": "Especiales",
+ "episodes": "episodios"
 }

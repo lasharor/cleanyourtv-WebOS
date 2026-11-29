@@ -69,7 +69,8 @@ When the playlist address is an Xtream Codes one (`…/get.php?username=…&pass
 - **Radio**: stations of the account (and of any playlist that marks them `radio="true"`) get their own tab after **Recent**. A station
   keeps its banner on screen, and Up/Down steps through stations only (TV channels step through TV channels only).
 - **Movies** and **Series** are two more tabs. They open on the provider's categories; **OK** opens a category, then a film plays, or a
-  series lists its episodes. **Back** goes up a level. The right side shows the plot, the year, the genre and the length. Nothing is
+  series lists its seasons (one OK further, a season's episodes; a series of one season lists its episodes at once). **Back**
+  goes up a level. The right side shows the plot, the year, the genre and the length. Nothing is
   read until a tab or a category is opened, and an answer is kept for half an hour.
 
 While a film or an episode plays:
