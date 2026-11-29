@@ -620,6 +620,156 @@ run(async () => {
     xs.server.close();
   }
 
+  // the three kinds of access: Xtream Codes fields, an M3U address, a portal with a MAC address
+  {
+    const S = live.settingsFrom;
+    ok(
+      S({ source: 'xtream', server: 'http://p.tv:8080/', username: 'u', password: 'a&b' }).settings.playlistUrl ===
+        'http://p.tv:8080/get.php?username=u&password=a%26b&type=m3u_plus&output=ts' &&
+        S({ source: 'xtream', server: 'http://p.tv/get.php?username=u&password=p' }).settings.playlistUrl ===
+          'http://p.tv/get.php?username=u&password=p' &&
+        !!S({ source: 'xtream', server: 'http://p.tv', username: 'u' }).error &&
+        !!S({ source: 'xtream', server: 'p.tv', username: 'u', password: 'p' }).error,
+      'Xtream fields give the account address (a whole get.php address is taken as it is); missing or bad fields are refused'
+    );
+    const st = S({ source: 'stalker', portal: 'http://p.tv/c/', mac: '00-1a-79-aa-bb-cc', epgUrl: 'x' }).settings;
+    ok(
+      st.stalker.mac === '00:1A:79:AA:BB:CC' &&
+        st.playlistUrl === 'http://p.tv/c/' &&
+        st.epgUrl === '' &&
+        !!S({ source: 'stalker', portal: 'http://p.tv/c/', mac: '00:1A:79' }).error &&
+        !!S({ source: 'stalker', portal: 'ftp://p.tv', mac: '00:1A:79:AA:BB:CC' }).error,
+      'a portal and a MAC address: the MAC is normalised, a bad one is refused'
+    );
+    ok(
+      S({ playlistUrl: 'http://h/l.m3u' }).settings.source === 'm3u' && !!S({ playlistUrl: 'h/l.m3u' }).error,
+      'no source given: an M3U address, as before'
+    );
+    ok(
+      live.stalkerEndpoints('http://p.tv:8080/c/')[0] === 'http://p.tv:8080/portal.php' &&
+        live.stalkerEndpoints('http://p.tv/stalker_portal/c/')[0] === 'http://p.tv/stalker_portal/server/load.php',
+      'a portal is asked at portal.php next to its /c/, or at stalker_portal/server/load.php'
+    );
+    // the setup page offers the three
+    const pi = (await ask('/api/live/pair', 'POST')).j;
+    const sp = await new Promise(resolve =>
+      require('http').get(pi.url.replace(/^http:\/\/[^:/]+/, 'http://127.0.0.1'), r => {
+        let b = '';
+        r.on('data', c => (b += c));
+        r.on('end', () => resolve(b));
+      })
+    );
+    ok(
+      /<option value=xtream>/.test(sp) &&
+        /<option value=m3u>/.test(sp) &&
+        /<option value=stalker>/.test(sp) &&
+        /name=server/.test(sp) &&
+        /name=mac/.test(sp) &&
+        /name=portal/.test(sp),
+      'the setup page offers Xtream Codes, an M3U address and a portal with a MAC address'
+    );
+    const pport = new nc.URL(pi.url).port;
+    ok(
+      (await post('http://127.0.0.1:' + pport + '/set', 'code=' + pi.code + '&source=stalker&portal=http%3A%2F%2Fp.tv%2Fc%2F&mac=bad'))
+        .status === 400,
+      'the setup page refuses a bad MAC address'
+    );
+
+    // a portal end to end: handshake with the MAC, channels with their genres, a stream address asked at play time
+    const seen = { mac: '', auth: [], links: 0 };
+    let tokenOk = 'T1';
+    const ps = await serve((q, r) => {
+      const u = new nc.URL(q.url, 'http://x');
+      r.setHeader('content-type', 'application/json');
+      if (u.pathname !== '/stalker_portal/server/load.php') {
+        r.writeHead(404);
+        return r.end();
+      }
+      seen.mac = decodeURIComponent((/mac=([^;]+)/.exec(q.headers.cookie || '') || [])[1] || '');
+      const a = u.searchParams.get('action'),
+        auth = q.headers.authorization || '';
+      if (a === 'handshake') return r.end(JSON.stringify({ js: { token: tokenOk } }));
+      seen.auth.push(auth);
+      if (auth !== 'Bearer ' + tokenOk) return r.end(JSON.stringify({ js: [] }));
+      if (a === 'get_profile') return r.end(JSON.stringify({ js: { id: 1 } }));
+      if (a === 'get_genres') return r.end(JSON.stringify({ js: [{ id: '3', title: 'Belgique' }] }));
+      if (a === 'get_all_channels')
+        return r.end(
+          JSON.stringify({
+            js: {
+              data: [
+                { id: 2, name: 'Deux', number: '2', cmd: 'ffrt http://localhost/ch/2_', tv_genre_id: '3', xmltv_id: '', logo: '' },
+                {
+                  id: 1,
+                  name: 'Une',
+                  number: '1',
+                  cmd: 'ffrt http://localhost/ch/1_',
+                  tv_genre_id: '3',
+                  xmltv_id: 'une.be',
+                  logo: 'http://l/1.png',
+                },
+                { id: 9, name: 'Radio', number: '9', cmd: 'ffrt http://localhost/ch/9_', tv_genre_id: '3', radio: '1' },
+              ],
+            },
+          })
+        );
+      if (a === 'create_link') {
+        seen.links++;
+        return r.end(
+          JSON.stringify({
+            js: { cmd: 'ffmpeg http://cdn.p.tv/live/' + encodeURIComponent(u.searchParams.get('cmd')) + '?tok=' + tokenOk },
+          })
+        );
+      }
+      r.end('{}');
+    });
+    await ask('/api/live/reset', 'POST');
+    await ask('/api/live/settings', 'POST', { source: 'stalker', portal: ps.url + '/stalker_portal/c/', mac: '00:1a:79:01:02:03' });
+    let pc = [];
+    for (let i = 0; i < 40 && !pc.length; i++) {
+      await sleep(100);
+      pc = (await ask('/api/live/channels')).j.channels || [];
+    }
+    ok(
+      pc.length === 3 &&
+        seen.mac === '00:1A:79:01:02:03' &&
+        pc[0][2] === 'Une' &&
+        pc[0][3] === 'Belgique' &&
+        pc[0][1] === 'une.be' &&
+        pc[2][10] === 8 &&
+        /^\/api\/live\/stalker\/play\?cmd=/.test(pc[0][5]) &&
+        (await ask('/api/live/status')).j.source === 'stalker' &&
+        (await ask('/api/live/channels')).j.lib === false,
+      'a portal: the MAC signs in, the channels come in number order with their genre, radio marked, played through the service'
+    );
+    const playOf = async url => {
+      const x = fake(url);
+      await live.handle(x.req, x.res, url.split('?')[0], async () => ({}));
+      return x.res;
+    };
+    let pr = await playOf(pc[0][5]);
+    ok(
+      pr.code === 302 && pr.headers.location === 'http://cdn.p.tv/live/ffrt%20http%3A%2F%2Flocalhost%2Fch%2F1_?tok=T1',
+      'playing a portal channel asks the portal for its stream address and sends the player there'
+    );
+    tokenOk = 'T2'; // the session expired on the portal: a new handshake, once
+    pr = await playOf(pc[1][5]);
+    ok(pr.code === 302 && /tok=T2$/.test(pr.headers.location), 'an expired portal session is opened again before giving up');
+    await ask('/api/live/reset', 'POST');
+    ok((await playOf(pc[0][5])).code === 404, 'without a portal, the play address answers nothing');
+    // a MAC the portal does not know
+    tokenOk = '';
+    await ask('/api/live/settings', 'POST', { source: 'stalker', portal: ps.url + '/stalker_portal/c/', mac: '00:1A:79:09:09:09' });
+    let pst = {};
+    for (let i = 0; i < 40 && !pst.error; i++) {
+      await sleep(100);
+      pst = (await ask('/api/live/status')).j;
+    }
+    ok(/refused this MAC address/.test(pst.error || ''), 'a MAC address the portal refuses is said so: ' + pst.error);
+    await ask('/api/live/reset', 'POST');
+    ps.server.close();
+  }
+
   // a connection that drops after the headers ends the playlist read with an error, never a hang (issue 5)
   const drop = await serve((q, r) => {
     r.writeHead(200, { 'content-length': '100000' });

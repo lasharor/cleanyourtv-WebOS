@@ -1874,5 +1874,18 @@
  "Movies": "Movies",
  "Series": "Series",
  "Loading...": "Loading...",
- "Nothing here.": "Nothing here."
+ "Nothing here.": "Nothing here.",
+ "Then enter what your provider gave you: Xtream Codes, an M3U address or a portal and MAC address. This page closes by itself.": "Then enter what your provider gave you: Xtream Codes, an M3U address or a portal and MAC address. This page closes by itself.",
+ "What your provider gave you": "What your provider gave you",
+ "Xtream Codes (server, user name, password)": "Xtream Codes (server, user name, password)",
+ "An M3U playlist address": "An M3U playlist address",
+ "A portal and a MAC address (Stalker, MAG)": "A portal and a MAC address (Stalker, MAG)",
+ "Server": "Server",
+ "Portal address": "Portal address",
+ "MAC address": "MAC address",
+ "This TV's MAC address:": "This TV's MAC address:",
+ "The server address must start with http:// or https://": "The server address must start with http:// or https://",
+ "Enter the user name and the password of the account.": "Enter the user name and the password of the account.",
+ "The portal address must start with http:// or https://": "The portal address must start with http:// or https://",
+ "The MAC address is six pairs of letters and digits, like 00:1A:79:12:34:56.": "The MAC address is six pairs of letters and digits, like 00:1A:79:12:34:56."
 }

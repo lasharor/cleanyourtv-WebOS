@@ -1401,7 +1401,9 @@ var LIVE = (function () {
           '</div><b>' +
           lesc(p.code) +
           '</b><div class="small">' +
-          t('Then paste your M3U playlist address. This page closes by itself.') +
+          t(
+            'Then enter what your provider gave you: Xtream Codes, an M3U address or a portal and MAC address. This page closes by itself.'
+          ) +
           '</div>' +
           '<div class="small">' +
           t('This plays your own playlist, not the TV\u2019s tuner. For antenna or cable, add a TV button in Customise.') +

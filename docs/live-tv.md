@@ -24,6 +24,20 @@ From a shell on the TV instead:
 curl -X POST localhost:8765/api/live/settings -d '{"playlistUrl":"http://...","epgUrl":"http://..."}'
 ```
 
+## What your provider gave you
+
+The setup page (opened from the code on the TV) asks which kind of access you have:
+
+- **Xtream Codes**: the server (`http://server:port`), the user name and the password. A whole `get.php?username=…&password=…`
+  address in the server field works too.
+- **An M3U playlist address**.
+- **A portal and a MAC address** (Stalker / Ministra, as on MAG boxes): the portal address (`http://server:port/c/`) and the MAC
+  address registered with the provider. The page shows this TV's own MAC addresses, which some providers register. Channels and their
+  genres come from the portal; each stream address is asked for when the channel plays, because the portal's addresses expire. Films
+  and series of a portal are not read yet.
+
+The guide address (XMLTV) is optional for all three.
+
 ## Films, series and radio (Xtream Codes)
 
 When the playlist address is an Xtream Codes one (`…/get.php?username=…&password=…`), Live TV reads the account from the same server's

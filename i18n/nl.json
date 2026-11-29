@@ -1494,5 +1494,18 @@
  "Movies": "Films",
  "Series": "Series",
  "Loading...": "Laden...",
- "Nothing here.": "Niets hier."
+ "Nothing here.": "Niets hier.",
+ "What your provider gave you": "Wat je provider je gaf",
+ "Xtream Codes (server, user name, password)": "Xtream Codes (server, gebruikersnaam, wachtwoord)",
+ "An M3U playlist address": "Een M3U-afspeellijstadres",
+ "A portal and a MAC address (Stalker, MAG)": "Portaal + MAC-adres (Stalker, MAG)",
+ "Server": "Server",
+ "Portal address": "Portaaladres",
+ "MAC address": "MAC-adres",
+ "This TV's MAC address:": "MAC-adres van deze tv:",
+ "The server address must start with http:// or https://": "Het serveradres moet beginnen met http:// of https://",
+ "Enter the user name and the password of the account.": "Vul de gebruikersnaam en het wachtwoord van het account in.",
+ "The portal address must start with http:// or https://": "Het portaaladres moet beginnen met http:// of https://",
+ "The MAC address is six pairs of letters and digits, like 00:1A:79:12:34:56.": "Het MAC-adres bestaat uit zes paren letters en cijfers, zoals 00:1A:79:12:34:56.",
+ "Then enter what your provider gave you: Xtream Codes, an M3U address or a portal and MAC address. This page closes by itself.": "Vul dan in wat je provider je gaf: Xtream Codes, een M3U-adres of een portaal en MAC-adres. Deze pagina sluit vanzelf."
 }

@@ -925,5 +925,20 @@
  "Movies": "Films",
  "Series": "Séries",
  "Loading...": "Chargement...",
- "Nothing here.": "Rien ici."
+ "Nothing here.": "Rien ici.",
+ "What your provider gave you": "Ce que votre fournisseur vous a donné",
+ "Xtream Codes (server, user name, password)": "Xtream Codes (serveur, utilisateur, mot de passe)",
+ "An M3U playlist address": "Une adresse de playlist M3U",
+ "A portal and a MAC address (Stalker, MAG)": "Portail + adresse MAC (Stalker, MAG)",
+ "Server": "Serveur",
+ "User name": "Nom d'utilisateur",
+ "Password": "Mot de passe",
+ "Portal address": "Adresse du portail",
+ "MAC address": "Adresse MAC",
+ "This TV's MAC address:": "Adresse MAC de cette TV :",
+ "The server address must start with http:// or https://": "L'adresse du serveur doit commencer par http:// ou https://",
+ "Enter the user name and the password of the account.": "Saisissez le nom d'utilisateur et le mot de passe du compte.",
+ "The portal address must start with http:// or https://": "L'adresse du portail doit commencer par http:// ou https://",
+ "The MAC address is six pairs of letters and digits, like 00:1A:79:12:34:56.": "L'adresse MAC compte six paires de lettres et de chiffres, comme 00:1A:79:12:34:56.",
+ "Then enter what your provider gave you: Xtream Codes, an M3U address or a portal and MAC address. This page closes by itself.": "Saisissez ensuite ce que votre fournisseur vous a donné : Xtream Codes, une adresse M3U ou un portail et une adresse MAC. Cette page se ferme toute seule."
 }

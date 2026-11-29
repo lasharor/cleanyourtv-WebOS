@@ -3,6 +3,7 @@
 const http = require('http'),
   https = require('https'),
   fs = require('fs'),
+  os = require('os'),
   crypto = require('crypto');
 const nc = require('../../netcompat'),
   { URL, URLSearchParams } = nc;
@@ -514,7 +515,7 @@ function xtreamOf(playlistUrl) {
     return null;
   }
 }
-const xtOn = () => settings.xtream !== false && !!xtreamOf(settings.playlistUrl || '');
+const xtOn = () => settings.xtream !== false && !settings.stalker && !!xtreamOf(settings.playlistUrl || '');
 const xtUrl = (x, action, extra) =>
   x.base +
   'player_api.php?username=' +
@@ -668,6 +669,192 @@ async function libInfo(x, kind, id) {
   });
 }
 
+// ---- Stalker / Ministra portals: an account tied to a MAC address (the way MAG boxes sign in) ----
+// The portal hands out a session token (handshake), the channels (itv get_all_channels) and, at each play, a short-lived stream
+// address (create_link). Channels are written as an M3U like the Xtream ones; their address is /api/live/stalker/play?cmd=…,
+// which asks the portal for the real address and redirects the TV's player to it.
+const MAG_UA = 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3';
+const STK_PLAY = '/api/live/stalker/play?cmd=';
+const macOf = s => {
+  const m = String(s || '')
+    .trim()
+    .toUpperCase()
+    .replace(/-/g, ':');
+  return /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(m) ? m : '';
+};
+// the addresses a portal answers on: …/stalker_portal/server/load.php, or portal.php next to its /c/
+function stalkerEndpoints(portal) {
+  const u = new URL(portal),
+    base = u.protocol + '//' + u.host,
+    p = u.pathname.replace(/\/+$/, '').replace(/\/(?:c|index\.html|portal\.php)$/i, ''),
+    list = [];
+  if (/\/stalker_portal/i.test(p)) list.push(base + p.replace(/\/stalker_portal.*$/i, '/stalker_portal') + '/server/load.php');
+  list.push(base + p + '/portal.php', base + '/portal.php', base + '/stalker_portal/server/load.php', base + p + '/server/load.php');
+  return list.filter((x, i) => list.indexOf(x) === i);
+}
+let stk = { key: '', ep: '', token: '', at: 0 };
+const tzName = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch (_) {
+    return 'UTC';
+  }
+};
+async function stkGet(st, ep, q, token) {
+  /** @type {Object<string, string>} */
+  const h = {
+    'user-agent': MAG_UA,
+    'x-user-agent': 'Model: MAG250; Link: WiFi',
+    cookie: 'mac=' + encodeURIComponent(st.mac) + '; stb_lang=en; timezone=' + encodeURIComponent(tzName()),
+    referer: st.portal,
+    accept: '*/*',
+  };
+  if (token) h.authorization = 'Bearer ' + token;
+  const text = await readAll(
+    await fetch.open(ep + '?' + q + '&JsHttpRequest=1-xml', {
+      headers: h,
+      idleMs: 20000,
+      statusText: s => 'the portal answered ' + s,
+      unzip: 'header',
+    })
+  );
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    throw new Error('the portal did not answer');
+  }
+}
+async function stkSession(st, fresh) {
+  const key = st.portal + '|' + st.mac;
+  if (!fresh && stk.token && stk.key === key && Date.now() - stk.at < 20 * 60 * 1000) return stk;
+  let err = new Error('the portal did not answer'),
+    refused = null; // a portal that answered without a token says more than the addresses that did not answer at all
+  for (const ep of stalkerEndpoints(st.portal)) {
+    try {
+      const r = await stkGet(st, ep, 'type=stb&action=handshake&token=');
+      const token = r && r.js && r.js.token;
+      if (!token) {
+        refused = new Error('the portal refused this MAC address');
+        continue;
+      }
+      // the profile signs the box in; some portals need it before they list channels, others refuse it: either way, go on
+      try {
+        await stkGet(st, ep, 'type=stb&action=get_profile&hd=1&stb_type=MAG250&auth_second_step=1&not_valid_token=0', token);
+      } catch (_) {}
+      stk = { key, ep, token, at: Date.now() };
+      return stk;
+    } catch (e) {
+      err = e;
+    }
+  }
+  throw refused || err;
+}
+async function stkLive(st) {
+  const s = await stkSession(st, true);
+  const g = await stkGet(st, s.ep, 'type=itv&action=get_genres', s.token),
+    ch = await stkGet(st, s.ep, 'type=itv&action=get_all_channels', s.token);
+  const genre = {};
+  arr(g && g.js).forEach(x => (genre[String(x.id)] = str(x.title)));
+  const data = arr(ch && ch.js && (ch.js.data || ch.js)).filter(c => c && c.cmd && c.name);
+  if (!data.length) throw new Error('the portal lists no channels for this MAC address');
+  data.sort((a, b) => (+a.number || 0) - (+b.number || 0));
+  const out = ['#EXTM3U'];
+  for (const c of data) {
+    out.push(
+      '#EXTINF:-1 tvg-id="' +
+        qattr(c.xmltv_id) +
+        '" tvg-logo="' +
+        qattr(/^https?:\/\//i.test(c.logo || '') ? c.logo : '') +
+        '" group-title="' +
+        qattr(genre[String(c.tv_genre_id)] || '') +
+        '"' +
+        (+c.radio ? ' radio="true"' : '') +
+        ',' +
+        str(c.name).replace(/[\r\n]/g, ' ')
+    );
+    out.push(STK_PLAY + encodeURIComponent(str(c.cmd, 1000)));
+  }
+  const pl = parseM3U(out.join('\n'));
+  pl.src = 'stalker';
+  return pl;
+}
+// the stream address of a channel, asked when it plays (the portal's addresses carry a token that expires)
+async function stkLink(st, cmd) {
+  const ask = async fresh => {
+    const s = await stkSession(st, fresh);
+    const r = await stkGet(
+      st,
+      s.ep,
+      'type=itv&action=create_link&cmd=' + encodeURIComponent(cmd) + '&series=&forced_storage=0&disable_ad=0&download=0',
+      s.token
+    );
+    return str(r && r.js && r.js.cmd, 2000);
+  };
+  let link = '';
+  try {
+    link = await ask(false);
+  } catch (_) {}
+  if (!/https?:\/\//i.test(link)) link = await ask(true).catch(() => ''); // an expired session: a new one, once
+  if (!/https?:\/\//i.test(link)) link = cmd; // some portals put the address itself in cmd
+  const m = link.match(/https?:\/\/\S+/i);
+  if (!m) throw new Error('the portal gave no stream address');
+  return m[0];
+}
+const stalkerOn = () => !!(settings.stalker && settings.stalker.portal && settings.stalker.mac);
+// the MAC addresses of this TV (wired and Wi-Fi), offered on the setup page: many providers register the box's own address
+function tvMacs() {
+  const out = [];
+  try {
+    const ifs = os.networkInterfaces();
+    Object.keys(ifs).forEach(n =>
+      (ifs[n] || []).forEach(a => {
+        const m = macOf(a.mac);
+        if (m && m !== '00:00:00:00:00:00' && !a.internal && out.indexOf(m) < 0) out.push(m);
+      })
+    );
+  } catch (_) {}
+  return out;
+}
+
+// ---- the three kinds of access a provider gives: Xtream Codes, an M3U address, a MAC address portal ----
+// From the setup page or POST /api/live/settings. An Xtream account is stored as its get.php address (read as above); a portal as
+// {portal, mac}, with the portal's address as playlistUrl so that "configured" means the same for all three.
+function settingsFrom(f) {
+  const v = k => String(f[k] || '').trim(),
+    src = v('source') || (v('portal') || v('mac') ? 'stalker' : v('server') ? 'xtream' : 'm3u'),
+    epgUrl = /^https?:\/\//i.test(v('epgUrl')) ? v('epgUrl') : '';
+  if (src === 'xtream') {
+    const server = v('server').replace(/\/+$/, '');
+    if (!/^https?:\/\/[^/\s]+/i.test(server)) return { error: 'The server address must start with http:// or https://' };
+    if (xtreamOf(server)) return { settings: { source: 'xtream', playlistUrl: server, epgUrl } }; // a whole get.php address
+    if (!v('username') || !v('password')) return { error: 'Enter the user name and the password of the account.' };
+    const base = server.replace(/\/(?:get|player_api)\.php.*$/i, '');
+    return {
+      settings: {
+        source: 'xtream',
+        playlistUrl:
+          base +
+          '/get.php?username=' +
+          encodeURIComponent(v('username')) +
+          '&password=' +
+          encodeURIComponent(v('password')) +
+          '&type=m3u_plus&output=ts',
+        epgUrl,
+      },
+    };
+  }
+  if (src === 'stalker') {
+    const portal = v('portal'),
+      mac = macOf(v('mac'));
+    if (!/^https?:\/\/[^/\s]+/i.test(portal)) return { error: 'The portal address must start with http:// or https://' };
+    if (!mac) return { error: 'The MAC address is six pairs of letters and digits, like 00:1A:79:12:34:56.' };
+    return { settings: { source: 'stalker', playlistUrl: portal, stalker: { portal, mac }, epgUrl } };
+  }
+  const url = v('playlistUrl');
+  if (!/^https?:\/\//i.test(url)) return { error: 'The playlist address must start with http:// or https://' };
+  return { settings: { source: 'm3u', playlistUrl: url, epgUrl } };
+}
+
 const clearLib = () => {
   for (const k of Object.keys(libCache)) delete libCache[k];
 };
@@ -679,9 +866,11 @@ async function refresh(force) {
   status = { state: 'loading playlist', error: '' };
   try {
     if (force || !playlist || playlist.v !== 2 || Date.now() - playlist.fetchedAt > REFRESH_MS) {
-      const x = xtOn() && xtreamOf(settings.playlistUrl);
+      const x = !stalkerOn() && xtOn() && xtreamOf(settings.playlistUrl);
       let pl = null;
-      if (x)
+      if (stalkerOn())
+        pl = await stkLive(settings.stalker); // no M3U behind a portal: its error is the error
+      else if (x)
         try {
           pl = await xtLive(x);
           if (!pl.channels.length) pl = null;
@@ -716,17 +905,30 @@ const lanIp = web.lanIp,
   esc = web.esc;
 // in the phone's language (i18n.js); msg is English and translated here too
 const page = (msg, ok, lang) => {
-  const T = x => esc(i18n.tr(lang, x));
+  const T = x => esc(i18n.tr(lang, x)),
+    macs = ok ? [] : tvMacs();
   return `<!doctype html><html lang=${lang}><meta name=viewport content="width=device-width,initial-scale=1"><title>${T('Live TV setup')}</title>
-<style>body{font:18px system-ui,sans-serif;background:#111;color:#eee;max-width:560px;margin:40px auto;padding:0 18px}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0 14px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee}button{background:#f5f6f8;color:#111;font-weight:600;border:0}.m{padding:12px;border-radius:10px;background:${ok ? '#14361f' : '#3a1717'}}</style>
+<style>body{font:18px system-ui,sans-serif;background:#111;color:#eee;max-width:560px;margin:40px auto;padding:0 18px}input,button,select{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0 14px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee}button{background:#f5f6f8;color:#111;font-weight:600;border:0}.h{margin:-8px 0 14px;color:#aaa;font-size:15px}.m{padding:12px;border-radius:10px;background:${ok ? '#14361f' : '#3a1717'}}</style>
 <h2>${T('Live TV setup')}</h2>${msg ? `<p class=m>${T(msg)}</p>` : ''}${
     ok
       ? ''
       : `<form method=post action=/set>
 <label>${T('Code shown on the TV')}</label><input name=code inputmode=numeric autocomplete=off required>
-<label>${T('Playlist address (M3U)')}</label><input name=playlist type=url placeholder="http://..." required>
+<label>${T('What your provider gave you')}</label><select name=source id=src>
+<option value=xtream>${T('Xtream Codes (server, user name, password)')}</option>
+<option value=m3u>${T('An M3U playlist address')}</option>
+<option value=stalker>${T('A portal and a MAC address (Stalker, MAG)')}</option></select>
+<div data-s=xtream><label>${T('Server')}</label><input name=server type=url placeholder="http://server:port">
+<label>${T('User name')}</label><input name=username autocomplete=off autocapitalize=off>
+<label>${T('Password')}</label><input name=password autocomplete=off autocapitalize=off></div>
+<div data-s=m3u><label>${T('Playlist address (M3U)')}</label><input name=playlist type=url placeholder="http://..."></div>
+<div data-s=stalker><label>${T('Portal address')}</label><input name=portal type=url placeholder="http://server:port/c/">
+<label>${T('MAC address')}</label><input name=mac autocomplete=off autocapitalize=characters placeholder="00:1A:79:12:34:56">${
+          macs.length ? `<p class=h>${T("This TV's MAC address:")} ${macs.map(esc).join(', ')}</p>` : ''
+        }</div>
 <label>${T('Guide address (XMLTV, optional)')}</label><input name=epg type=url placeholder="${T("leave empty to use the playlist's")}">
-<button>${T('Save')}</button></form>`
+<button>${T('Save')}</button></form>
+<script>var s=document.getElementById('src');function f(){[].forEach.call(document.querySelectorAll('[data-s]'),function(d){d.style.display=d.getAttribute('data-s')===s.value?'':'none'})}s.onchange=f;f()</script>`
   }`;
 };
 function startPairing() {
@@ -752,10 +954,18 @@ function startPairing() {
           if (++bad >= 5) stopPairing();
           return send(403, page('Wrong code.', false, lg));
         }
-        const url = (f.get('playlist') || '').trim(),
-          epgUrl = (f.get('epg') || '').trim();
-        if (!/^https?:\/\//i.test(url)) return send(400, page('The playlist address must start with http:// or https://', false, lg));
-        settings = { playlistUrl: url, epgUrl: /^https?:\/\//i.test(epgUrl) ? epgUrl : '' };
+        const r = settingsFrom({
+          source: f.get('source'),
+          server: f.get('server'),
+          username: f.get('username'),
+          password: f.get('password'),
+          playlistUrl: f.get('playlist'),
+          portal: f.get('portal'),
+          mac: f.get('mac'),
+          epgUrl: f.get('epg'),
+        });
+        if (r.error) return send(400, page(r.error, false, lg));
+        settings = r.settings;
         writeJson(SETTINGS, settings);
         clearLib();
         playlist = null;
@@ -801,6 +1011,7 @@ async function handle(req, res, u, body) {
       error: status.error,
       pairing: pair ? { url: pair.url, code: pair.code } : null,
       library: xtOn(),
+      source: settings.stalker ? 'stalker' : settings.playlistUrl ? (xtreamOf(settings.playlistUrl) ? 'xtream' : 'm3u') : '',
     });
   // films and series of an Xtream account: ?kind=movie|series, &cat=<category id> for its items, /info?kind=…&id=… for one of them
   if (u === '/api/live/lib' || u === '/api/live/lib/info') {
@@ -864,12 +1075,31 @@ async function handle(req, res, u, body) {
     const b = await body(req);
     return changeState(b) ? json({ returnValue: true }) : json({ error: 'bad request' }, 400);
   }
+  // a portal's channel: its stream address now, for the TV's player
+  if (u === '/api/live/stalker/play') {
+    const cmd = q.get('cmd') || '';
+    if (!stalkerOn() || !cmd) return json({ error: 'no portal' }, 404);
+    try {
+      const to = await stkLink(settings.stalker, cmd);
+      res.writeHead(302, { location: to, 'cache-control': 'no-store' });
+      return res.end();
+    } catch (e) {
+      return json({ error: e.message }, 502);
+    }
+  }
   if (u === '/api/live/probe') {
     // ?key=<channel key>&i=<stream number, 0 is the main one>
     const ch = playlist && playlist.channels.find(c => c.key === q.get('key')),
       i = parseInt(q.get('i') || '0', 10) || 0;
     const url = ch && (i === 0 ? ch.url : (ch.alt[i - 1] || {}).url);
     if (!url) return json({ error: 'no such stream' }, 404);
+    if (url.indexOf(STK_PLAY) === 0) {
+      try {
+        return json(await probeCached(await stkLink(settings.stalker, decodeURIComponent(url.slice(STK_PLAY.length)))));
+      } catch (e) {
+        return json({ reason: 'unreachable' });
+      }
+    }
     return json(await probeCached(url));
   }
   if (u === '/api/live/pair' && req.method === 'POST') return json(startPairing());
@@ -879,8 +1109,9 @@ async function handle(req, res, u, body) {
   }
   if (u === '/api/live/settings' && req.method === 'POST') {
     const b = await body(req);
-    if (typeof b.playlistUrl !== 'string' || !/^https?:\/\//i.test(b.playlistUrl)) return json({ error: 'bad playlist address' }, 400);
-    settings = { playlistUrl: b.playlistUrl, epgUrl: /^https?:\/\//i.test(b.epgUrl || '') ? b.epgUrl : '' };
+    const r = settingsFrom(b && typeof b === 'object' ? b : {});
+    if (r.error) return json({ error: b && b.source ? r.error : 'bad playlist address' }, 400);
+    settings = r.settings;
     if (b.xtream === false) settings.xtream = false; // read the M3U even for an Xtream address (no films, series or API)
     writeJson(SETTINGS, settings);
     clearLib();
@@ -1054,4 +1285,17 @@ async function callTool(name, args) {
 // the add-on's ctx is not needed: this part keeps its own state (it was a part of the service before add-ons, and still answers /api/live/)
 const create = (/** @type {any} */ _ctx) => ({ handle, start, tools: { list: () => [TOOL], call: callTool } });
 
-module.exports = { create, handle, epgCoversNow, parseM3U, parseEpg, probe, derivedEpgUrl, nameKey, xtreamOf, xtM3U };
+module.exports = {
+  create,
+  handle,
+  epgCoversNow,
+  parseM3U,
+  parseEpg,
+  probe,
+  derivedEpgUrl,
+  nameKey,
+  xtreamOf,
+  xtM3U,
+  settingsFrom,
+  stalkerEndpoints,
+};
