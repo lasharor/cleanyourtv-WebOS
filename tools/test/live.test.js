@@ -463,6 +463,163 @@ run(async () => {
     );
   }
 
+  // an Xtream account: live channels and radio from player_api.php instead of the M3U, films and series a level at a time, and the M3U
+  // again when the API does not answer
+  {
+    const J = {
+      get_live_categories: [
+        { category_id: '1', category_name: 'News' },
+        { category_id: '2', category_name: 'Music' },
+      ],
+      get_live_streams: [
+        { num: 2, name: 'Radio One', stream_type: 'radio_streams', stream_id: 20, stream_icon: '', epg_channel_id: '', category_id: '2' },
+        {
+          num: 1,
+          name: 'News "24"',
+          stream_type: 'live',
+          stream_id: 10,
+          stream_icon: 'http://i/x.png',
+          epg_channel_id: 'News24.be',
+          category_id: '1',
+        },
+      ],
+      get_vod_categories: [{ category_id: '7', category_name: 'Action' }],
+      get_vod_streams: [{ stream_id: 100, name: 'Film (2020)', stream_icon: 'c.jpg', rating: '7.25', container_extension: 'mkv' }],
+      get_vod_info: { info: { plot: 'A plot', genre: 'Action', releasedate: '2020-05-01', duration: '01:50:00', movie_image: 'p.jpg' } },
+      get_series_categories: [{ category_id: '9', category_name: 'Drama' }],
+      get_series: [{ series_id: 5, name: 'Show', cover: 's.jpg', rating: '8', releaseDate: '2019-01-01' }],
+      get_series_info: {
+        info: { plot: 'Show plot' },
+        episodes: {
+          2: [{ id: '502', episode_num: 1, title: 'Two-one', container_extension: 'mp4', season: 2, info: { duration: '00:40:00' } }],
+          1: [{ id: '501', episode_num: 1, title: 'One-one', container_extension: 'mp4', season: 1 }],
+        },
+      },
+    };
+    const hits = { m3u: 0, api: [] };
+    let apiUp = true;
+    const xs = await serve((q, r) => {
+      const u = new nc.URL(q.url, 'http://x');
+      if (u.pathname === '/get.php') {
+        hits.m3u++;
+        return r.end('#EXTM3U\n#EXTINF:-1 group-title="G",From M3U\nhttp://127.0.0.1:1/live/u/p/1.ts\n');
+      }
+      if (u.pathname === '/player_api.php' && apiUp && u.searchParams.get('username') === 'u' && u.searchParams.get('password') === 'p&q') {
+        const a = u.searchParams.get('action');
+        hits.api.push(a + (u.searchParams.get('category_id') ? ':' + u.searchParams.get('category_id') : ''));
+        r.setHeader('content-type', 'application/json');
+        return r.end(JSON.stringify(J[a] || []));
+      }
+      r.writeHead(404);
+      r.end();
+    });
+    const xurl = xs.url + '/get.php?username=u&password=p%26q&type=m3u_plus&output=ts';
+    ok(
+      JSON.stringify(live.xtreamOf(xurl)) === JSON.stringify({ base: xs.url + '/', user: 'u', pass: 'p&q', ext: 'ts' }) &&
+        live.xtreamOf('http://h/get.php?username=u&password=p&output=m3u8').ext === 'm3u8' &&
+        live.xtreamOf('http://h/list.m3u') === null &&
+        live.xtreamOf('http://h/get.php?username=u') === null,
+      'an Xtream playlist address gives the account: server, user name, password, stream type'
+    );
+    const chansOf = async () => {
+      let c = [];
+      for (let i = 0; i < 40 && !c.length; i++) {
+        await sleep(100);
+        c = (await ask('/api/live/channels')).j.channels || [];
+      }
+      return c;
+    };
+    await ask('/api/live/reset', 'POST');
+    await ask('/api/live/settings', 'POST', { playlistUrl: xurl, epgUrl: 'http://127.0.0.1:1/none.xml' });
+    const xc = await chansOf(),
+      xj = (await ask('/api/live/channels')).j;
+    ok(
+      xc.length === 2 &&
+        hits.m3u === 0 &&
+        xc[0][2] === 'News "24"' &&
+        xc[0][3] === 'News' &&
+        xc[0][1] === 'News24.be' &&
+        xc[0][4] === 'http://i/x.png' &&
+        xc[0][5] === xs.url + '/live/u/p%26q/10.ts' &&
+        xc[1][2] === 'Radio One' &&
+        xc[1][10] === 8 &&
+        !(xc[0][10] & 8) &&
+        xj.lib === true &&
+        (await ask('/api/live/status')).j.library === true,
+      'Xtream: the live channels come from the API (not the M3U), in the order of the categories, with radio marked as radio'
+    );
+    const same = live.parseM3U(
+      '#EXTM3U\n#EXTINF:-1 tvg-id="News24.be" tvg-logo="http://i/x.png" group-title="News",News "24"\n' + xs.url + '/live/u/p%26q/10.ts\n'
+    );
+    ok(same.channels[0].key === xc[0][6], 'Xtream: a channel keeps the key it has in the M3U, so favourites and recents stay');
+    ok(
+      live
+        .parseM3U('#EXTM3U\n#EXTINF:-1 radio="true" group-title="R",FM\nhttp://h/fm\n#EXTINF:-1,TV\nhttp://h/tv\n')
+        .channels.map(c => c.fl & 8)
+        .join() === '8,0',
+      'a playlist station marked radio="true" is radio'
+    );
+    let r = await ask('/api/live/lib?kind=movie');
+    ok(r.code === 200 && JSON.stringify(r.j.cats) === '[["7","Action"]]', 'films: the categories');
+    r = await ask('/api/live/lib?kind=movie&cat=7');
+    const film = r.j.items && r.j.items[0];
+    ok(
+      film &&
+        film[0] === '100' &&
+        film[1] === 'Film (2020)' &&
+        film[3] === '7.3' &&
+        film[4] === '2020' &&
+        film[5] === xs.url + '/movie/u/p%26q/100.mkv',
+      "films: a category's films with rating, year and the stream address"
+    );
+    r = await ask('/api/live/lib/info?kind=movie&id=100');
+    ok(r.j.plot === 'A plot' && r.j.genre === 'Action' && r.j.year === '2020' && r.j.cover === 'p.jpg', "films: one film's details");
+    r = await ask('/api/live/lib?kind=series&cat=9');
+    ok(
+      r.j.items && r.j.items[0][0] === '5' && r.j.items[0][4] === '2019' && r.j.items[0][5] === '',
+      "series: a category's series, opened later"
+    );
+    r = await ask('/api/live/lib/info?kind=series&id=5');
+    ok(
+      r.j.plot === 'Show plot' &&
+        r.j.episodes.length === 2 &&
+        r.j.episodes[0][0] === 1 &&
+        r.j.episodes[0][3] === xs.url + '/series/u/p%26q/501.mp4' &&
+        r.j.episodes[1][5] === '00:40:00',
+      'series: the episodes in order of season and number, each with its stream address'
+    );
+    const before = hits.api.length;
+    await ask('/api/live/lib?kind=movie&cat=7');
+    ok(hits.api.length === before, 'films and series are kept a while: the same category is not asked again');
+    ok(
+      (await ask('/api/live/lib?kind=movie&cat=../x')).code === 400 && (await ask('/api/live/lib/info?kind=movie')).code === 400,
+      'a bad category or id is refused'
+    );
+    // the API does not answer: the M3U, as before
+    apiUp = false;
+    await ask('/api/live/settings', 'POST', {
+      playlistUrl: xurl.replace('type=m3u_plus', 'type=m3u'),
+      epgUrl: 'http://127.0.0.1:1/none.xml',
+    });
+    let fc = await chansOf();
+    ok(fc.length === 1 && fc[0][2] === 'From M3U' && hits.m3u === 1, 'Xtream: when the API does not answer, the M3U is read');
+    // switched off: the M3U, and no films or series
+    apiUp = true;
+    await ask('/api/live/settings', 'POST', { playlistUrl: xurl, epgUrl: 'http://127.0.0.1:1/none.xml', xtream: false });
+    fc = await chansOf();
+    ok(
+      fc.length === 1 &&
+        hits.m3u === 2 &&
+        (await ask('/api/live/channels')).j.lib === false &&
+        (await ask('/api/live/lib?kind=movie')).code === 404,
+      'Xtream switched off (xtream: false): the M3U only, no films or series'
+    );
+    await ask('/api/live/settings', 'POST', { playlistUrl: xs.url + '/list.m3u' });
+    ok((await ask('/api/live/lib?kind=movie')).code === 404, 'a plain M3U address has no films or series');
+    await ask('/api/live/reset', 'POST');
+    xs.server.close();
+  }
+
   // a connection that drops after the headers ends the playlist read with an error, never a hang (issue 5)
   const drop = await serve((q, r) => {
     r.writeHead(200, { 'content-length': '100000' });

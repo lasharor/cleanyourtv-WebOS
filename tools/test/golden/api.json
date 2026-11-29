@@ -718,6 +718,7 @@
    "configured": false,
    "epg": 0,
    "error": "",
+   "library": false,
    "pairing": null,
    "state": "idle"
   },

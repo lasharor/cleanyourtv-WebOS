@@ -24,6 +24,38 @@ From a shell on the TV instead:
 curl -X POST localhost:8765/api/live/settings -d '{"playlistUrl":"http://...","epgUrl":"http://..."}'
 ```
 
+## Films, series and radio (Xtream Codes)
+
+When the playlist address is an Xtream Codes one (`…/get.php?username=…&password=…`), Live TV reads the account from the same server's
+`player_api.php` instead of the M3U:
+
+- **Live channels** come from the API. Its answer holds only the live channels, while the M3U of many accounts also lists every film and
+  episode (tens of thousands of lines, which can time out on the TV). Channels keep the key they have in the M3U, so favourites and
+  recent channels stay. When the API does not answer, the M3U is read as before.
+- **Radio**: stations of the account (and of any playlist that marks them `radio="true"`) get their own tab after **Recent**. A station
+  keeps its banner on screen, and Up/Down steps through stations only (TV channels step through TV channels only).
+- **Movies** and **Series** are two more tabs. They open on the provider's categories; **OK** opens a category, then a film plays, or a
+  series lists its episodes. **Back** goes up a level. The right side shows the plot, the year, the genre and the length. Nothing is
+  read until a tab or a category is opened, and an answer is kept for half an hour.
+
+While a film or an episode plays:
+
+| Key | Does |
+|---|---|
+| OK, Play/Pause | Pause / play (the banner stays while paused) |
+| Left / Right, Rewind / Forward | Back 10 s / forward 30 s |
+| Back, Stop | Back to the list it was chosen from; the live channel plays again behind it |
+| Up / Down | Show the banner (time played and length) |
+
+The place you left a film or an episode is kept on the TV (the last 60 titles) and it starts there next time; the list shows it as a badge.
+The TV plays films in the formats its own player knows (MP4 almost always, MKV on most models).
+
+To read the M3U of an Xtream address anyway (no films, series or API), set it from a shell with `"xtream": false`:
+
+```sh
+curl -X POST localhost:8765/api/live/settings -d '{"playlistUrl":"http://...","xtream":false}'
+```
+
 ## Turning it off
 
 Live TV is optional. In the manager app, **Live TV** > **Show Live TV** switches it on and off. Off hides it everywhere: the Live TV button and tile in
@@ -49,7 +81,8 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Red | | Search (the TV's keyboard) |
 | Back | Return to the launcher | Clear filters and search, then close the guide |
 
-The tabs are **All channels**, **Favourites**, **Recent** and one per category of your playlist. Channels show badges for country,
+The tabs are **All channels**, **Favourites**, **Recent**, then **Radio**, **Movies** and **Series** when there are any (see
+[Films, series and radio](#films-series-and-radio-xtream-codes)), and one per category of your playlist. Channels show badges for country,
 language and quality when the playlist names them (for example `NL`, `EN`, `HD`). Filters narrow the list by country, language and
 quality; search matches names across all channels. The guide opens on the tab you last chose a channel from (in **All channels** you
 stay in **All channels**), or on the channel's category when that tab does not hold the playing channel.
@@ -101,7 +134,7 @@ The Magic Remote's pointer works on every Live TV screen, with the same actions 
   it is too slow.
 - **Statistics** (Blue) show the resolution, buffer, dropped frames and which stream is playing.
 
-There is no recording and no pause.
+There is no recording, and no pause on live channels (films and episodes have pause and seeking).
 
 ## Where it is stored
 

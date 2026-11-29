@@ -538,6 +538,18 @@ svg.st {
   max-height: 140px;
   overflow: hidden;
 }
+/* a film's or a series' poster (Movies and Series tabs) */
+#lv-detail .lbc {
+  display: block;
+  max-width: 300px;
+  max-height: 420px;
+  margin-top: 24px;
+  border-radius: 24px;
+}
+#lv-detail .card .dd:first-child {
+  margin-top: 0;
+  max-height: 210px;
+}
 #lv-detail .card .pbar {
   margin-top: 20px;
   color: var(--acc);

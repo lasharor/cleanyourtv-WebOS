@@ -135,7 +135,8 @@ const keyOf = (id, name, group) =>
     .slice(0, 10);
 const FL_GEO = 1,
   FL_PART = 2,
-  FL_HEADERS = 4;
+  FL_HEADERS = 4,
+  FL_RADIO = 8; // a radio station (radio="true" in the playlist, or an Xtream radio stream): the page lists it in its own Radio tab
 
 function parseM3U(text) {
   const lines = text.split(/\r?\n/),
@@ -171,6 +172,7 @@ function parseM3U(text) {
         logo: attrs['tvg-logo'] || '',
         country: firstOf(attrs['tvg-country']),
         lang: firstOf(attrs['tvg-language']),
+        radio: /^(?:true|1)$/i.test(attrs.radio || ''),
       };
       const nm = l.slice(l.lastIndexOf(',') + 1).trim();
       if (nm) cur.name = nm;
@@ -213,7 +215,8 @@ function parseM3U(text) {
             fl:
               (/geo-?\s?blocked/i.test(cur.name) ? FL_GEO : 0) |
               (/not\s*24\s*\/\s*7/i.test(cur.name) ? FL_PART : 0) |
-              (headers || /\|[\w-]+=/.test(l) ? FL_HEADERS : 0),
+              (headers || /\|[\w-]+=/.test(l) ? FL_HEADERS : 0) |
+              (cur.radio ? FL_RADIO : 0),
             cc: cur.country.toUpperCase() || ((base.match(/\.([a-z]{2})$/i) || [])[1] || '').toUpperCase(),
             lang: cur.lang,
           };
@@ -491,6 +494,184 @@ function derivedEpgUrl(playlistUrl) {
   return '';
 }
 
+// ---- Xtream Codes API (player_api.php on the playlist's server) ----
+// An Xtream playlist address (…/get.php?username=…&password=…) is an account on a server that also answers player_api.php. The live
+// channels are read from there (JSON, a fraction of the M3U, which on many accounts also lists every film and episode and times out on
+// the TV), and the films, series and radio come from the same place. When the API does not answer, the M3U is read as before.
+function xtreamOf(playlistUrl) {
+  try {
+    const u = new URL(playlistUrl);
+    const us = u.searchParams.get('username'),
+      pw = u.searchParams.get('password');
+    if (!/\/get\.php$/i.test(u.pathname) || !us || !pw) return null;
+    return {
+      base: u.protocol + '//' + u.host + u.pathname.replace(/get\.php$/i, ''),
+      user: us,
+      pass: pw,
+      ext: /^(?:m3u8|hls)$/i.test(u.searchParams.get('output') || '') ? 'm3u8' : 'ts',
+    };
+  } catch (_) {
+    return null;
+  }
+}
+const xtOn = () => settings.xtream !== false && !!xtreamOf(settings.playlistUrl || '');
+const xtUrl = (x, action, extra) =>
+  x.base +
+  'player_api.php?username=' +
+  encodeURIComponent(x.user) +
+  '&password=' +
+  encodeURIComponent(x.pass) +
+  (action ? '&action=' + action : '') +
+  (extra || '');
+// a stream address of the account: kind is live, movie or series
+const xtStream = (x, kind, id, ext) =>
+  x.base + kind + '/' + encodeURIComponent(x.user) + '/' + encodeURIComponent(x.pass) + '/' + encodeURIComponent(String(id)) + '.' + ext;
+async function xtApi(x, action, extra) {
+  const text = await readAll(await get(xtUrl(x, action, extra)));
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    throw new Error('the server did not answer the Xtream API');
+  }
+}
+const arr = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.keys(v).map(k => v[k]) : []);
+const str = (v, n) =>
+  String(v === null || v === undefined ? '' : v)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, n || 200);
+const qattr = s => str(s).replace(/"/g, "'");
+const catOf = s => String(s.category_id !== undefined && s.category_id !== null ? s.category_id : arr(s.category_ids)[0] || '');
+// The live channels and radio of the account, written as the M3U the server would give and read by parseM3U, so that channel keys
+// (favourites, recents), groups and merged qualities are the same as with the playlist address.
+function xtM3U(x, cats, streams) {
+  const name = {},
+    order = {};
+  arr(cats).forEach((c, i) => {
+    name[String(c.category_id)] = str(c.category_name);
+    order[String(c.category_id)] = i;
+  });
+  const list = arr(streams).filter(s => s && s.stream_id !== undefined && s.stream_id !== null);
+  const rank = s => (order[catOf(s)] === undefined ? 1e9 : order[catOf(s)]);
+  list.sort((a, b) => rank(a) - rank(b) || (+a.num || 0) - (+b.num || 0));
+  const out = ['#EXTM3U'];
+  for (const s of list) {
+    const nm = str(s.name);
+    if (!nm) continue;
+    out.push(
+      '#EXTINF:-1 tvg-id="' +
+        qattr(s.epg_channel_id) +
+        '" tvg-name="' +
+        qattr(nm) +
+        '" tvg-logo="' +
+        qattr(s.stream_icon) +
+        '" group-title="' +
+        qattr(name[catOf(s)] || '') +
+        '"' +
+        (s.stream_type === 'radio_streams' ? ' radio="true"' : '') +
+        ',' +
+        nm.replace(/[\r\n]/g, ' ')
+    );
+    out.push(xtStream(x, 'live', s.stream_id, x.ext));
+  }
+  return out.join('\n');
+}
+async function xtLive(x) {
+  const cats = await xtApi(x, 'get_live_categories'),
+    streams = await xtApi(x, 'get_live_streams');
+  const pl = parseM3U(xtM3U(x, cats, streams));
+  pl.src = 'api';
+  return pl;
+}
+
+// Films and series are read when they are opened, one category at a time, and kept for half an hour (at most 40 answers).
+const LIB_MS = 30 * 60 * 1000,
+  libCache = {};
+async function libCached(key, fn) {
+  const c = libCache[key];
+  if (c && Date.now() - c.at < LIB_MS) return c.v;
+  const v = await fn();
+  libCache[key] = { at: Date.now(), v };
+  const keys = Object.keys(libCache);
+  if (keys.length > 40) delete libCache[keys[0]];
+  return v;
+}
+const yearOf = v => (String(v || '').match(/\b(19|20)\d\d\b/) || [''])[0];
+const rateOf = v => {
+  const n = parseFloat(v);
+  return n > 0 ? String(Math.round(n * 10) / 10) : '';
+};
+// kind: movie or series. No category: the categories as [id, name]. A category: its items as [id, name, cover, rating, year, url]
+// (url only for a film; a series is opened with libInfo).
+async function libList(x, kind, cat) {
+  const k = kind === 'series' ? 'series' : 'vod';
+  if (!cat)
+    return libCached(k + ':cats', async () => ({
+      cats: arr(await xtApi(x, 'get_' + k + '_categories'))
+        .map(c => [String(c.category_id), str(c.category_name)])
+        .filter(c => c[0] && c[1]),
+    }));
+  return libCached(k + ':' + cat, async () => {
+    const list = arr(await xtApi(x, k === 'series' ? 'get_series' : 'get_vod_streams', '&category_id=' + encodeURIComponent(cat)));
+    return {
+      items: list
+        .filter(s => s && (k === 'series' ? s.series_id : s.stream_id) !== undefined)
+        .slice(0, 5000)
+        .map(s =>
+          k === 'series'
+            ? [String(s.series_id), str(s.name), str(s.cover, 500), rateOf(s.rating), yearOf(s.releaseDate || s.release_date || s.year), '']
+            : [
+                String(s.stream_id),
+                str(s.name),
+                str(s.stream_icon, 500),
+                rateOf(s.rating),
+                yearOf(s.year || s.releasedate || s.name),
+                xtStream(x, 'movie', s.stream_id, str(s.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4'),
+              ]
+        ),
+    };
+  });
+}
+// A film: {plot, genre, year, duration, cover}. A series: the same and its episodes as [season, number, title, url, plot, duration].
+async function libInfo(x, kind, id) {
+  const series = kind === 'series';
+  return libCached((series ? 'si:' : 'vi:') + id, async () => {
+    const r = await xtApi(x, series ? 'get_series_info' : 'get_vod_info', (series ? '&series_id=' : '&vod_id=') + encodeURIComponent(id));
+    const i = (r && r.info && typeof r.info === 'object' && !Array.isArray(r.info) && r.info) || {};
+    const out = {
+      plot: str(i.plot || i.description, 600),
+      genre: str(i.genre, 80),
+      year: yearOf(i.releasedate || i.releaseDate || i.release_date || i.year),
+      duration: str(i.duration, 20),
+      cover: str(i.movie_image || i.cover_big || i.cover, 500),
+    };
+    if (series) {
+      const eps = [];
+      arr(r && r.episodes).forEach(season =>
+        arr(season).forEach(e => {
+          if (!e || e.id === undefined) return;
+          const ei = (e.info && typeof e.info === 'object' && e.info) || {};
+          eps.push([
+            +e.season || 0,
+            +e.episode_num || 0,
+            str(e.title),
+            xtStream(x, 'series', e.id, str(e.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4'),
+            str(ei.plot, 300),
+            str(ei.duration, 20),
+          ]);
+        })
+      );
+      eps.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      out.episodes = eps.slice(0, 2000);
+    }
+    return out;
+  });
+}
+
+const clearLib = () => {
+  for (const k of Object.keys(libCache)) delete libCache[k];
+};
+
 let refreshing = false;
 async function refresh(force) {
   if (refreshing || !settings.playlistUrl) return;
@@ -498,7 +679,16 @@ async function refresh(force) {
   status = { state: 'loading playlist', error: '' };
   try {
     if (force || !playlist || playlist.v !== 2 || Date.now() - playlist.fetchedAt > REFRESH_MS) {
-      playlist = parseM3U(await readAll(await get(settings.playlistUrl)));
+      const x = xtOn() && xtreamOf(settings.playlistUrl);
+      let pl = null;
+      if (x)
+        try {
+          pl = await xtLive(x);
+          if (!pl.channels.length) pl = null;
+        } catch (_) {
+          pl = null; // the API does not answer: the M3U below
+        }
+      playlist = pl || parseM3U(await readAll(await get(settings.playlistUrl)));
       if (!playlist.channels.length) throw new Error('no channels found in that playlist');
       writeJson(PLAYLIST, playlist);
     }
@@ -567,6 +757,7 @@ function startPairing() {
         if (!/^https?:\/\//i.test(url)) return send(400, page('The playlist address must start with http:// or https://', false, lg));
         settings = { playlistUrl: url, epgUrl: /^https?:\/\//i.test(epgUrl) ? epgUrl : '' };
         writeJson(SETTINGS, settings);
+        clearLib();
         playlist = null;
         epg = null;
         refresh(true);
@@ -609,13 +800,29 @@ async function handle(req, res, u, body) {
       state: status.state,
       error: status.error,
       pairing: pair ? { url: pair.url, code: pair.code } : null,
+      library: xtOn(),
     });
+  // films and series of an Xtream account: ?kind=movie|series, &cat=<category id> for its items, /info?kind=…&id=… for one of them
+  if (u === '/api/live/lib' || u === '/api/live/lib/info') {
+    const x = xtOn() && xtreamOf(settings.playlistUrl),
+      kind = q.get('kind') === 'series' ? 'series' : 'movie',
+      id = q.get(u === '/api/live/lib' ? 'cat' : 'id') || '';
+    if (!x) return json({ error: 'films and series need an Xtream playlist address' }, 404);
+    if (id && !/^[\w.-]{1,40}$/.test(id)) return json({ error: 'bad request' }, 400);
+    if (u === '/api/live/lib/info' && !id) return json({ error: 'bad request' }, 400);
+    try {
+      return json(u === '/api/live/lib' ? await libList(x, kind, id) : await libInfo(x, kind, id));
+    } catch (e) {
+      return json({ error: e.message }, 502);
+    }
+  }
   if (u === '/api/live/channels') {
     if (settings.playlistUrl && (!playlist || playlist.v !== 2)) refresh(false);
     // [number, id, name, group, logo, url, key, country, language, quality, flags, categories, other streams as [url, quality]]
     return json(
       playlist
         ? {
+            lib: xtOn(),
             groups: playlist.groups,
             channels: playlist.channels.map(c => [
               c.num,
@@ -674,7 +881,9 @@ async function handle(req, res, u, body) {
     const b = await body(req);
     if (typeof b.playlistUrl !== 'string' || !/^https?:\/\//i.test(b.playlistUrl)) return json({ error: 'bad playlist address' }, 400);
     settings = { playlistUrl: b.playlistUrl, epgUrl: /^https?:\/\//i.test(b.epgUrl || '') ? b.epgUrl : '' };
+    if (b.xtream === false) settings.xtream = false; // read the M3U even for an Xtream address (no films, series or API)
     writeJson(SETTINGS, settings);
+    clearLib();
     playlist = null;
     epg = null;
     refresh(true);
@@ -682,6 +891,7 @@ async function handle(req, res, u, body) {
   }
   if (u === '/api/live/reset' && req.method === 'POST') {
     settings = {};
+    clearLib();
     playlist = null;
     epg = null;
     for (const f of [SETTINGS, PLAYLIST, EPG, STATE])
@@ -844,4 +1054,4 @@ async function callTool(name, args) {
 // the add-on's ctx is not needed: this part keeps its own state (it was a part of the service before add-ons, and still answers /api/live/)
 const create = (/** @type {any} */ _ctx) => ({ handle, start, tools: { list: () => [TOOL], call: callTool } });
 
-module.exports = { create, handle, epgCoversNow, parseM3U, parseEpg, probe, derivedEpgUrl, nameKey };
+module.exports = { create, handle, epgCoversNow, parseM3U, parseEpg, probe, derivedEpgUrl, nameKey, xtreamOf, xtM3U };
