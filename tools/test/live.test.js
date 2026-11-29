@@ -415,16 +415,32 @@ run(async () => {
         gfn('', gs, { cats: [] }, all) === 0,
       "Live TV guide: with no remembered tab, or one that no longer holds the channel, it opens on the channel's category"
     );
-    // audio and subtitle tracks are named by their language; container handler names say nothing
-    const tat = src.indexOf('function trackName(');
-    const tfn = new Function('document', 'return ' + src.slice(tat, src.indexOf('\n  }\n', tat) + 4))({ documentElement: { lang: 'en' } });
+    // audio and subtitle tracks are named by their language; container handler names say nothing. The names come from Intl.DisplayNames,
+    // or, where it is missing (Chromium before 81: webOS 5 and 6; Node 8), from the page's own table: loaded here with the functions.
+    const tat = src.indexOf('  var LANG_NAMES = {'),
+      tcode = src.slice(tat, src.indexOf('\n  }\n', src.indexOf('function trackName(', tat)) + 4),
+      tmake = I =>
+        new Function('document', 'window', 'Intl', tcode + '\nreturn trackName;')({ documentElement: { lang: 'en' } }, { Intl: I }, I);
+    const tOld = tmake(undefined);
     ok(
-      /^English/.test(tfn({ language: 'eng', label: 'SoundHandler' }, 0, 'Track')) &&
-        tfn({ language: 'und', label: '' }, 1, 'Track') === 'Track 2' &&
-        tfn({ language: '', label: 'Director commentary' }, 0, 'Track') === 'Director commentary' &&
-        /^French \(VF\)$/.test(tfn({ language: 'fr', label: 'VF' }, 0, 'Track')),
-      'Live TV player: audio and subtitle tracks show their language, a useful label beside it, and "Track n" when neither is known'
+      tOld({ language: 'eng', label: 'SoundHandler' }, 0, 'Track') === 'English' &&
+        tOld({ language: 'fre' }, 0, 'Track') === 'Français' &&
+        tOld({ language: 'ger' }, 0, 'Track') === 'Deutsch' &&
+        tOld({ language: 'nl-BE' }, 0, 'Track') === 'Nederlands' &&
+        tOld({ language: 'xx' }, 0, 'Track') === 'XX' &&
+        tOld({ language: 'und', label: '' }, 1, 'Track') === 'Track 2' &&
+        tOld({ language: '', label: 'Director commentary' }, 0, 'Track') === 'Director commentary' &&
+        tOld({ language: 'fr', label: 'VF' }, 0, 'Track') === 'Français (VF)',
+      'Live TV player: without Intl.DisplayNames (webOS 5 and 6), tracks are named from the built-in table, a useful label beside them, "Track n" when nothing is known'
     );
+    if (typeof Intl !== 'undefined' && Intl.DisplayNames) {
+      const tNew = tmake(Intl);
+      ok(
+        tNew({ language: 'eng', label: 'SoundHandler' }, 0, 'Track') === 'English' &&
+          tNew({ language: 'fre', label: 'VF' }, 0, 'Track') === 'French (VF)',
+        "Live TV player: with Intl.DisplayNames, tracks are named in the page's language, three-letter codes included"
+      );
+    }
     const tsv = vfn('http://h/live/u/p/12.ts');
     ok(
       tsv.length === 3 &&

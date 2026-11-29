@@ -136,8 +136,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 The colour keys that do something are shown at the bottom of the guide and in the banner while watching, each with its coloured square.
 On **Movies** and **Series** the guide shows only Red, since Green and Yellow do nothing there.
 
-**Picture format and sleep timer.** The Yellow menu also has **Picture format** (Original, Zoom to fill the screen and cut the edges,
-Stretch), kept per channel and once for films and series, and **Sleep timer** (15, 30, 60, 90 or 120 minutes, then off). A minute before
+**Sleep timer.** The Yellow menu also has **Sleep timer** (15, 30, 60, 90 or 120 minutes, then off). A minute before
 the end a message counts down, and any key keeps the TV on; at the end the TV turns off (a full power-off, as the manager's power button).
 Closing Live TV stops the timer.
 
@@ -218,5 +217,5 @@ curl -X POST localhost:8765/api/live/reset
 ```
 
 Favourites, recent channels and the failed-channel list are stored in `state.json` in the same folder; what is hidden or locked, and the
-hash of the parental PIN, in `manage.json`. Places in films, Continue watching, the picture format per channel and the chosen languages
+hash of the parental PIN, in `manage.json`. Places in films, Continue watching and the chosen languages
 are kept by the page itself (its browser storage on the TV).

@@ -70,11 +70,10 @@ var LIVE = (function () {
   var LK = { locks: null, open: false },
     PN = { open: false, v: '', i: 0, fn: null, err: '' },
     PADK = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
-  /* the next episode after one ends (a countdown), the sleep timer, the picture formats */
+  /* the next episode after one ends (a countdown), the sleep timer */
   var NX = { on: false, left: 0, t: 0, r: null, seq: null },
     SL = { at: 0, warn: false },
-    SLEEPS = [0, 15, 30, 60, 90, 120],
-    FIT = ['contain', 'cover', 'fill'];
+    SLEEPS = [0, 15, 30, 60, 90, 120];
   var START_MS = 15000,
     STALL_MS = 8000;
   function lesc(s) {
@@ -476,7 +475,6 @@ var LIVE = (function () {
       startVariant();
       loadEpg([c.id]);
     }
-    applyFit();
     if (!quiet) showOsd();
     else fillOsd();
   }
@@ -1666,15 +1664,6 @@ var LIVE = (function () {
           },
         });
       });
-    if (c && !isRadio(c))
-      it.push({
-        label: t('Picture format'),
-        sub: fitName(fitOf()) + '  ›',
-        fn: function () {
-          setFit(FIT[(FIT.indexOf(fitOf()) + 1) % FIT.length]);
-          drawMenu();
-        },
-      });
     it.push({
       label: t('Sleep timer'),
       sub: (SL.at ? sleepLeft() + ' ' + t('min') : t('Off')) + '  ›',
@@ -1925,39 +1914,7 @@ var LIVE = (function () {
     fetchVisible();
   }
 
-  /* ---------- picture format (per channel; one for films and series) and the sleep timer ---------- */
-  function fitKey() {
-    var c = byNum[cur];
-    return c ? (c.num === -1 ? 'vod' : c.key || String(c.num)) : '';
-  }
-  function fitAll() {
-    try {
-      return JSON.parse(localStorage.getItem('live.fit') || '{}') || {};
-    } catch (e) {
-      return {};
-    }
-  }
-  function fitOf() {
-    var m = fitAll()[fitKey()];
-    return FIT.indexOf(m) > 0 ? m : 'contain';
-  }
-  function applyFit() {
-    if (video) video.style.objectFit = fitOf();
-  }
-  function setFit(m) {
-    var a = fitAll();
-    delete a[fitKey()];
-    if (m !== 'contain') a[fitKey()] = m;
-    var ks = Object.keys(a);
-    while (ks.length > 300) delete a[ks.shift()];
-    try {
-      localStorage.setItem('live.fit', JSON.stringify(a));
-    } catch (e) {}
-    applyFit();
-  }
-  function fitName(m) {
-    return t(m === 'cover' ? 'Zoom' : m === 'fill' ? 'Stretch' : 'Original');
-  }
+  /* ---------- the sleep timer ---------- */
   function sleepLeft() {
     return SL.at ? Math.max(1, Math.ceil((SL.at - Date.now()) / 60000)) : 0;
   }
@@ -2002,18 +1959,118 @@ var LIVE = (function () {
 
   /* audio languages and subtitles of what plays, when the TV's player lists more than one (video.audioTracks, video.textTracks). The
      language chosen is kept and chosen again on the next film or channel that has it. */
+  /* language names when the browser has no Intl.DisplayNames (Chromium before 81: webOS 5 and 6), each in its own language so that
+     no translation is needed; three-letter codes (ISO 639-2, both forms) lead to the two-letter one */
+  var LANG_NAMES = {
+      ar: 'العربية',
+      bg: 'Български',
+      ca: 'Català',
+      cs: 'Čeština',
+      da: 'Dansk',
+      de: 'Deutsch',
+      el: 'Ελληνικά',
+      en: 'English',
+      es: 'Español',
+      et: 'Eesti',
+      fa: 'فارسی',
+      fi: 'Suomi',
+      fr: 'Français',
+      he: 'עברית',
+      hi: 'हिन्दी',
+      hr: 'Hrvatski',
+      hu: 'Magyar',
+      id: 'Bahasa Indonesia',
+      it: 'Italiano',
+      ja: '日本語',
+      ko: '한국어',
+      lt: 'Lietuvių',
+      lv: 'Latviešu',
+      nl: 'Nederlands',
+      no: 'Norsk',
+      pl: 'Polski',
+      pt: 'Português',
+      ro: 'Română',
+      ru: 'Русский',
+      sk: 'Slovenčina',
+      sl: 'Slovenščina',
+      sr: 'Српски',
+      sv: 'Svenska',
+      th: 'ไทย',
+      tr: 'Türkçe',
+      uk: 'Українська',
+      vi: 'Tiếng Việt',
+      zh: '中文',
+    },
+    LANG_3 = {
+      ara: 'ar',
+      bul: 'bg',
+      cat: 'ca',
+      ces: 'cs',
+      cze: 'cs',
+      dan: 'da',
+      deu: 'de',
+      ger: 'de',
+      ell: 'el',
+      gre: 'el',
+      eng: 'en',
+      spa: 'es',
+      est: 'et',
+      fas: 'fa',
+      per: 'fa',
+      fin: 'fi',
+      fra: 'fr',
+      fre: 'fr',
+      heb: 'he',
+      hin: 'hi',
+      hrv: 'hr',
+      hun: 'hu',
+      ind: 'id',
+      ita: 'it',
+      jpn: 'ja',
+      kor: 'ko',
+      lit: 'lt',
+      lav: 'lv',
+      nld: 'nl',
+      dut: 'nl',
+      nor: 'no',
+      nob: 'no',
+      pol: 'pl',
+      por: 'pt',
+      ron: 'ro',
+      rum: 'ro',
+      rus: 'ru',
+      slk: 'sk',
+      slo: 'sk',
+      slv: 'sl',
+      srp: 'sr',
+      swe: 'sv',
+      tha: 'th',
+      tur: 'tr',
+      ukr: 'uk',
+      vie: 'vi',
+      zho: 'zh',
+      chi: 'zh',
+    };
+  function langName(code) {
+    var c = String(code || '')
+      .toLowerCase()
+      .split(/[-_]/)[0];
+    c = LANG_3[c] || c;
+    try {
+      if (window.Intl && Intl.DisplayNames) {
+        var n = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(c);
+        if (n && n.toLowerCase() !== c) return n;
+      }
+    } catch (e) {}
+    return LANG_NAMES[c] || String(code).toUpperCase();
+  }
   function trackName(tr, i, base) {
     // the language first; a label only when it says something (MP4 files carry "SoundHandler" and the like)
     var lab = (tr && tr.label) || '',
       code = (tr && tr.language) || '',
       l = '';
     if (/handler|iso media|^track ?\d*$/i.test(lab)) lab = '';
-    if (code && code !== 'und') {
-      l = code.toUpperCase();
-      try {
-        l = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) || l;
-      } catch (e) {}
-    }
+    if (code && code !== 'und') l = langName(code);
     if (lab && lab.toLowerCase() !== l.toLowerCase()) l = l ? l + ' (' + lab + ')' : lab;
     return l ? l.charAt(0).toUpperCase() + l.slice(1) : base + ' ' + (i + 1);
   }
