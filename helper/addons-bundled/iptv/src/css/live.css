@@ -34,7 +34,8 @@
 }
 #lv-guide.on,
 #lv-filter.on,
-#lv-menu.on {
+#lv-menu.on,
+#lv-pin.on {
   pointer-events: auto; /* the pointer works on them while they are open */
 }
 /* channel banner: a floating panel in the launcher's style */
@@ -637,4 +638,68 @@ svg.st {
 #lv-detail .up .tt {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* the parental PIN: four dots and a keypad the arrows move on (digits on the remote type at once) */
+#lv-pin {
+  left: 50%;
+  top: 50%;
+  width: 560px;
+  margin: -330px 0 0 -280px;
+  padding: 40px 40px 30px;
+  border-radius: 44px;
+  text-align: center;
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 30px 60px rgba(0, 0, 0, 0.6);
+  z-index: 5;
+}
+#lv-pin b {
+  display: block;
+  font-size: 36px;
+}
+#lv-pin .dots {
+  margin: 26px 0 8px;
+}
+#lv-pin .dots i {
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  margin: 0 12px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 3px var(--ink2);
+}
+#lv-pin .dots i.on {
+  background: #f5f6f8;
+  box-shadow: none;
+}
+#lv-pin .err {
+  height: 36px;
+  font-size: 24px;
+  color: #ff8a8f;
+}
+#lv-pin .pad {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+#lv-pin .pk {
+  width: 140px;
+  height: 84px;
+  margin: 6px;
+  line-height: 84px;
+  border-radius: var(--row-r);
+  background: var(--panel2);
+  font-size: 36px;
+}
+#lv-pin .pk.f {
+  background: var(--acc);
+  color: var(--acc-ink, #111);
+}
+svg.st.lk {
+  fill: var(--ink2);
+}
+.crow.f svg.st.lk {
+  fill: currentColor;
 }

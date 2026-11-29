@@ -491,10 +491,14 @@ run(async () => {
           stream_icon: 'http://i/x.png',
           epg_channel_id: 'News24.be',
           category_id: '1',
+          tv_archive: 1,
+          tv_archive_duration: '3',
         },
       ],
       get_vod_categories: [{ category_id: '7', category_name: 'Action' }],
-      get_vod_streams: [{ stream_id: 100, name: 'Film (2020)', stream_icon: 'c.jpg', rating: '7.25', container_extension: 'mkv' }],
+      get_vod_streams: [
+        { stream_id: 100, name: 'Film (2020)', stream_icon: 'c.jpg', rating: '7.25', container_extension: 'mkv', category_id: '7' },
+      ],
       get_vod_info: { info: { plot: 'A plot', genre: 'Action', releasedate: '2020-05-01', duration: '01:50:00', movie_image: 'p.jpg' } },
       get_series_categories: [{ category_id: '9', category_name: 'Drama' }],
       get_series: [{ series_id: 5, name: 'Show', cover: 's.jpg', rating: '8', releaseDate: '2019-01-01' }],
@@ -505,6 +509,25 @@ run(async () => {
           1: [{ id: '501', episode_num: 1, title: 'One-one', container_extension: 'mp4', season: 1 }],
         },
       },
+    };
+    // Replay: the server's clock (an hour ahead of UTC) and the past programmes of channel 10
+    const nowS = Math.floor(Date.now() / 1000),
+      b64 = t => Buffer.from(t).toString('base64'),
+      ahead = new Date((nowS + 3600) * 1000).toISOString().replace('T', ' ').slice(0, 19);
+    J.null = { server_info: { time_now: ahead, timestamp_now: nowS } };
+    J.get_simple_data_table = {
+      epg_listings: [
+        {
+          title: b64('Morning news'),
+          description: b64('The day'),
+          start_timestamp: nowS - 7200,
+          stop_timestamp: nowS - 3600,
+          has_archive: 1,
+        },
+        { title: b64('Old show'), description: '', start_timestamp: nowS - 3600, stop_timestamp: nowS - 1800, has_archive: 1 },
+        { title: b64('Not kept'), description: '', start_timestamp: nowS - 1800, stop_timestamp: nowS - 600, has_archive: 0 },
+        { title: b64('Later'), description: '', start_timestamp: nowS + 600, stop_timestamp: nowS + 1800, has_archive: 0 },
+      ],
     };
     const hits = { m3u: 0, api: [] };
     let apiUp = true;
@@ -617,6 +640,88 @@ run(async () => {
         (await ask('/api/live/lib/search?kind=movie&q=')).j.items.length === 0,
       'search: nothing for other words or an empty search; series too'
     );
+    // Replay: a channel the server keeps (tv_archive) says how many days; its past programmes, newest first; the address of one
+    ok(
+      xc[0][10] & 16 && xc[0][14] === 3 && !(xc[1][10] & 16) && xc[1][14] === 0,
+      'Replay: a channel with an archive is marked, with its days'
+    );
+    r = await ask('/api/live/replay?key=' + xc[0][6]);
+    ok(
+      r.j.items &&
+        r.j.items.length === 2 &&
+        r.j.items[0][2] === 'Old show' &&
+        r.j.items[1][2] === 'Morning news' &&
+        r.j.items[1][3] === 'The day',
+      'Replay: the past programmes the server keeps, newest first, titles decoded (not the ones it does not keep, nor later ones)'
+    );
+    ok((await ask('/api/live/replay?key=' + xc[1][6])).code === 404, 'Replay: a channel without an archive has none');
+    const st = nowS - 7200,
+      sd = new Date((st + 3600) * 1000),
+      p2 = n => ('0' + n).slice(-2),
+      at =
+        sd.getUTCFullYear() +
+        '-' +
+        p2(sd.getUTCMonth() + 1) +
+        '-' +
+        p2(sd.getUTCDate()) +
+        ':' +
+        p2(sd.getUTCHours()) +
+        '-' +
+        p2(sd.getUTCMinutes());
+    r = await ask('/api/live/replay/play?key=' + xc[0][6] + '&start=' + st + '&end=' + (st + 3600));
+    ok(
+      r.j.url === xs.url + '/timeshift/u/p%26q/60/' + at + '/10.ts',
+      "Replay: a programme's address is the server's timeshift, in the server's own time, with its length in minutes"
+    );
+    ok(
+      (await ask('/api/live/replay/play?key=' + xc[0][6] + '&start=' + (nowS + 60) + '&end=' + (nowS + 600))).code === 400 &&
+        (await ask('/api/live/replay/play?key=' + xc[0][6] + '&start=x')).code === 400,
+      'Replay: a programme still to come, or a bad time, is refused'
+    );
+    ok(
+      live.xtStreamId(xs.url + '/live/u/p/10.ts') === '10' &&
+        live.xtStreamId('http://h/movie/u/p/10.mp4') === '' &&
+        live.xtStreamId('') === '',
+      'Replay: the stream id is read from a live address only'
+    );
+    // the parental PIN: locked categories are named to the TV, the PIN opens them, wrong tries are slowed down
+    ok((await ask('/api/live/channels')).j.locks === null, 'PIN: without a PIN, nothing is locked');
+    ok(
+      live.manageSet({ pin: '12a4' }) !== '' &&
+        live.manageSet({ pin: '4321' }) === '' &&
+        live.manageSet({ kind: 'movie', names: ['Action'], locked: true }) === '',
+      'PIN: four digits are kept; anything else is refused'
+    );
+    // the phone page's own script: it must parse, and its PIN check must keep its backslash through the page template
+    const mui = require(path.join(root, 'helper', 'addons-bundled', 'iptv', 'manage.js')),
+      mhtml = mui.page(k => k, 'en'),
+      mjs = mhtml.slice(mhtml.indexOf('<script>') + 8, mhtml.lastIndexOf('</script>'));
+    let parsed = true;
+    try {
+      new Function(mjs);
+    } catch (_) {
+      parsed = false;
+    }
+    ok(parsed && mjs.indexOf('/^\\d{4}$/.test(v)') >= 0, 'PIN: the phone page script parses and accepts four digits');
+    const mf = JSON.parse(fs.readFileSync(path.join(process.env.CYTV_LIVE_DIR || '', 'manage.json'), 'utf8'));
+    ok(mf.pin && mf.pin.hash && JSON.stringify(mf).indexOf('4321') < 0, 'PIN: only a salted hash is written, never the digits');
+    ok(JSON.stringify((await ask('/api/live/channels')).j.locks.movie) === '["Action"]', 'PIN: the TV is told which categories are locked');
+    ok(
+      (await ask('/api/live/lib/search?kind=movie&q=film')).j.items.length === 0 &&
+        (await ask('/api/live/lib/search?kind=movie&q=film&unlocked=1')).j.items.length === 1,
+      'PIN: a locked category stays out of the search until the PIN is given'
+    );
+    ok(
+      (await ask('/api/live/pin', 'POST', { pin: '0000' })).j.error === 'Wrong PIN' &&
+        (await ask('/api/live/pin', 'POST', { pin: '4321' })).j.ok === true,
+      'PIN: a wrong PIN is refused, the right one opens'
+    );
+    for (let i = 0; i < 5; i++) await ask('/api/live/pin', 'POST', { pin: '0000' });
+    r = await ask('/api/live/pin', 'POST', { pin: '4321' });
+    ok(r.j.error && r.j.wait > 0, 'PIN: after five wrong tries even the right PIN waits a minute');
+    live.manageSet({ pin: '' });
+    live.manageSet({ kind: 'movie', names: ['Action'], locked: false });
+    ok((await ask('/api/live/channels')).j.locks === null, 'PIN: removed, nothing is locked');
     // a film category hidden on the Manage your content page leaves the TV's Movies tab (the page's own requests are tested below)
     ok(
       live.manageSet({ kind: 'movie', names: ['Action'], hidden: true }) === '' &&

@@ -40,6 +40,14 @@ const TEXTS = [
   'Saved',
   'Could not save:',
   'min',
+  'Parental PIN',
+  'Locked categories ask for this PIN on the TV before they open or play.',
+  'A PIN is set.',
+  'Four digits',
+  'Save the PIN',
+  'Remove the PIN',
+  'Lock',
+  'Set a PIN under Options to lock categories.',
 ];
 
 function page(T, lang) {
@@ -73,6 +81,10 @@ button.p{background:#f5f6f8;color:#111;border:0;font-weight:600}
 .b{font-size:12px;border-radius:6px;padding:2px 6px;margin-left:6px;background:#2d4f86;flex:none}
 .b.r{background:#4a3a6a}
 .mini{padding:4px 9px;margin-left:4px}
+.mini.lk{background:#5a3b00;border-color:#8a5a00}
+.pin{display:flex;align-items:center;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #262626}
+.pin input{font:inherit;width:110px;padding:9px 10px;border-radius:9px;border:1px solid #444;background:#1b1b1b;color:#eee;margin-right:8px;letter-spacing:.3em}
+.pin button{margin:4px 8px 4px 0}
 .ch{margin-left:28px;border-left:2px solid #333;padding-left:8px}
 .ch .row img{width:28px;height:28px;object-fit:contain;margin-right:8px}
 .star{color:#666;font-size:20px;background:none;border:0;padding:2px 6px}
@@ -95,6 +107,7 @@ button.p{background:#f5f6f8;color:#111;border:0;font-weight:600}
   )}</option><option value=hidden>${esc(L.Hidden)}</option><option value=new>${esc(L.New)}</option></select>
 <button id=showall>${esc(L['Show what is listed'])}</button><button id=hideall>${esc(L['Hide what is listed'])}</button></div>
 <p class=hint>${esc(L['These two buttons act on the list as it is filtered: search for a word, then hide everything that has it.'])}</p>
+<p class=hint id=lockhint></p>
 <div id=list></div></div>
 <div id=opts hidden></div>
 <p class=hint>${esc(L['Changes show on the TV the next time Live TV opens, or when you close the code on the TV.'])}</p>
@@ -120,12 +133,14 @@ function draw(){
  $('lists').hidden=false;$('opts').hidden=true;
  var x=D[K],l=$('list');
  if(x.error){l.innerHTML='<p class=hint>'+h(x.error)+'</p>';return}
+ $('lockhint').textContent=D.pin?'':L['Set a PIN under Options to lock categories.'];
  var it=items();
  if(!it.length){l.innerHTML='<p class=hint>'+h(L['Nothing here.'])+'</p>';return}
  l.innerHTML=it.slice(0,3000).map(function(i,j){
   var n=i[0];
   return '<div class="row'+(i[3]?' off':'')+'" data-n="'+h(n)+'"><label><input type=checkbox data-a=vis'+(i[3]?'':' checked')+'><span>'+h(n)+'</span></label>'+
    (i[4]?'<span class=b>'+h(L.New)+'</span>':'')+(i[2]?'<span class="b r">'+h(L.radio)+'</span>':'')+
+   (D.pin?'<button class="mini'+(i[5]?' lk':'')+'" data-a=lock title="'+h(L.Lock)+'">'+(i[5]?'🔒':'🔓')+'</button>':'')+
    (K==='live'?'<span class=n>'+i[1]+'</span><button class=mini data-a=up title="'+h(L['Move up'])+'">↑</button><button class=mini data-a=down title="'+h(L['Move down'])+'">↓</button><button class=mini data-a=open>'+(open[n]?'▾':'▸')+'</button>':'')+
    '</div>'+(K==='live'&&open[n]?'<div class=ch data-g="'+h(n)+'">'+h(L['Loading...'])+'</div>':'');
  }).join('');
@@ -137,7 +152,8 @@ function loadGroup(n){req('GET','/m/group?name='+encodeURIComponent(n)).then(fun
 $('list').addEventListener('click',function(e){
  var t=e.target,a=t.getAttribute('data-a');if(!a)return;
  var row=t.closest('.row'),n=row&&row.getAttribute('data-n'),key=row&&row.getAttribute('data-k');
- if(a==='vis'){var i=find(n);D[K].items[i][3]=!t.checked;row.className='row'+(t.checked?'':' off');set({kind:K,names:[n],hidden:!t.checked})}
+ if(a==='lock'){var li=find(n);D[K].items[li][5]=!D[K].items[li][5];draw();set({kind:K,names:[n],locked:D[K].items[li][5]})}
+ else if(a==='vis'){var i=find(n);D[K].items[i][3]=!t.checked;row.className='row'+(t.checked?'':' off');set({kind:K,names:[n],hidden:!t.checked})}
  else if(a==='open'){open[n]=!open[n];draw()}
  else if(a==='up'||a==='down'){var A=D.live.items,i2=find(n),j=a==='up'?i2-1:i2+1;if(j<0||j>=A.length)return;var tmp=A[i2];A[i2]=A[j];A[j]=tmp;draw();set({order:A.map(function(x){return x[0]})})}
  else if(a==='chvis'){row.className='row'+(t.checked?'':' off');set({ch:key,hidden:!t.checked})}
@@ -150,9 +166,13 @@ $('q').oninput=draw;$('flt').onchange=draw;
 function drawOpts(){
  var o=[['startFav',L['Open the guide on Favourites'],D.startFav],['live',L['New categories of channels start hidden'],D.live.autoHideNew]];
  if(!D.movie.error)o.push(['movie',L['New film categories start hidden'],D.movie.autoHideNew],['series',L['New series categories start hidden'],D.series.autoHideNew]);
- $('opts').innerHTML=o.map(function(x){return '<label class=opt><input type=checkbox data-o="'+x[0]+'"'+(x[2]?' checked':'')+'>'+h(x[1])+'</label>'}).join('')+'<p><button id=seen>'+h(L['Mark the new categories as seen'])+'</button></p>';
+ $('opts').innerHTML=o.map(function(x){return '<label class=opt><input type=checkbox data-o="'+x[0]+'"'+(x[2]?' checked':'')+'>'+h(x[1])+'</label>'}).join('')+'<p><button id=seen>'+h(L['Mark the new categories as seen'])+'</button></p>'+
+  '<h3>'+h(L['Parental PIN'])+'</h3><p class=hint>'+h(L['Locked categories ask for this PIN on the TV before they open or play.'])+(D.pin?' '+h(L['A PIN is set.']):'')+'</p>'+
+  '<div class=pin><input id=pinv type=password inputmode=numeric maxlength=4 autocomplete=off placeholder="'+h(L['Four digits'])+'"><button class=p id=pinsave>'+h(L['Save the PIN'])+'</button>'+(D.pin?'<button id=pinoff>'+h(L['Remove the PIN'])+'</button>':'')+'</div>';
  [].forEach.call(document.querySelectorAll('[data-o]'),function(c){c.onchange=function(){var k=c.getAttribute('data-o');if(k==='startFav'){D.startFav=c.checked;set({startFav:c.checked})}else{D[k].autoHideNew=c.checked;set({kind:k,autoHideNew:c.checked})}}});
  $('seen').onclick=function(){set({seen:true}).then(load)};
+ $('pinsave').onclick=function(){var v=$('pinv').value;if(!/^\\d{4}$/.test(v)){toast(L['Four digits']);return}set({pin:v}).then(function(r){if(r){D.pin=true;drawOpts()}})};
+ if($('pinoff'))$('pinoff').onclick=function(){set({pin:''}).then(function(r){if(r){D.pin=false;drawOpts()}})};
 }
 load();
 </script>`;

@@ -73,7 +73,9 @@ and troubleshooting.
 
 2. **[Live TV from your own playlist](https://lasharor.github.io/cleanyourtv-WebOS/live-tv/).** Plays an M3U playlist (HLS) with a
    channel list, a programme guide (XMLTV) and number entry. With an Xtream Codes address it also has Radio, Movies and Series tabs,
-   with pause, seeking and resume for films and episodes. It does not use LG's tuner, and the project provides no channels.
+   with pause, seeking and resume for films and episodes, Continue watching, the next episode, and Replay of past programmes where the
+   provider keeps them. Audio language, subtitles, picture format, a sleep timer and a parental PIN are in the player menu. It does not
+   use LG's tuner, and the project provides no channels.
 
 3. **[An Inputs list on the Input key](https://lasharor.github.io/cleanyourtv-WebOS/input-key/).** The remote's Input button opens
    the dock apps, the HDMI inputs (with what is connected) and Live TV over the running app. Other buttons (the Netflix or Prime key,
