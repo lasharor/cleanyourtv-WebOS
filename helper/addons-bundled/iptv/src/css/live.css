@@ -405,6 +405,25 @@ svg.st {
   color: var(--ink2);
   padding: 0 6px;
 }
+/* the hint for the search: the remote's red button, then the word */
+#lv-shint {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 24px 0 18px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 25px;
+  color: rgba(255, 255, 255, 0.85);
+}
+#lv-shint i {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #e5484d;
+  margin-right: 12px;
+}
 #lv-gclock {
   font-size: 56px;
   font-weight: 600;

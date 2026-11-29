@@ -118,7 +118,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 The tabs are **All channels**, **Favourites**, **Recent**, then **Radio**, **Movies** and **Series** when there are any (see
 [Films, series and radio](#films-series-and-radio-xtream-codes)), and one per category of your playlist. Channels show badges for country,
 language and quality when the playlist names them (for example `NL`, `EN`, `HD`). Filters narrow the list by country, language and
-quality. **Search** (Red) looks where you are: the category or tab you pressed it in, or the level of Movies or Series you are
+quality. **Search** (Red, shown as a red button with **Search** beside the clock) looks where you are: the category or tab you pressed it in, or the level of Movies or Series you are
 at; from **All channels**, every channel. Red again while typing widens it to every channel, then (with an Xtream account) to
 **channels, films and series** together; the guide's title says where it looks. Case and accents do not matter. OK on a series found
 this way opens its episodes in the Series tab. The guide opens on the tab you last chose a channel from (in **All channels** you

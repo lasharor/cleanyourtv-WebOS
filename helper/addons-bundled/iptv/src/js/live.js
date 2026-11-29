@@ -713,6 +713,10 @@ var LIVE = (function () {
     var now = Math.floor(Date.now() / 1000),
       names = tabNames();
     $('lv-gtitle').textContent = searching || Q ? t('Search in') + ' ' + scopeName() : ADDON === 'iptv' ? t('Live TV') : t('TV guide');
+    /* Red searches: said beside the clock while no search is open */
+    var sh = $('lv-shint');
+    sh.style.display = searching ? 'none' : '';
+    sh.lastChild.textContent = Q ? t('Search in') + ' ' + scopeName() : t('Search');
     var d = new Date(),
       tabs = '';
     if (L.g > 0)
