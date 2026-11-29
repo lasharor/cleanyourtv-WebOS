@@ -211,7 +211,13 @@ var LIVE = (function () {
         } catch (e) {}
       }
       seekTo = 0;
+      setTimeout(applyTrackPrefs, 800);
     });
+    /* tracks can come after the metadata (HLS): the chosen language again, and the banner says the menu has them */
+    try {
+      if (v.audioTracks && v.audioTracks.addEventListener) v.audioTracks.addEventListener('addtrack', applyTrackPrefs);
+      if (v.textTracks && v.textTracks.addEventListener) v.textTracks.addEventListener('addtrack', applyTrackPrefs);
+    } catch (e) {}
     v.addEventListener('timeupdate', function () {
       if (v.currentTime !== lastTime) {
         lastTime = v.currentTime;
@@ -484,6 +490,16 @@ var LIVE = (function () {
   function fillOsd() {
     var c = byNum[cur];
     if (!c) return;
+    var tracks = audioList().length > 1 || textList().length > 0;
+    setHtml(
+      $('lv-okeys'),
+      keysHtml(
+        (c.key ? [['kg', t('Favourite')]] : []).concat([
+          ['ky', tracks ? t('Menu: audio, subtitles') : t('Menu')],
+          ['kb', t('Statistics')],
+        ])
+      )
+    );
     if (c.num === -1) {
       fillVodOsd(c);
       return;
@@ -719,10 +735,24 @@ var LIVE = (function () {
     var now = Math.floor(Date.now() / 1000),
       names = tabNames();
     $('lv-gtitle').textContent = searching || Q ? t('Search in') + ' ' + scopeName() : ADDON === 'iptv' ? t('Live TV') : t('TV guide');
-    /* Red searches: said beside the clock while no search is open */
-    var sh = $('lv-shint');
-    sh.style.display = searching ? 'none' : '';
-    sh.lastChild.textContent = Q ? t('Search in') + ' ' + scopeName() : t('Search');
+    /* the colour keys of the guide; Green and Yellow work on channels, not on films and series */
+    var gx = exOf(L.g),
+      onLib = gx && gx.k !== 'radio';
+    setHtml(
+      $('lv-gkeys'),
+      searching
+        ? keysHtml([['kr', t('Search elsewhere')]])
+        : keysHtml(
+            [['kr', t('Search')]].concat(
+              onLib
+                ? []
+                : [
+                    ['kg', t('Favourite')],
+                    ['ky', t('Filters')],
+                  ]
+            )
+          )
+    );
     var d = new Date(),
       tabs = '';
     if (L.g > 0)
@@ -1386,16 +1416,47 @@ var LIVE = (function () {
   /* the player menu (Yellow while watching) */
   function menuItems() {
     var c = byNum[cur],
-      it = [
-        {
-          label: t('Favourite'),
-          sub: t(isFav(c) ? 'On' : 'Off'),
-          fn: function () {
-            toggleFav(c);
-            drawMenu();
-          },
+      it = [];
+    if (c && c.key)
+      it.push({
+        label: t('Favourite'),
+        sub: t(isFav(c) ? 'On' : 'Off'),
+        fn: function () {
+          toggleFav(c);
+          drawMenu();
         },
-      ];
+      });
+    var au = audioList(),
+      su = textList();
+    if (au.length > 1) {
+      var ai = 0;
+      au.forEach(function (x, j) {
+        if (x.on) ai = j;
+      });
+      it.push({
+        label: t('Audio language'),
+        sub: au[ai].name + '  ›',
+        fn: function () {
+          pickAudio(au[(ai + 1) % au.length].i);
+          drawMenu();
+        },
+      });
+    }
+    if (su.length) {
+      var si2 = -1;
+      su.forEach(function (x, j) {
+        if (x.on) si2 = j;
+      });
+      it.push({
+        label: t('Subtitles'),
+        sub: (si2 < 0 ? t('Off') : su[si2].name) + '  ›',
+        fn: function () {
+          var n = si2 + 1;
+          pickText(n >= su.length ? -1 : su[n].i);
+          drawMenu();
+        },
+      });
+    }
     if (streams.length > 1)
       streams.forEach(function (s, i) {
         it.push({
@@ -1410,7 +1471,6 @@ var LIVE = (function () {
       });
     it.push({
       label: t('Manage channels and VOD'),
-      sub: t('from your phone or computer'),
       fn: function () {
         M.open = false;
         layer('lv-menu', false);
@@ -1525,6 +1585,89 @@ var LIVE = (function () {
       else showOsd();
     }, 1800);
   }
+  /* a row of colour keys: [class, what it does] */
+  function keysHtml(list) {
+    return list
+      .map(function (k) {
+        return '<span><i class="' + k[0] + '"></i>' + lesc(k[1]) + '</span>';
+      })
+      .join('');
+  }
+
+  /* audio languages and subtitles of what plays, when the TV's player lists more than one (video.audioTracks, video.textTracks). The
+     language chosen is kept and chosen again on the next film or channel that has it. */
+  function trackName(tr, i, base) {
+    // the language first; a label only when it says something (MP4 files carry "SoundHandler" and the like)
+    var lab = (tr && tr.label) || '',
+      code = (tr && tr.language) || '',
+      l = '';
+    if (/handler|iso media|^track ?\d*$/i.test(lab)) lab = '';
+    if (code && code !== 'und') {
+      l = code.toUpperCase();
+      try {
+        l = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(code) || l;
+      } catch (e) {}
+    }
+    if (lab && lab.toLowerCase() !== l.toLowerCase()) l = l ? l + ' (' + lab + ')' : lab;
+    return l ? l.charAt(0).toUpperCase() + l.slice(1) : base + ' ' + (i + 1);
+  }
+  function audioList() {
+    var a = video && video.audioTracks,
+      out = [];
+    if (!a || !a.length) return out;
+    for (var i = 0; i < a.length; i++)
+      out.push({ i: i, lang: a[i].language || '', name: trackName(a[i], i, t('Track')), on: !!a[i].enabled });
+    return out;
+  }
+  function textList() {
+    var tt = video && video.textTracks,
+      out = [];
+    if (!tt || !tt.length) return out;
+    for (var i = 0; i < tt.length; i++)
+      if (tt[i].kind === 'subtitles' || tt[i].kind === 'captions')
+        out.push({ i: i, lang: tt[i].language || '', name: trackName(tt[i], i, t('Subtitles')), on: tt[i].mode === 'showing' });
+    return out;
+  }
+  function pickAudio(i) {
+    var a = video && video.audioTracks;
+    if (!a) return;
+    for (var j = 0; j < a.length; j++) a[j].enabled = j === i;
+    try {
+      localStorage.setItem('live.alang', a[i].language || '');
+    } catch (e) {}
+  }
+  function pickText(i) {
+    /* -1: no subtitles */
+    var tt = video && video.textTracks;
+    if (!tt) return;
+    for (var j = 0; j < tt.length; j++)
+      if (tt[j].kind === 'subtitles' || tt[j].kind === 'captions') tt[j].mode = j === i ? 'showing' : 'disabled';
+    try {
+      localStorage.setItem('live.slang', i < 0 ? 'off' : tt[i].language || '');
+    } catch (e) {}
+  }
+  /* once the tracks are known: the language chosen before, when this one has it */
+  function applyTrackPrefs() {
+    var al = '',
+      sl = '';
+    try {
+      al = localStorage.getItem('live.alang') || '';
+      sl = localStorage.getItem('live.slang') || '';
+    } catch (e) {}
+    var a = audioList(),
+      x;
+    for (x = 0; x < a.length; x++) if (al && a[x].lang === al && !a[x].on) pickAudio(a[x].i);
+    var tl = textList();
+    if (sl === 'off') {
+      if (
+        tl.some(function (k) {
+          return k.on;
+        })
+      )
+        pickText(-1);
+    } else if (sl) for (x = 0; x < tl.length; x++) if (tl[x].lang === sl && !tl[x].on) pickText(tl[x].i);
+  }
+
   /* Manage your content: a code and a QR code for the phone page; the TV reads its channels again once the page changed them */
   function openManage() {
     api(LIVE_API + '/manage', {}).then(function (p) {

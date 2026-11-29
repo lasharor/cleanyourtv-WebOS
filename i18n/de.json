@@ -1956,5 +1956,10 @@
  "Channels, films and series": "Sender, Filme und Serien",
  "Season": "Staffel",
  "Specials": "Specials",
- "episodes": "Folgen"
+ "episodes": "Folgen",
+ "Search elsewhere": "Woanders suchen",
+ "Audio language": "Audiosprache",
+ "Subtitles": "Untertitel",
+ "Track": "Spur",
+ "Menu: audio, subtitles": "Menü: Audio, Untertitel"
 }

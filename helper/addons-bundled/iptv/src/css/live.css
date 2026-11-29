@@ -234,7 +234,11 @@
 .mrow .mv {
   color: var(--ink2);
   flex: none;
+  max-width: 55%;
   margin-left: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mrow.f {
   background: var(--acc);
@@ -405,24 +409,49 @@ svg.st {
   color: var(--ink2);
   padding: 0 6px;
 }
-/* the hint for the search: the remote's red button, then the word */
-#lv-shint {
-  flex: none;
+/* the colour keys and what they do: under the guide, and in the banner while watching */
+.keys {
   display: flex;
   align-items: center;
-  height: 56px;
-  padding: 0 24px 0 18px;
-  border-radius: 28px;
-  background: rgba(255, 255, 255, 0.1);
-  font-size: 25px;
-  color: rgba(255, 255, 255, 0.85);
+  font-size: 24px;
+  color: rgba(255, 255, 255, 0.78);
 }
-#lv-shint i {
+.keys > span {
+  display: flex;
+  align-items: center;
+}
+.keys > span + span {
+  margin-left: 34px;
+}
+.keys i {
   width: 22px;
   height: 22px;
   border-radius: 6px;
+  margin-right: 10px;
+}
+.keys .kr {
   background: #e5484d;
-  margin-right: 12px;
+}
+.keys .kg {
+  background: #30a46c;
+}
+.keys .ky {
+  background: #f5d90a;
+}
+.keys .kb {
+  background: #3e63dd;
+}
+#lv-gkeys {
+  position: absolute;
+  left: 96px;
+  bottom: 40px;
+}
+#lv-okeys {
+  margin-top: 10px;
+  font-size: 22px;
+}
+#lv-okeys:empty {
+  display: none;
 }
 #lv-gclock {
   font-size: 56px;

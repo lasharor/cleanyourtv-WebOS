@@ -415,6 +415,16 @@ run(async () => {
         gfn('', gs, { cats: [] }, all) === 0,
       "Live TV guide: with no remembered tab, or one that no longer holds the channel, it opens on the channel's category"
     );
+    // audio and subtitle tracks are named by their language; container handler names say nothing
+    const tat = src.indexOf('function trackName(');
+    const tfn = new Function('document', 'return ' + src.slice(tat, src.indexOf('\n  }\n', tat) + 4))({ documentElement: { lang: 'en' } });
+    ok(
+      /^English/.test(tfn({ language: 'eng', label: 'SoundHandler' }, 0, 'Track')) &&
+        tfn({ language: 'und', label: '' }, 1, 'Track') === 'Track 2' &&
+        tfn({ language: '', label: 'Director commentary' }, 0, 'Track') === 'Director commentary' &&
+        /^French \(VF\)$/.test(tfn({ language: 'fr', label: 'VF' }, 0, 'Track')),
+      'Live TV player: audio and subtitle tracks show their language, a useful label beside it, and "Track n" when neither is known'
+    );
     const tsv = vfn('http://h/live/u/p/12.ts');
     ok(
       tsv.length === 3 &&

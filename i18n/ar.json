@@ -959,5 +959,10 @@
  "Channels, films and series": "القنوات والأفلام والمسلسلات",
  "Season": "الموسم",
  "Specials": "حلقات خاصة",
- "episodes": "حلقة"
+ "episodes": "حلقة",
+ "Search elsewhere": "البحث في مكان آخر",
+ "Audio language": "لغة الصوت",
+ "Subtitles": "الترجمة",
+ "Track": "مسار",
+ "Menu: audio, subtitles": "القائمة: الصوت، الترجمة"
 }

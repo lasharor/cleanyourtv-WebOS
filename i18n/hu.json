@@ -902,5 +902,10 @@
  "Channels, films and series": "Csatornák, filmek és sorozatok",
  "Season": "Évad",
  "Specials": "Különkiadások",
- "episodes": "epizód"
+ "episodes": "epizód",
+  "Search elsewhere": "Keresés máshol",
+  "Audio language": "Hang nyelve",
+  "Subtitles": "Feliratok",
+  "Track": "Sáv",
+  "Menu: audio, subtitles": "Menü: hang, feliratok"
 }

@@ -111,15 +111,23 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | OK | Open the guide | Play the channel |
 | Guide | Open the guide | Close the guide |
 | Green | Add / remove favourite | Add / remove favourite |
-| Yellow | Player menu (favourite, stream, statistics) | Filters |
+| Yellow | Player menu (favourite, audio language, subtitles, stream, statistics) | Filters |
 | Blue | Statistics | |
 | Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
 | Back | Return to the launcher | Clear filters and search, then close the guide |
 
+The colour keys that do something are shown at the bottom of the guide and in the banner while watching, each with its coloured square.
+On **Movies** and **Series** the guide shows only Red, since Green and Yellow do nothing there.
+
+**Audio language and subtitles.** When a channel, film or episode carries more than one audio language, or subtitles, the Yellow menu shows
+**Audio language** and **Subtitles**; OK steps to the next one (subtitles go Off, then each track, then Off again). The choice is kept and
+picked again on the next film or channel that has the same language. The list is what the TV's player reports for the stream: subtitles
+burned into the picture, or tracks the player does not expose, cannot be chosen.
+
 The tabs are **All channels**, **Favourites**, **Recent**, then **Radio**, **Movies** and **Series** when there are any (see
 [Films, series and radio](#films-series-and-radio-xtream-codes)), and one per category of your playlist. Channels show badges for country,
 language and quality when the playlist names them (for example `NL`, `EN`, `HD`). Filters narrow the list by country, language and
-quality. **Search** (Red, shown as a red button with **Search** beside the clock) looks where you are: the category or tab you pressed it in, or the level of Movies or Series you are
+quality. **Search** (Red) looks where you are: the category or tab you pressed it in, or the level of Movies or Series you are
 at; from **All channels**, every channel. Red again while typing widens it to every channel, then (with an Xtream account) to
 **channels, films and series** together; the guide's title says where it looks. Case and accents do not matter. OK on a series found
 this way opens its episodes in the Series tab. The guide opens on the tab you last chose a channel from (in **All channels** you

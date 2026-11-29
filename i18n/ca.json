@@ -1795,5 +1795,10 @@
  "Channels, films and series": "Canals, pel·lícules i sèries",
  "Season": "Temporada",
  "Specials": "Especials",
- "episodes": "episodis"
+ "episodes": "episodis",
+    "Search elsewhere": "Cerca en un altre lloc",
+    "Audio language": "Idioma d'àudio",
+    "Subtitles": "Subtítols",
+    "Track": "Pista",
+    "Menu: audio, subtitles": "Menú: àudio, subtítols"
 }

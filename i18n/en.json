@@ -1925,5 +1925,10 @@
  "Red: search elsewhere": "Red: search elsewhere",
  "Season": "Season",
  "Specials": "Specials",
- "episodes": "episodes"
+ "episodes": "episodes",
+ "Menu: audio, subtitles": "Menu: audio, subtitles",
+ "Search elsewhere": "Search elsewhere",
+ "Audio language": "Audio language",
+ "Subtitles": "Subtitles",
+ "Track": "Track"
 }
