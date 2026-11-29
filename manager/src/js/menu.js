@@ -1171,6 +1171,14 @@ function build() {
       fn: openLivePair,
     });
     rows.push({
+      label: 'Manage channels and VOD',
+      sub: l2.configured ? 'hide categories, favourites, order \u00B7 from your phone' : 'set up a playlist first',
+      dim: !l2.configured,
+      fn: function () {
+        if (l2.configured) openLiveManage();
+      },
+    });
+    rows.push({
       label: 'Refresh playlist and guide',
       sub: l2.error ? String(l2.error).slice(0, 70) : '',
       dim: !l2.configured,

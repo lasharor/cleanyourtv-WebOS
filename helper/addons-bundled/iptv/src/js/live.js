@@ -47,6 +47,10 @@ var LIVE = (function () {
   var tuneAt = 0; /* when the channel was chosen, for the timing in perfMark */
   /* the tabs after Recent: Radio (stations of the playlist), Movies and Series (an Xtream account, read from the service a level at a time).
      A film or an episode plays as channel -1 (byNum[-1]), with pause, seeking and the place it was left kept per title. */
+  /* what the phone page (Manage your content) changed: rev of the channel list read, the guide on Favourites, the code on screen */
+  var loadedRev = -1,
+    startFav = false,
+    MG = { open: false, t: 0 };
   var EX = [],
     LB = {},
     LI = {},
@@ -659,6 +663,7 @@ var LIVE = (function () {
       })
     )
       L.g = gb(); /* a guide with no streams (the TV's tuner): its own tab */
+    if (startFav && S.fav.length && listFor(1).length) L.g = 1; /* chosen on the phone page */
     L.list = listFor(L.g);
     L.ci = Math.max(0, L.list.indexOf(c));
     drawList();
@@ -1280,6 +1285,15 @@ var LIVE = (function () {
         });
       });
     it.push({
+      label: t('Manage channels and VOD'),
+      sub: t('from your phone or computer'),
+      fn: function () {
+        M.open = false;
+        layer('lv-menu', false);
+        openManage();
+      },
+    });
+    it.push({
       label: t('Statistics'),
       sub: t(stats ? 'On' : 'Off'),
       fn: function () {
@@ -1386,6 +1400,75 @@ var LIVE = (function () {
       if (byNum[n]) play(n);
       else showOsd();
     }, 1800);
+  }
+  /* Manage your content: a code and a QR code for the phone page; the TV reads its channels again once the page changed them */
+  function openManage() {
+    api(LIVE_API + '/manage', {}).then(function (p) {
+      if (!p || !p.url) {
+        toastL(t((p && p.error) || 'The helper is not reachable.'));
+        return;
+      }
+      MG.open = true;
+      clearTimeout(osdT);
+      layer('lv-osd', false); /* the banner would cover the code */
+      msg(
+        '<b>' +
+          t('Manage channels and VOD') +
+          '</b><div id="lv-qr"></div><div>' +
+          t('Scan the code, or open this address on your phone or computer:') +
+          '</div><b>' +
+          lesc(p.url) +
+          '</b><div>' +
+          t('and enter this code:') +
+          '</div><b>' +
+          lesc(p.code) +
+          '</b><div class="small">' +
+          t('Hide categories and channels, choose favourites and the order. The page stays open 15 minutes; it can add more time.') +
+          '</div><div class="small">' +
+          t('Press Back when you are done.') +
+          '</div>'
+      );
+      drawQr($('lv-qr'), p.url);
+      clearInterval(MG.t);
+      MG.t = setInterval(function () {
+        if (!MG.open || !o.on) {
+          clearInterval(MG.t);
+          return;
+        }
+        api(LIVE_API + '/status').then(function (s) {
+          if (MG.open && !s.pairing) closeManage(); /* the session ended on the phone side */
+        });
+      }, 3000);
+    });
+  }
+  function closeManage() {
+    MG.open = false;
+    clearInterval(MG.t);
+    layer('lv-msg', false);
+    api(LIVE_API + '/status').then(function (s) {
+      if (s.rev !== undefined && s.rev !== loadedRev) boot(); /* hidden categories or a new order: read the channels again */
+    });
+  }
+  function drawQr(box, url) {
+    if (!box || typeof qrcode !== 'function') return;
+    try {
+      var q = qrcode(0, 'M');
+      q.addData(url);
+      q.make();
+      var n = q.getModuleCount(),
+        cell = Math.max(4, Math.floor(320 / (n + 8))),
+        cv = document.createElement('canvas'),
+        size = cell * (n + 8),
+        g;
+      cv.width = cv.height = size;
+      g = cv.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, size, size);
+      g.fillStyle = '#000';
+      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect((c + 4) * cell, (r + 4) * cell, cell, cell);
+      cv.className = 'qr';
+      box.appendChild(cv);
+    } catch (e) {}
   }
   function setup() {
     api(LIVE_API + '/pair', {}).then(function (p) {
@@ -1496,6 +1579,8 @@ var LIVE = (function () {
             EX = [];
             LB = {};
             LI = {};
+            loadedRev = x.rev === undefined ? -1 : x.rev;
+            startFav = !!x.startFav;
             if (chans.some(isRadio)) EX.push({ k: 'radio', name: t('Radio') });
             if (x.lib) {
               EX.push({ k: 'movie', name: t('Movies') });
@@ -1553,6 +1638,9 @@ var LIVE = (function () {
     guideNext = !!guide;
     $('lv').classList.add('on');
     if (loaded && byNum[cur]) {
+      api(LIVE_API + '/status').then(function (s) {
+        if (o.on && s.rev !== undefined && s.rev !== loadedRev) boot(); /* changed on the phone page while Live TV was closed */
+      });
       play(cur);
       if (guideNext) {
         guideNext = false;
@@ -1580,6 +1668,8 @@ var LIVE = (function () {
   };
   o.exit = function () {
     saveVodPos();
+    MG.open = false;
+    clearInterval(MG.t);
     o.on = false;
     closeList();
     M.open = false;
@@ -1617,6 +1707,10 @@ var LIVE = (function () {
     e.preventDefault();
     if (!loaded) {
       if (k === 461 || k === 27 || k === 8) o.exit();
+      return;
+    }
+    if (MG.open) {
+      if (k === 461 || k === 27 || k === 8 || k === 13) closeManage();
       return;
     }
     if (FP.open) {

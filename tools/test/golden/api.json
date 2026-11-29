@@ -720,6 +720,7 @@
    "error": "",
    "library": false,
    "pairing": null,
+   "rev": 0,
    "source": "",
    "state": "idle"
   },

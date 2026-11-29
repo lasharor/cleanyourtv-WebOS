@@ -146,6 +146,16 @@
   font-size: 56px;
   letter-spacing: -0.02em;
 }
+/* the QR code of the Manage your content page */
+#lv-msg .qr {
+  display: block;
+  width: 280px;
+  height: 280px;
+  border-radius: 16px;
+}
+#lv-qr:empty {
+  display: none;
+}
 #lv-msg .small {
   font-size: 26px;
   color: var(--ink2);

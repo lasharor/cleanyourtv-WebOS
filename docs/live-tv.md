@@ -38,6 +38,26 @@ The setup page (opened from the code on the TV) asks which kind of access you ha
 
 The guide address (XMLTV) is optional for all three.
 
+## Managing what shows (from a phone or computer)
+
+A big subscription can list hundreds of categories. **Manage your content** hides the ones you do not watch, from a phone or a
+computer instead of the remote:
+
+- On the TV: the Yellow button while watching > **Manage channels and VOD** (or the manager app > Live TV > **Manage channels and
+  VOD**) shows a QR code, an address and a code. Right after the setup, the setup page offers **Manage your content** too, without
+  the code again.
+- **Channels**, **Movies** and **Series** list every category of the provider. Untick one to hide it; the arrows change the order of
+  the channel categories; ▸ opens a category to hide one channel or star it as a favourite. **Hide what is listed** and **Show what
+  is listed** act on the list as it is filtered: search for `AR|` and hide everything that has it in one press.
+- **Options**: open the guide on **Favourites**, and let new categories of the provider start hidden. A category the page has not
+  shown before is marked **New**.
+- The TV leaves hidden categories and channels out everywhere: the tabs, **All channels**, Up/Down and the channel numbers (which
+  count again from 1). Changes show when you press Back on the code screen, or the next time Live TV opens.
+
+The page answers only on your network, after the code, for **15 minutes**; three minutes before the end it offers
+**Add 5 minutes** (as often as needed, up to two hours ahead). Five wrong codes close it. What you hide is stored on the TV
+(`manage.json` in Live TV's folder) and goes away with **Remove the playlist**.
+
 ## Films, series and radio (Xtream Codes)
 
 When the playlist address is an Xtream Codes one (`…/get.php?username=…&password=…`), Live TV reads the account from the same server's

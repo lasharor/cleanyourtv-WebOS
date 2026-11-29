@@ -7,6 +7,7 @@ const http = require('http'),
   crypto = require('crypto');
 const nc = require('../../netcompat'),
   { URL, URLSearchParams } = nc;
+const manageUi = require('./manage');
 const P = require('../../paths'),
   fetch = require('../../fetch'),
   web = require('../../web'),
@@ -15,9 +16,12 @@ const DIR = P.LIVE;
 const SETTINGS = DIR + '/settings.json',
   PLAYLIST = DIR + '/playlist.json',
   EPG = DIR + '/epg.json',
-  STATE = DIR + '/state.json';
+  STATE = DIR + '/state.json',
+  MANAGE = DIR + '/manage.json';
 const PAIR_PORT = 8766,
-  PAIR_MS = 10 * 60 * 1000,
+  PAIR_MS = 15 * 60 * 1000, // the phone page: setup, then managing what shows; Extend adds EXTEND_MS, up to MAX_MS from now
+  EXTEND_MS = 5 * 60 * 1000,
+  MAX_MS = 2 * 3600 * 1000,
   REFRESH_MS = 12 * 3600 * 1000;
 try {
   nc.mkdirp(DIR);
@@ -62,6 +66,75 @@ function pruneState() {
   state.fav = state.fav.filter(validKey).slice(0, 500);
   state.recent = state.recent.filter(validKey).slice(0, 30);
 }
+// What the viewer chose to show, from the phone page (manage.js): categories hidden per kind (live channels, films, series), by
+// name because a provider's category ids change more often than its names; channels hidden by key; the order of the live categories;
+// whether new categories start hidden; and whether the guide opens on Favourites. rev counts the changes, so the TV page knows when
+// to read its channels again.
+const KINDS = ['live', 'movie', 'series'];
+let manage = (o => {
+  const m = {
+    rev: +o.rev || 0,
+    hideCh: Array.isArray(o.hideCh) ? o.hideCh.filter(k => validKeyM(k)).slice(0, 20000) : [],
+    startFav: !!o.startFav,
+  };
+  m.order = Array.isArray(o.order) ? o.order.filter(x => typeof x === 'string').slice(0, 5000) : [];
+  for (const k of KINDS) {
+    const x = (o[k] && typeof o[k] === 'object' && o[k]) || {};
+    m[k] = {
+      hide: Array.isArray(x.hide) ? x.hide.filter(n => typeof n === 'string').slice(0, 20000) : [],
+      known: Array.isArray(x.known) ? x.known.filter(n => typeof n === 'string').slice(0, 20000) : [],
+      autoHideNew: !!x.autoHideNew,
+    };
+  }
+  return m;
+})(readJson(MANAGE, {}));
+function validKeyM(k) {
+  return typeof k === 'string' && /^[0-9a-f]{10}(-\d+)?$/.test(k);
+}
+const saveManage = () => {
+  manage.rev++;
+  try {
+    writeJson(MANAGE, manage);
+  } catch (_) {}
+};
+// the hidden test for one kind, built once per answer: a hidden name, or a new one when new categories start hidden
+function hiddenTest(kind) {
+  const m = manage[kind],
+    hide = new Set(m.hide),
+    known = new Set(m.known),
+    newHidden = m.autoHideNew && known.size > 0;
+  return name => hide.has(name) || (newHidden && !known.has(name));
+}
+// the channels and categories the TV shows: hidden categories and channels left out, categories in the chosen order, numbers again
+// from 1 (number entry and zapping follow what is shown)
+function shownPlaylist(pl) {
+  const hid = hiddenTest('live'),
+    hideCh = new Set(manage.hideCh),
+    rank = {};
+  manage.order.forEach((n, i) => (rank[n] = i));
+  const groups = pl.groups.filter(g => !hid(g));
+  const r = g => (rank[g] === undefined ? 1e9 : rank[g]);
+  const gi = {};
+  pl.groups.forEach((g, i) => (gi[g] = i));
+  groups.sort((a, b) => r(a) - r(b) || gi[a] - gi[b]);
+  const pos = {};
+  groups.forEach((g, i) => (pos[g] = i));
+  const ch = pl.channels.filter(c => !hideCh.has(c.key) && !(c.cats.length && c.cats.every(hid)));
+  // channels follow their category's place, keeping their own order inside it
+  const cp = c => {
+    let best = 1e9;
+    for (const g of c.cats) if (pos[g] !== undefined && pos[g] < best) best = pos[g];
+    return best;
+  };
+  const sorted = manage.order.length
+    ? ch
+        .map((c, i) => [c, i])
+        .sort((a, b) => cp(a[0]) - cp(b[0]) || a[1] - b[1])
+        .map(x => x[0])
+    : ch;
+  return { groups, channels: sorted.map((c, i) => Object.assign({}, c, { num: i + 1 })) };
+}
+
 function changeState(b) {
   if (!b || typeof b !== 'object') return false;
   if (b.op === 'clear') {
@@ -911,7 +984,9 @@ const page = (msg, ok, lang) => {
 <style>body{font:18px system-ui,sans-serif;background:#111;color:#eee;max-width:560px;margin:40px auto;padding:0 18px}input,button,select{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0 14px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee}button{background:#f5f6f8;color:#111;font-weight:600;border:0}.h{margin:-8px 0 14px;color:#aaa;font-size:15px}.m{padding:12px;border-radius:10px;background:${ok ? '#14361f' : '#3a1717'}}</style>
 <h2>${T('Live TV setup')}</h2>${msg ? `<p class=m>${T(msg)}</p>` : ''}${
     ok
-      ? ''
+      ? `<p>${T('Hide the categories you do not watch and choose your favourites, here or later from Live TV on the TV.')}</p><a href=/ style="display:block;text-align:center;padding:12px;border-radius:10px;background:#f5f6f8;color:#111;font-weight:600;text-decoration:none">${T(
+          'Manage your content'
+        )}</a>`
       : `<form method=post action=/set>
 <label>${T('Code shown on the TV')}</label><input name=code inputmode=numeric autocomplete=off required>
 <label>${T('What your provider gave you')}</label><select name=source id=src>
@@ -931,27 +1006,56 @@ const page = (msg, ok, lang) => {
 <script>var s=document.getElementById('src');function f(){[].forEach.call(document.querySelectorAll('[data-s]'),function(d){d.style.display=d.getAttribute('data-s')===s.value?'':'none'})}s.onchange=f;f()</script>`
   }`;
 };
-function startPairing() {
+// One page on the LAN at a time, for PAIR_MS (Add 5 minutes on the page extends it): 'setup' asks what the provider gave, then
+// goes on to managing; 'manage' asks the code, then shows the page of manage.js. The code is entered once; the browser then holds a
+// cookie for this session only. Five wrong codes close it.
+function startPairing(mode) {
   stopPairing();
-  const code = String(nc.randomInt(100000, 1000000));
+  const code = String(nc.randomInt(100000, 1000000)),
+    token = crypto.randomBytes(18).toString('hex');
   let bad = 0;
   const srv = http.createServer((req, res) => {
-    const send = (c, html) => {
-      res.writeHead(c, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(html);
+    const send = (c, body, type, extra) => {
+      res.writeHead(
+        c,
+        Object.assign({ 'content-type': (type || 'text/html') + '; charset=utf-8', 'cache-control': 'no-store' }, extra || {})
+      );
+      res.end(body);
     };
-    const lg = i18n.lang(req, '');
-    if (req.method === 'GET') return send(200, page('', false, lg));
-    if (req.method === 'POST' && req.url === '/set') {
+    const lg = i18n.lang(req, ''),
+      T = x => i18n.tr(lg, x),
+      path = String(req.url || '').split('?')[0],
+      authed = (req.headers.cookie || '').split(/;\s*/).indexOf('cytvm=' + token) >= 0,
+      cookie = { 'set-cookie': 'cytvm=' + token + '; Path=/; HttpOnly; SameSite=Strict' };
+    const readBody = cb => {
       let b = '';
       req.on('data', c => {
         b += c;
-        if (b.length > 8192) req.destroy();
+        if (b.length > 262144) req.destroy();
       });
-      req.on('end', () => {
+      req.on('end', () => cb(b));
+    };
+    const wrongCode = () => {
+      if (++bad >= 5) setTimeout(stopPairing, 100);
+    };
+    if (!pair || pair.srv !== srv) return send(410, 'closed', 'text/plain');
+    if (req.method === 'GET' && path === '/') {
+      if (pair.mode === 'setup') return send(200, page('', false, lg));
+      return authed ? send(200, manageUi.page(T, lg)) : send(200, manageUi.login(T, lg, ''));
+    }
+    if (req.method === 'POST' && path === '/login')
+      return readBody(b => {
+        if (new URLSearchParams(b).get('code') !== code) {
+          wrongCode();
+          return send(403, manageUi.login(T, lg, 'Wrong code.'));
+        }
+        send(303, '', 'text/plain', Object.assign({ location: '/' }, cookie));
+      });
+    if (req.method === 'POST' && path === '/set' && pair.mode === 'setup')
+      return readBody(b => {
         const f = new URLSearchParams(b);
         if (f.get('code') !== code) {
-          if (++bad >= 5) stopPairing();
+          wrongCode();
           return send(403, page('Wrong code.', false, lg));
         }
         const r = settingsFrom({
@@ -971,19 +1075,50 @@ function startPairing() {
         playlist = null;
         epg = null;
         refresh(true);
-        send(200, page('Saved. The TV is loading your channels now; you can close this page.', true, lg));
-        setTimeout(stopPairing, 2000);
+        // the same session goes on to managing what shows, with the code already given
+        pair.mode = 'manage';
+        extendPairing(PAIR_MS, true);
+        send(200, page('Saved. The TV is loading your channels now; you can close this page.', true, lg), '', cookie);
       });
-      return;
+    // the manage page's requests: the cookie of this session only
+    if (path.indexOf('/m/') === 0) {
+      if (!authed) return send(401, JSON.stringify({ error: 'closed' }), 'application/json');
+      const ok = o => send(200, JSON.stringify(o), 'application/json');
+      if (req.method === 'POST' && path === '/m/extend') return ok({ left: extendPairing(EXTEND_MS) });
+      if (req.method === 'GET' && path === '/m/data')
+        return manageData().then(
+          d => ok(Object.assign({ left: pair ? pair.until - Date.now() : 0 }, d)),
+          e => ok({ error: e.message })
+        );
+      if (req.method === 'GET' && path === '/m/group') return ok(manageGroup(new URL(req.url, 'http://x').searchParams.get('name') || ''));
+      if (req.method === 'POST' && path === '/m/set')
+        return readBody(b => {
+          let o = null;
+          try {
+            o = JSON.parse(b);
+          } catch (_) {}
+          const r = manageSet(o);
+          return r ? send(400, JSON.stringify({ error: r }), 'application/json') : ok({ ok: true, rev: manage.rev });
+        });
     }
     send(404, page('Not found', false, lg));
   });
   srv.on('error', () => {
-    pair = null;
+    if (pair && pair.srv === srv) pair = null;
   });
   srv.listen(PAIR_PORT, '0.0.0.0');
-  pair = { code, srv, url: 'http://' + lanIp() + ':' + PAIR_PORT, until: Date.now() + PAIR_MS, timer: setTimeout(stopPairing, PAIR_MS) };
-  return { url: pair.url, code, seconds: PAIR_MS / 1000 };
+  pair = { code, srv, mode: mode === 'manage' ? 'manage' : 'setup', url: 'http://' + lanIp() + ':' + PAIR_PORT, until: 0, timer: 0 };
+  extendPairing(PAIR_MS, true);
+  return { url: pair.url, code, seconds: PAIR_MS / 1000, mode: pair.mode };
+}
+// from now (fresh) or added to what is left, never more than MAX_MS ahead; returns the time left
+function extendPairing(ms, fresh) {
+  if (!pair) return 0;
+  const now = Date.now();
+  pair.until = Math.min(now + MAX_MS, fresh ? now + ms : Math.max(pair.until, now) + ms);
+  clearTimeout(pair.timer);
+  pair.timer = setTimeout(stopPairing, pair.until - now);
+  return pair.until - now;
 }
 function stopPairing() {
   if (pair) {
@@ -993,6 +1128,104 @@ function stopPairing() {
     } catch (_) {}
     pair = null;
   }
+}
+
+// ---- what the manage page reads and changes ----
+// every category with its number of channels and radio stations, whether it is hidden and whether it is new (not seen on this page
+// before); the first visit counts everything as seen
+async function manageData() {
+  const pl = playlist || { groups: [], channels: [] };
+  const seed = (kind, names) => {
+    if (!manage[kind].known.length && names.length) {
+      manage[kind].known = names.slice(0, 20000);
+      saveManage();
+    }
+  };
+  const count = {},
+    radio = {};
+  for (const c of pl.channels)
+    for (const g of c.cats) {
+      count[g] = (count[g] || 0) + 1;
+      if (c.fl & FL_RADIO) radio[g] = (radio[g] || 0) + 1;
+    }
+  seed('live', pl.groups);
+  const rank = {};
+  manage.order.forEach((n, i) => (rank[n] = i));
+  const gi = {};
+  pl.groups.forEach((g, i) => (gi[g] = i));
+  const r = g => (rank[g] === undefined ? 1e9 : rank[g]);
+  const liveNames = pl.groups.slice().sort((a, b) => r(a) - r(b) || gi[a] - gi[b]);
+  const rows = (kind, names, cnt, rad) => {
+    const hid = hiddenTest(kind),
+      known = new Set(manage[kind].known);
+    return names.map(n => [n, (cnt && cnt[n]) || 0, (rad && rad[n]) || 0, hid(n), !known.has(n)]);
+  };
+  const out = {
+    startFav: manage.startFav,
+    lib: xtOn(),
+    live: { autoHideNew: manage.live.autoHideNew, items: rows('live', liveNames, count, radio) },
+  };
+  const x = xtOn() && xtreamOf(settings.playlistUrl);
+  for (const kind of ['movie', 'series']) {
+    if (!x) {
+      out[kind] = { error: 'Films and series need an Xtream Codes account.', items: [] };
+      continue;
+    }
+    try {
+      const names = (await libList(x, kind, '')).cats.map(c => c[1]);
+      seed(kind, names);
+      out[kind] = { autoHideNew: manage[kind].autoHideNew, items: rows(kind, names) };
+    } catch (e) {
+      out[kind] = { error: e.message, items: [] };
+    }
+  }
+  return out;
+}
+// the channels of one category: [key, name, logo, hidden, favourite, radio]
+function manageGroup(name) {
+  const pl = playlist || { channels: [] },
+    hideCh = new Set(manage.hideCh),
+    fav = new Set(state.fav);
+  return {
+    channels: pl.channels
+      .filter(c => c.cats.indexOf(name) >= 0)
+      .slice(0, 3000)
+      .map(c => [c.key, c.name, c.logo || '', hideCh.has(c.key), fav.has(c.key), !!(c.fl & FL_RADIO)]),
+  };
+}
+// one change from the page; an error text, or '' when done
+function manageSet(o) {
+  if (!o || typeof o !== 'object') return 'bad request';
+  const strs = a => Array.isArray(a) && a.every(x => typeof x === 'string' && x.length <= 300);
+  if (typeof o.startFav === 'boolean') manage.startFav = o.startFav;
+  else if (o.seen === true) {
+    const pl = playlist || { groups: [] };
+    manage.live.known = pl.groups.slice(0, 20000);
+    for (const k of ['movie', 'series']) {
+      const c = libCache[(k === 'series' ? 'series' : 'vod') + ':cats'];
+      if (c) manage[k].known = c.v.cats.map(x => x[1]).slice(0, 20000);
+    }
+  } else if (strs(o.order)) manage.order = o.order.slice(0, 5000);
+  else if (validKeyM(o.ch) && typeof o.hidden === 'boolean') {
+    manage.hideCh = manage.hideCh.filter(k => k !== o.ch);
+    if (o.hidden) manage.hideCh.push(o.ch);
+    manage.hideCh = manage.hideCh.slice(-20000);
+  } else if (validKeyM(o.fav) && typeof o.on === 'boolean') {
+    changeState({ op: 'fav', key: o.fav, on: o.on });
+  } else if (KINDS.indexOf(o.kind) >= 0 && typeof o.autoHideNew === 'boolean') manage[o.kind].autoHideNew = o.autoHideNew;
+  else if (KINDS.indexOf(o.kind) >= 0 && strs(o.names) && typeof o.hidden === 'boolean') {
+    const m = manage[o.kind],
+      set = new Set(o.names),
+      known = new Set(m.known);
+    m.hide = m.hide.filter(n => !set.has(n));
+    if (o.hidden) m.hide = m.hide.concat(o.names);
+    m.hide = m.hide.slice(-20000);
+    // a category chosen on the page is seen: with "new categories start hidden" it keeps the choice made here
+    for (const n of o.names) if (!known.has(n)) m.known.push(n);
+    m.known = m.known.slice(-20000);
+  } else return 'bad request';
+  saveManage();
+  return '';
 }
 
 // ---- HTTP API (mounted under /api/live by the helper) ----
@@ -1009,8 +1242,9 @@ async function handle(req, res, u, body) {
       epg: epg ? epg.count : 0,
       state: status.state,
       error: status.error,
-      pairing: pair ? { url: pair.url, code: pair.code } : null,
+      pairing: pair ? { url: pair.url, code: pair.code, mode: pair.mode, left: Math.max(0, pair.until - Date.now()) } : null,
       library: xtOn(),
+      rev: manage.rev,
       source: settings.stalker ? 'stalker' : settings.playlistUrl ? (xtreamOf(settings.playlistUrl) ? 'xtream' : 'm3u') : '',
     });
   // films and series of an Xtream account: ?kind=movie|series, &cat=<category id> for its items, /info?kind=…&id=… for one of them
@@ -1022,6 +1256,12 @@ async function handle(req, res, u, body) {
     if (id && !/^[\w.-]{1,40}$/.test(id)) return json({ error: 'bad request' }, 400);
     if (u === '/api/live/lib/info' && !id) return json({ error: 'bad request' }, 400);
     try {
+      if (u === '/api/live/lib' && !id) {
+        // the categories the viewer did not hide on the phone page
+        const all = await libList(x, kind, ''),
+          hid = hiddenTest(kind);
+        return json({ cats: all.cats.filter(c => !hid(c[1])) });
+      }
       return json(u === '/api/live/lib' ? await libList(x, kind, id) : await libInfo(x, kind, id));
     } catch (e) {
       return json({ error: e.message }, 502);
@@ -1030,12 +1270,15 @@ async function handle(req, res, u, body) {
   if (u === '/api/live/channels') {
     if (settings.playlistUrl && (!playlist || playlist.v !== 2)) refresh(false);
     // [number, id, name, group, logo, url, key, country, language, quality, flags, categories, other streams as [url, quality]]
+    const shown = playlist ? shownPlaylist(playlist) : null;
     return json(
-      playlist
+      shown
         ? {
             lib: xtOn(),
-            groups: playlist.groups,
-            channels: playlist.channels.map(c => [
+            rev: manage.rev,
+            startFav: manage.startFav,
+            groups: shown.groups,
+            channels: shown.channels.map(c => [
               c.num,
               guideId(c),
               c.name,
@@ -1102,7 +1345,12 @@ async function handle(req, res, u, body) {
     }
     return json(await probeCached(url));
   }
-  if (u === '/api/live/pair' && req.method === 'POST') return json(startPairing());
+  if (u === '/api/live/pair' && req.method === 'POST') return json(startPairing('setup'));
+  // the phone page that manages what shows (needs a playlist)
+  if (u === '/api/live/manage' && req.method === 'POST') {
+    if (!settings.playlistUrl) return json({ error: 'Live TV is not set up' }, 409);
+    return json(startPairing('manage'));
+  }
   if (u === '/api/live/refresh' && req.method === 'POST') {
     refresh(true);
     return json({ returnValue: true });
@@ -1125,11 +1373,22 @@ async function handle(req, res, u, body) {
     clearLib();
     playlist = null;
     epg = null;
-    for (const f of [SETTINGS, PLAYLIST, EPG, STATE])
+    for (const f of [SETTINGS, PLAYLIST, EPG, STATE, MANAGE])
       try {
         fs.unlinkSync(f);
       } catch (_) {}
     state = { fav: [], recent: [], failed: {} };
+    stopPairing();
+    // what was hidden or ordered goes with the playlist; rev keeps counting so the TV reads its channels again
+    manage = {
+      rev: manage.rev + 1,
+      hideCh: [],
+      startFav: false,
+      order: [],
+      live: { hide: [], known: [], autoHideNew: false },
+      movie: { hide: [], known: [], autoHideNew: false },
+      series: { hide: [], known: [], autoHideNew: false },
+    };
     return json({ returnValue: true });
   }
   res.writeHead(404);
@@ -1298,4 +1557,5 @@ module.exports = {
   xtM3U,
   settingsFrom,
   stalkerEndpoints,
+  manageSet,
 };

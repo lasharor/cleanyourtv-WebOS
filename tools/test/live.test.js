@@ -595,6 +595,14 @@ run(async () => {
       (await ask('/api/live/lib?kind=movie&cat=../x')).code === 400 && (await ask('/api/live/lib/info?kind=movie')).code === 400,
       'a bad category or id is refused'
     );
+    // a film category hidden on the Manage your content page leaves the TV's Movies tab (the page's own requests are tested below)
+    ok(
+      live.manageSet({ kind: 'movie', names: ['Action'], hidden: true }) === '' &&
+        (await ask('/api/live/lib?kind=movie')).j.cats.length === 0,
+      "films: a category hidden on the manage page leaves the TV's Movies tab"
+    );
+    live.manageSet({ kind: 'movie', names: ['Action'], hidden: false });
+    ok((await ask('/api/live/lib?kind=movie')).j.cats.length === 1, 'films: shown again, it is back');
     // the API does not answer: the M3U, as before
     apiUp = false;
     await ask('/api/live/settings', 'POST', {
@@ -768,6 +776,165 @@ run(async () => {
     ok(/refused this MAC address/.test(pst.error || ''), 'a MAC address the portal refuses is said so: ' + pst.error);
     await ask('/api/live/reset', 'POST');
     ps.server.close();
+  }
+
+  // Manage your content: a session on the LAN with the code, then hiding, ordering and favourites shape what the TV shows
+  {
+    const H = (method, url, body, headers) =>
+      new Promise((resolve, reject) => {
+        const u = new nc.URL(url);
+        const rq = require('http').request(
+          { host: '127.0.0.1', port: u.port, path: u.pathname + u.search, method, headers: headers || {}, timeout: 4000 },
+          r => {
+            let b = '';
+            r.on('data', c => (b += c));
+            r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body: b, json: () => JSON.parse(b) }));
+          }
+        );
+        rq.on('error', reject);
+        rq.end(body);
+      });
+    const M3U = [
+      '#EXTM3U',
+      '#EXTINF:-1 tvg-id="a1" group-title="BE| Belgique",La Une',
+      'http://h/1.ts',
+      '#EXTINF:-1 tvg-id="a2" group-title="BE| Belgique",Tipik',
+      'http://h/2.ts',
+      '#EXTINF:-1 tvg-id="b1" group-title="AR| Arabic",Arab One',
+      'http://h/3.ts',
+      '#EXTINF:-1 tvg-id="b2" group-title="AR| Arabic 2",Arab Two',
+      'http://h/4.ts',
+      '#EXTINF:-1 tvg-id="c1" radio="true" group-title="Radio",FM One',
+      'http://h/5.ts',
+    ];
+    let extra = '';
+    const ms = await serve((q, r) => r.end(M3U.join('\n') + extra));
+    await ask('/api/live/reset', 'POST');
+    ok((await ask('/api/live/manage', 'POST')).code === 409, 'managing needs a playlist first');
+    await ask('/api/live/settings', 'POST', { playlistUrl: ms.url + '/l.m3u' });
+    let ch = [];
+    for (let i = 0; i < 40 && !ch.length; i++) {
+      await sleep(100);
+      ch = (await ask('/api/live/channels')).j.channels || [];
+    }
+    const rev0 = (await ask('/api/live/status')).j.rev;
+    const ses = (await ask('/api/live/manage', 'POST')).j;
+    ok(ses.mode === 'manage' && ses.seconds === 900 && /^\d{6}$/.test(ses.code), 'the manage page opens for 15 minutes, with a code');
+    const base = 'http://127.0.0.1:' + new nc.URL(ses.url).port;
+    let r = await H('GET', base + '/');
+    ok(r.status === 200 && /name=code/.test(r.body) && !/m\/data/.test(r.body), 'without the code: the code form, not the page');
+    ok((await H('GET', base + '/m/data')).status === 401, 'without the code: no data');
+    r = await H('POST', base + '/login', 'code=000000', { 'content-type': 'application/x-www-form-urlencoded' });
+    ok(r.status === 403, 'a wrong code is refused');
+    r = await H('POST', base + '/login', 'code=' + ses.code, { 'content-type': 'application/x-www-form-urlencoded' });
+    const ck = String((r.headers['set-cookie'] || [''])[0]).split(';')[0];
+    ok(
+      r.status === 303 && /^cytvm=[0-9a-f]{36}$/.test(ck) && /HttpOnly/.test(r.headers['set-cookie'][0]),
+      'the right code gives a cookie for this session'
+    );
+    const C = { cookie: ck, 'content-type': 'application/json' };
+    r = await H('GET', base + '/', null, C);
+    ok(/m\/data/.test(r.body), 'with the cookie: the page');
+    const d = (await H('GET', base + '/m/data', null, C)).json();
+    ok(
+      d.left > 890000 &&
+        JSON.stringify(d.live.items.map(i => i[0])) === '["BE| Belgique","AR| Arabic","AR| Arabic 2","Radio"]' &&
+        d.live.items[0][1] === 2 &&
+        d.live.items[3][2] === 1 &&
+        d.live.items.every(i => !i[3] && !i[4]) &&
+        !!d.movie.error,
+      'the page lists every category with its channels and radio stations; on the first visit nothing is new'
+    );
+    const set = b => H('POST', base + '/m/set', JSON.stringify(b), C);
+    ok((await set({ kind: 'live', names: ['AR| Arabic', 'AR| Arabic 2'], hidden: true })).status === 200, 'hiding categories is saved');
+    let cj = (await ask('/api/live/channels')).j;
+    ok(
+      JSON.stringify(cj.groups) === '["BE| Belgique","Radio"]' &&
+        cj.channels.map(c => c[2]).join() === 'La Une,Tipik,FM One' &&
+        cj.channels.map(c => c[0]).join() === '1,2,3' &&
+        cj.rev > rev0 &&
+        (await ask('/api/live/status')).j.rev === cj.rev,
+      'the TV leaves hidden categories out, numbers its channels again from 1, and its revision changes'
+    );
+    await set({ order: ['Radio', 'BE| Belgique', 'AR| Arabic', 'AR| Arabic 2'] });
+    cj = (await ask('/api/live/channels')).j;
+    ok(
+      JSON.stringify(cj.groups) === '["Radio","BE| Belgique"]' && cj.channels.map(c => c[2]).join() === 'FM One,La Une,Tipik',
+      'the order of the categories orders the channels too'
+    );
+    const tipik = cj.channels.find(c => c[2] === 'Tipik')[6],
+      laune = cj.channels.find(c => c[2] === 'La Une')[6];
+    await set({ ch: tipik, hidden: true });
+    await set({ fav: laune, on: true });
+    await set({ startFav: true });
+    cj = (await ask('/api/live/channels')).j;
+    const grp = (await H('GET', base + '/m/group?name=' + encodeURIComponent('BE| Belgique'), null, C)).json().channels;
+    ok(
+      !cj.channels.some(c => c[2] === 'Tipik') &&
+        (await ask('/api/live/state')).j.fav[0] === laune &&
+        cj.startFav === true &&
+        grp.length === 2 &&
+        grp.find(c => c[1] === 'Tipik')[3] === true &&
+        grp.find(c => c[1] === 'La Une')[4] === true,
+      'a hidden channel, a favourite and the guide on Favourites, also as the page reads them back'
+    );
+    ok(
+      (await set({ kind: 'live', names: [5], hidden: true })).status === 400 && (await set({ nope: 1 })).status === 400,
+      'a bad change is refused'
+    );
+    // new categories: marked new, and hidden when asked to
+    await set({ kind: 'live', autoHideNew: true });
+    extra = '\n#EXTINF:-1 tvg-id="n1" group-title="XXX| New",Brand New\nhttp://h/9.ts';
+    await ask('/api/live/refresh', 'POST');
+    let seen = false;
+    for (let i = 0; i < 40 && !seen; i++) {
+      await sleep(100);
+      seen = ((await H('GET', base + '/m/data', null, C)).json().live.items || []).some(x => x[0] === 'XXX| New');
+    }
+    const nd = (await H('GET', base + '/m/data', null, C)).json().live.items.find(x => x[0] === 'XXX| New');
+    ok(
+      nd && nd[4] === true && nd[3] === true && !(await ask('/api/live/channels')).j.channels.some(c => c[2] === 'Brand New'),
+      'a new category is marked new and, with "new categories start hidden", stays off the TV'
+    );
+    await set({ kind: 'live', names: ['XXX| New'], hidden: false });
+    ok(
+      (await ask('/api/live/channels')).j.channels.some(c => c[2] === 'Brand New') &&
+        !(await H('GET', base + '/m/data', null, C)).json().live.items.find(x => x[0] === 'XXX| New')[4],
+      'shown from the page, it is no longer new and shows on the TV'
+    );
+    // the time: 15 minutes, Add 5 minutes on the page, and the status says what is left
+    const before = (await ask('/api/live/status')).j.pairing.left;
+    const ext = (await H('POST', base + '/m/extend', '{}', C)).json().left;
+    ok(
+      ext > before + 290000 && ext <= before + 300000 + 1000,
+      'Add 5 minutes adds five minutes: ' + Math.round((ext - before) / 1000) + ' s'
+    );
+    ok((await ask('/api/live/status')).j.pairing.mode === 'manage', 'the status shows the manage session');
+    await ask('/api/live/reset', 'POST');
+    ok(!(await ask('/api/live/status')).j.pairing, 'removing the playlist closes the page');
+    await ask('/api/live/settings', 'POST', { playlistUrl: ms.url + '/l.m3u' });
+    let back = [];
+    for (let i = 0; i < 40 && back.length < 6; i++) {
+      await sleep(100);
+      back = (await ask('/api/live/channels')).j.channels || [];
+    }
+    ok(back.length === 6, 'and forgets what was hidden with it');
+    // setup goes on to managing with the same code
+    const sp = (await ask('/api/live/pair', 'POST')).j;
+    const sbase = 'http://127.0.0.1:' + new nc.URL(sp.url).port;
+    r = await H('POST', sbase + '/set', 'code=' + sp.code + '&source=m3u&playlist=' + encodeURIComponent(ms.url + '/l.m3u'), {
+      'content-type': 'application/x-www-form-urlencoded',
+    });
+    const sck = String((r.headers['set-cookie'] || [''])[0]).split(';')[0];
+    ok(
+      r.status === 200 &&
+        /href=\//.test(r.body) &&
+        /^cytvm=/.test(sck) &&
+        (await H('GET', sbase + '/m/data', null, { cookie: sck })).status === 200,
+      'after the setup, the same page goes on to Manage your content without asking the code again'
+    );
+    await ask('/api/live/reset', 'POST');
+    ms.server.close();
   }
 
   // a connection that drops after the headers ends the playlist read with an error, never a hang (issue 5)
