@@ -1541,5 +1541,8 @@
  "hide categories, favourites, order": "categorieën verbergen, favorieten, volgorde",
  "from your phone": "vanaf je telefoon",
  "set up a playlist first": "stel eerst een afspeellijst in",
- "<li>Phone or computer on the <b>same Wi-Fi</b> as the TV.</li><li>Scan the code with the camera.</li><li>Enter the <b>code</b> below, then hide what you do not watch.</li>": "<li>Telefoon of computer op <b>hetzelfde wifi</b> als de tv.</li><li>Scan de code met de camera.</li><li>Vul de <b>code</b> hieronder in en verberg wat je niet kijkt.</li>"
+ "<li>Phone or computer on the <b>same Wi-Fi</b> as the TV.</li><li>Scan the code with the camera.</li><li>Enter the <b>code</b> below, then hide what you do not watch.</li>": "<li>Telefoon of computer op <b>hetzelfde wifi</b> als de tv.</li><li>Scan de code met de camera.</li><li>Vul de <b>code</b> hieronder in en verberg wat je niet kijkt.</li>",
+ "Search in": "Zoeken in",
+ "Red: search elsewhere": "Rood: elders zoeken",
+ "Channels, films and series": "Zenders, films en series"
 }

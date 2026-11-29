@@ -706,6 +706,54 @@ async function libList(x, kind, cat) {
     };
   });
 }
+// Search across every film or every series of the account (the guide's search, "everywhere"): the whole list is read once and kept
+// like the rest, matched without case or accents, categories hidden on the manage page left out; at most 60 answers, names that
+// start with the words first.
+const fold = s => {
+  let t = String(s || '').toLowerCase();
+  try {
+    t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  } catch (_) {}
+  return t;
+};
+async function libSearch(x, kind, q) {
+  const k = kind === 'series' ? 'series' : 'vod',
+    words = fold(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return { items: [] };
+  // kept small: [id, name, folded name, cover, rating, year, file type, category id] (a big account lists tens of thousands)
+  const all = await libCached(k + ':all', async () =>
+    arr(await xtApi(x, k === 'series' ? 'get_series' : 'get_vod_streams'))
+      .filter(s => s && s.name && (k === 'series' ? s.series_id : s.stream_id) !== undefined)
+      .map(s => [
+        String(k === 'series' ? s.series_id : s.stream_id),
+        str(s.name),
+        fold(s.name),
+        str(k === 'series' ? s.cover : s.stream_icon, 500),
+        rateOf(s.rating),
+        yearOf(k === 'series' ? s.releaseDate || s.release_date || s.year : s.year || s.releasedate || s.name),
+        str(s.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4',
+        catOf(s),
+      ])
+  );
+  const cats = (await libList(x, kind, '')).cats,
+    catName = {};
+  cats.forEach(c => (catName[c[0]] = c[1]));
+  const hid = hiddenTest(kind === 'series' ? 'series' : 'movie');
+  const out = [];
+  for (const s of all) {
+    if (!words.every(w => s[2].indexOf(w) >= 0)) continue;
+    const cn = catName[s[7]];
+    if (cn && hid(cn)) continue;
+    out.push([s[2].indexOf(words[0]) === 0 ? 0 : 1, s]);
+    if (out.length > 2000) break;
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  return {
+    items: out
+      .slice(0, 60)
+      .map(o => [o[1][0], o[1][1], o[1][3], o[1][4], o[1][5], k === 'series' ? '' : xtStream(x, 'movie', o[1][0], o[1][6])]),
+  };
+}
 // A film: {plot, genre, year, duration, cover}. A series: the same and its episodes as [season, number, title, url, plot, duration].
 async function libInfo(x, kind, id) {
   const series = kind === 'series';
@@ -1248,6 +1296,16 @@ async function handle(req, res, u, body) {
       source: settings.stalker ? 'stalker' : settings.playlistUrl ? (xtreamOf(settings.playlistUrl) ? 'xtream' : 'm3u') : '',
     });
   // films and series of an Xtream account: ?kind=movie|series, &cat=<category id> for its items, /info?kind=…&id=… for one of them
+  if (u === '/api/live/lib/search') {
+    const x = xtOn() && xtreamOf(settings.playlistUrl),
+      qq = String(q.get('q') || '').slice(0, 80);
+    if (!x) return json({ error: 'films and series need an Xtream playlist address' }, 404);
+    try {
+      return json(await libSearch(x, q.get('kind') === 'series' ? 'series' : 'movie', qq));
+    } catch (e) {
+      return json({ error: e.message }, 502);
+    }
+  }
   if (u === '/api/live/lib' || u === '/api/live/lib/info') {
     const x = xtOn() && xtreamOf(settings.playlistUrl),
       kind = q.get('kind') === 'series' ? 'series' : 'movie',

@@ -112,13 +112,16 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Green | Add / remove favourite | Add / remove favourite |
 | Yellow | Player menu (favourite, stream, statistics) | Filters |
 | Blue | Statistics | |
-| Red | | Search (the TV's keyboard) |
+| Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
 | Back | Return to the launcher | Clear filters and search, then close the guide |
 
 The tabs are **All channels**, **Favourites**, **Recent**, then **Radio**, **Movies** and **Series** when there are any (see
 [Films, series and radio](#films-series-and-radio-xtream-codes)), and one per category of your playlist. Channels show badges for country,
 language and quality when the playlist names them (for example `NL`, `EN`, `HD`). Filters narrow the list by country, language and
-quality; search matches names across all channels. The guide opens on the tab you last chose a channel from (in **All channels** you
+quality. **Search** (Red) looks where you are: the category or tab you pressed it in, or the level of Movies or Series you are
+at; from **All channels**, every channel. Red again while typing widens it to every channel, then (with an Xtream account) to
+**channels, films and series** together; the guide's title says where it looks. Case and accents do not matter. OK on a series found
+this way opens its episodes in the Series tab. The guide opens on the tab you last chose a channel from (in **All channels** you
 stay in **All channels**), or on the channel's category when that tab does not hold the playing channel.
 
 ### The Guide button

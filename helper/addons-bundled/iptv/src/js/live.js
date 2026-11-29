@@ -48,6 +48,10 @@ var LIVE = (function () {
   /* the tabs after Recent: Radio (stations of the playlist), Movies and Series (an Xtream account, read from the service a level at a time).
      A film or an episode plays as channel -1 (byNum[-1]), with pause, seeking and the place it was left kept per title. */
   /* what the phone page (Manage your content) changed: rev of the channel list read, the guide on Favourites, the code on screen */
+  /* where the search looks: 'here' (the tab, or the level of Movies or Series, it was started in), 'channels' (every channel) or
+     'all' (every channel, film and series); Red while typing goes to the next. SR holds the films and series found for 'all'. */
+  var SC = 'here',
+    SR = { q: '', rows: [], busy: false, t: 0 };
   var loadedRev = -1,
     startFav = false,
     MG = { open: false, t: 0 };
@@ -550,7 +554,7 @@ var LIVE = (function () {
     if (F.lang && c.lang !== F.lang) return false;
     if (F.q && c.q !== F.q) return false;
     if (Q) {
-      var s = (c.name + ' ' + c.cc + ' ' + cname(c.cc || '') + ' ' + c.lang + ' ' + c.cats.join(' ')).toLowerCase();
+      var s = fold(c.name + ' ' + c.cc + ' ' + cname(c.cc || '') + ' ' + c.lang + ' ' + c.cats.join(' '));
       if (s.indexOf(Q) < 0) return false;
     }
     return true;
@@ -576,6 +580,7 @@ var LIVE = (function () {
     });
   }
   function listFor(g) {
+    if (SC !== 'here' && (searching || Q)) return searchList();
     var x = exOf(g);
     if (x && x.k !== 'radio') return libList(x.k);
     return baseList(g).filter(passes);
@@ -707,7 +712,7 @@ var LIVE = (function () {
   function drawList(keepWindow) {
     var now = Math.floor(Date.now() / 1000),
       names = tabNames();
-    $('lv-gtitle').textContent = ADDON === 'iptv' ? t('Live TV') : t('TV guide');
+    $('lv-gtitle').textContent = searching || Q ? t('Search in') + ' ' + scopeName() : ADDON === 'iptv' ? t('Live TV') : t('TV guide');
     var d = new Date(),
       tabs = '';
     if (L.g > 0)
@@ -947,7 +952,7 @@ var LIVE = (function () {
     }
     return Q
       ? top.rows.filter(function (r) {
-          return r.name.toLowerCase().indexOf(Q) >= 0;
+          return fold(r.name).indexOf(Q) >= 0;
         })
       : top.rows;
   }
@@ -990,8 +995,16 @@ var LIVE = (function () {
       play(ch.num);
       return;
     }
-    var k = ch.lib.kind,
-      s = LB[k];
+    var k = ch.lib.kind;
+    if (ch.lib.type === 'series' && !(exOf(L.g) && exOf(L.g).k === k)) {
+      /* a series found by a search elsewhere: open it in the Series tab, with the search put away */
+      for (var xi = 0; xi < EX.length; xi++) if (EX[xi].k === k) L.g = xi + 3;
+      if (searching) endSearch(false);
+      Q = '';
+      SC = 'here';
+      libTop(k);
+    }
+    var s = LB[k];
     libTop(k).ci = L.ci;
     if (ch.lib.type === 'cat' || ch.lib.type === 'series') {
       s.stack.push({
@@ -1163,20 +1176,91 @@ var LIVE = (function () {
   }
 
   /* search: the TV's own keyboard types into an input; the list follows what is typed */
+  function fold(s) {
+    s = String(s || '').toLowerCase();
+    try {
+      s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    } catch (e) {}
+    return s;
+  }
+  /* Red starts a search in the tab it is pressed in (All channels: every channel); Red again while typing widens it */
   function startSearch() {
     searching = true;
-    var sx = exOf(L.g);
-    if (L.g > 2 && !(sx && sx.k !== 'radio')) {
-      L.g = 0;
-      L.list = listFor(0);
-      L.ci = 0;
-      drawList();
-    } /* a search looks through all channels, not one category */
+    if (!Q) SC = L.g === 0 ? 'channels' : 'here';
     var i = $('lv-search');
     i.value = Q;
-    i.placeholder = t('Search...');
     i.style.display = 'block';
     i.focus();
+    searchShown();
+  }
+  function nextScope() {
+    var lib = EX.some(function (x) {
+      return x.k === 'movie';
+    });
+    var order = L.g === 0 ? ['channels'] : ['here', 'channels'];
+    if (lib) order.push('all');
+    SC = order[(order.indexOf(SC) + 1) % order.length];
+    searchFetch();
+    searchShown();
+  }
+  function scopeName() {
+    if (SC === 'all') return t('Channels, films and series');
+    if (SC === 'channels') return t('All channels');
+    return tabNames()[L.g] || '';
+  }
+  function searchShown() {
+    $('lv-search').placeholder = t('Search in') + ' ' + scopeName() + '  ·  ' + t('Red: search elsewhere');
+    if (L.open) relist();
+  }
+  /* channels found, then the films and series the service found (scope 'all') */
+  function searchList() {
+    var ch = chans.filter(passes);
+    return SC === 'all' && Q ? ch.concat(SR.q === Q ? SR.rows : []) : ch;
+  }
+  function searchFetch() {
+    clearTimeout(SR.t);
+    if (SC !== 'all' || Q.length < 2 || SR.q === Q) return;
+    SR.t = setTimeout(function () {
+      var q = Q,
+        got = [];
+      function one(kind, cb) {
+        api(LIVE_API + '/lib/search?kind=' + kind + '&q=' + encodeURIComponent(q)).then(
+          function (r) {
+            (r && r.items ? r.items : []).forEach(function (i) {
+              got.push(
+                libRow(
+                  kind,
+                  kind === 'series' ? 'series' : 'movie',
+                  i[0],
+                  i[1],
+                  i[2],
+                  [t(kind === 'series' ? 'Series' : 'Movies'), i[4], i[3] ? '★ ' + i[3] : ''].filter(Boolean).join('  ·  '),
+                  i[5]
+                )
+              );
+            });
+            cb();
+          },
+          function () {
+            cb();
+          }
+        );
+      }
+      one('movie', function () {
+        one('series', function () {
+          if (q !== Q) return;
+          SR.q = q;
+          SR.rows = got;
+          if (L.open) {
+            var keep = L.ci;
+            L.list = listFor(L.g);
+            L.ci = Math.min(keep, Math.max(0, L.list.length - 1));
+            drawList();
+            fetchVisible();
+          }
+        });
+      });
+    }, 450);
   }
   function endSearch(keep) {
     if (!searching) return;
@@ -1188,10 +1272,12 @@ var LIVE = (function () {
     }
     i.style.display = 'none';
     i.blur();
+    if (!Q) SC = 'here';
     if (L.open) relist();
   }
   $('lv-search').addEventListener('input', function () {
-    Q = this.value.trim().toLowerCase();
+    Q = fold(this.value.trim());
+    searchFetch();
     if (L.open) relist();
   });
 
@@ -1701,6 +1787,9 @@ var LIVE = (function () {
         e.preventDefault();
         if (Q) endSearch(false);
         else endSearch(true);
+      } else if (k === 403) {
+        e.preventDefault();
+        nextScope();
       }
       return;
     }
@@ -1766,6 +1855,7 @@ var LIVE = (function () {
       } else if (k === 461 || k === 27 || k === 8) {
         if (Q || F.cc || F.lang || F.q) {
           Q = '';
+          SC = 'here';
           F = { cc: '', lang: '', q: '' };
           relist();
           return;

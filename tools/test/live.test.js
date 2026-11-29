@@ -595,6 +595,18 @@ run(async () => {
       (await ask('/api/live/lib?kind=movie&cat=../x')).code === 400 && (await ask('/api/live/lib/info?kind=movie')).code === 400,
       'a bad category or id is refused'
     );
+    // the guide's search "everywhere": every film and series of the account, without case or accents
+    r = await ask('/api/live/lib/search?kind=movie&q=FÏLM 2020');
+    ok(
+      r.j.items.length === 1 && r.j.items[0][1] === 'Film (2020)' && r.j.items[0][5] === xs.url + '/movie/u/p%26q/100.mkv',
+      'search: a film by words of its name, any case or accent, with its stream address'
+    );
+    ok(
+      (await ask('/api/live/lib/search?kind=movie&q=nope')).j.items.length === 0 &&
+        (await ask('/api/live/lib/search?kind=series&q=show')).j.items[0][0] === '5' &&
+        (await ask('/api/live/lib/search?kind=movie&q=')).j.items.length === 0,
+      'search: nothing for other words or an empty search; series too'
+    );
     // a film category hidden on the Manage your content page leaves the TV's Movies tab (the page's own requests are tested below)
     ok(
       live.manageSet({ kind: 'movie', names: ['Action'], hidden: true }) === '' &&
