@@ -1014,5 +1014,8 @@
  "Save the PIN": "Enregistrer le code PIN",
  "Remove the PIN": "Supprimer le code PIN",
  "Lock": "Verrouiller",
- "Set a PIN under Options to lock categories.": "Définissez un code PIN dans Options pour verrouiller des catégories."
+ "Set a PIN under Options to lock categories.": "Définissez un code PIN dans Options pour verrouiller des catégories.",
+ "Vertical zoom": "Zoom vertical",
+ "4-way zoom": "Zoom 4 directions",
+ "Default": "Par défaut"
 }

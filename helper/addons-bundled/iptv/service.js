@@ -20,6 +20,7 @@ const SETTINGS = DIR + '/settings.json',
   EPG = DIR + '/epg.json',
   STATE = DIR + '/state.json',
   MANAGE = DIR + '/manage.json';
+const aspect = require('./aspect').create({ luna: require('../../luna'), file: DIR + '/aspect.json' });
 const PAIR_PORT = 8766,
   PAIR_MS = 15 * 60 * 1000, // the phone page: setup, then managing what shows; Extend adds EXTEND_MS, up to MAX_MS from now
   EXTEND_MS = 5 * 60 * 1000,
@@ -1417,6 +1418,11 @@ async function handle(req, res, u, body) {
   if (u === '/api/live/subtitles' && req.method === 'POST') {
     const b = await body(req);
     return json(await subs.set(b && b.track));
+  }
+  // the picture format: POST {mode} (aspect.js MODES, or 'restore': the viewer's own value again)
+  if (u === '/api/live/aspect' && req.method === 'POST') {
+    const b = await body(req);
+    return json(await aspect.set(b && b.mode));
   }
   if (u === '/api/live/subtitles/watch' && req.method === 'POST') {
     subs.watch().catch(() => {});

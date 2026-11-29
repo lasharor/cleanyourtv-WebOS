@@ -136,8 +136,10 @@ that only plays a playlist or external boxes. The two switches are independent, 
 The colour keys that do something are shown at the bottom of the guide and in the banner while watching, each with its coloured square.
 On **Movies** and **Series** the guide shows only Red, since Green and Yellow do nothing there.
 
-**Picture format and sleep timer.** The Yellow menu also has **Picture format** (Original, Zoom to fill the screen and cut the edges,
-Stretch), kept per channel and once for films and series, and **Sleep timer** (15, 30, 60, 90 or 120 minutes, then off). A minute before
+**Picture format and sleep timer.** The Yellow menu also has **Picture format**: Default (your TV's own setting), Original, 16:9, 4:3,
+Vertical zoom and 4-way zoom. It is kept per channel and once for films and series. The video is drawn by the TV's player under the page,
+so the format is the TV's own aspect ratio for the launcher (settingsservice `aspectRatio` / `arcPerApp`); the value you had is kept
+before the first change and put back when Live TV closes or a channel has no format of its own. The menu also has a **Sleep timer** (15, 30, 60, 90 or 120 minutes, then off). A minute before
 the end a message counts down, and any key keeps the TV on; at the end the TV turns off (a full power-off, as the manager's power button).
 Closing Live TV stops the timer.
 

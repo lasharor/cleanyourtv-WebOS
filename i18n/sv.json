@@ -1956,5 +1956,7 @@
  "Save the PIN": "Spara PIN-koden",
  "Remove the PIN": "Ta bort PIN-koden",
  "Lock": "Lås",
- "Set a PIN under Options to lock categories.": "Ange en PIN-kod under Alternativ för att låsa kategorier."
+ "Set a PIN under Options to lock categories.": "Ange en PIN-kod under Alternativ för att låsa kategorier.",
+ "Vertical zoom": "Vertikal zoom",
+ "4-way zoom": "Zoom i 4 riktningar"
 }

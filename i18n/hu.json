@@ -932,5 +932,8 @@
   "Save the PIN": "PIN-kód mentése",
   "Remove the PIN": "PIN-kód törlése",
   "Lock": "Zárolás",
-  "Set a PIN under Options to lock categories.": "Állítson be PIN-kódot a Beállításokban a kategóriák zárolásához."
+  "Set a PIN under Options to lock categories.": "Állítson be PIN-kódot a Beállításokban a kategóriák zárolásához.",
+  "Vertical zoom": "Függőleges nagyítás",
+  "4-way zoom": "4 irányú nagyítás",
+  "Default": "Alapértelmezett"
 }

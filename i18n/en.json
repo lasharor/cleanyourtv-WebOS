@@ -1954,5 +1954,7 @@
  "Save the PIN": "Save the PIN",
  "Remove the PIN": "Remove the PIN",
  "Lock": "Lock",
- "Set a PIN under Options to lock categories.": "Set a PIN under Options to lock categories."
+ "Set a PIN under Options to lock categories.": "Set a PIN under Options to lock categories.",
+ "Vertical zoom": "Vertical zoom",
+ "4-way zoom": "4-way zoom"
 }

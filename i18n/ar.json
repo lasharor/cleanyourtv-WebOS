@@ -989,5 +989,8 @@
  "Save the PIN": "حفظ الرمز",
  "Remove the PIN": "إزالة الرمز",
  "Lock": "قفل",
- "Set a PIN under Options to lock categories.": "عيّن رمز PIN في الخيارات لقفل الفئات."
+ "Set a PIN under Options to lock categories.": "عيّن رمز PIN في الخيارات لقفل الفئات.",
+ "Vertical zoom": "تكبير عمودي",
+ "4-way zoom": "تكبير في 4 اتجاهات",
+ "Default": "افتراضي"
 }

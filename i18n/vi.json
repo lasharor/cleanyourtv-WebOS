@@ -913,5 +913,8 @@
  "Save the PIN": "Lưu mã PIN",
  "Remove the PIN": "Xóa mã PIN",
  "Lock": "Khóa",
- "Set a PIN under Options to lock categories.": "Đặt mã PIN trong Tùy chọn để khóa danh mục."
+ "Set a PIN under Options to lock categories.": "Đặt mã PIN trong Tùy chọn để khóa danh mục.",
+ "Vertical zoom": "Phóng to dọc",
+ "4-way zoom": "Phóng to 4 hướng",
+ "Default": "Mặc định"
 }
