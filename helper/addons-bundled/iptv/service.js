@@ -3,9 +3,11 @@
 const http = require('http'),
   https = require('https'),
   fs = require('fs'),
+  os = require('os'),
   crypto = require('crypto');
 const nc = require('../../netcompat'),
   { URL, URLSearchParams } = nc;
+const manageUi = require('./manage');
 const P = require('../../paths'),
   fetch = require('../../fetch'),
   web = require('../../web'),
@@ -14,9 +16,12 @@ const DIR = P.LIVE;
 const SETTINGS = DIR + '/settings.json',
   PLAYLIST = DIR + '/playlist.json',
   EPG = DIR + '/epg.json',
-  STATE = DIR + '/state.json';
+  STATE = DIR + '/state.json',
+  MANAGE = DIR + '/manage.json';
 const PAIR_PORT = 8766,
-  PAIR_MS = 10 * 60 * 1000,
+  PAIR_MS = 15 * 60 * 1000, // the phone page: setup, then managing what shows; Extend adds EXTEND_MS, up to MAX_MS from now
+  EXTEND_MS = 5 * 60 * 1000,
+  MAX_MS = 2 * 3600 * 1000,
   REFRESH_MS = 12 * 3600 * 1000;
 try {
   nc.mkdirp(DIR);
@@ -61,6 +66,75 @@ function pruneState() {
   state.fav = state.fav.filter(validKey).slice(0, 500);
   state.recent = state.recent.filter(validKey).slice(0, 30);
 }
+// What the viewer chose to show, from the phone page (manage.js): categories hidden per kind (live channels, films, series), by
+// name because a provider's category ids change more often than its names; channels hidden by key; the order of the live categories;
+// whether new categories start hidden; and whether the guide opens on Favourites. rev counts the changes, so the TV page knows when
+// to read its channels again.
+const KINDS = ['live', 'movie', 'series'];
+let manage = (o => {
+  const m = {
+    rev: +o.rev || 0,
+    hideCh: Array.isArray(o.hideCh) ? o.hideCh.filter(k => validKeyM(k)).slice(0, 20000) : [],
+    startFav: !!o.startFav,
+  };
+  m.order = Array.isArray(o.order) ? o.order.filter(x => typeof x === 'string').slice(0, 5000) : [];
+  for (const k of KINDS) {
+    const x = (o[k] && typeof o[k] === 'object' && o[k]) || {};
+    m[k] = {
+      hide: Array.isArray(x.hide) ? x.hide.filter(n => typeof n === 'string').slice(0, 20000) : [],
+      known: Array.isArray(x.known) ? x.known.filter(n => typeof n === 'string').slice(0, 20000) : [],
+      autoHideNew: !!x.autoHideNew,
+    };
+  }
+  return m;
+})(readJson(MANAGE, {}));
+function validKeyM(k) {
+  return typeof k === 'string' && /^[0-9a-f]{10}(-\d+)?$/.test(k);
+}
+const saveManage = () => {
+  manage.rev++;
+  try {
+    writeJson(MANAGE, manage);
+  } catch (_) {}
+};
+// the hidden test for one kind, built once per answer: a hidden name, or a new one when new categories start hidden
+function hiddenTest(kind) {
+  const m = manage[kind],
+    hide = new Set(m.hide),
+    known = new Set(m.known),
+    newHidden = m.autoHideNew && known.size > 0;
+  return name => hide.has(name) || (newHidden && !known.has(name));
+}
+// the channels and categories the TV shows: hidden categories and channels left out, categories in the chosen order, numbers again
+// from 1 (number entry and zapping follow what is shown)
+function shownPlaylist(pl) {
+  const hid = hiddenTest('live'),
+    hideCh = new Set(manage.hideCh),
+    rank = {};
+  manage.order.forEach((n, i) => (rank[n] = i));
+  const groups = pl.groups.filter(g => !hid(g));
+  const r = g => (rank[g] === undefined ? 1e9 : rank[g]);
+  const gi = {};
+  pl.groups.forEach((g, i) => (gi[g] = i));
+  groups.sort((a, b) => r(a) - r(b) || gi[a] - gi[b]);
+  const pos = {};
+  groups.forEach((g, i) => (pos[g] = i));
+  const ch = pl.channels.filter(c => !hideCh.has(c.key) && !(c.cats.length && c.cats.every(hid)));
+  // channels follow their category's place, keeping their own order inside it
+  const cp = c => {
+    let best = 1e9;
+    for (const g of c.cats) if (pos[g] !== undefined && pos[g] < best) best = pos[g];
+    return best;
+  };
+  const sorted = manage.order.length
+    ? ch
+        .map((c, i) => [c, i])
+        .sort((a, b) => cp(a[0]) - cp(b[0]) || a[1] - b[1])
+        .map(x => x[0])
+    : ch;
+  return { groups, channels: sorted.map((c, i) => Object.assign({}, c, { num: i + 1 })) };
+}
+
 function changeState(b) {
   if (!b || typeof b !== 'object') return false;
   if (b.op === 'clear') {
@@ -135,7 +209,8 @@ const keyOf = (id, name, group) =>
     .slice(0, 10);
 const FL_GEO = 1,
   FL_PART = 2,
-  FL_HEADERS = 4;
+  FL_HEADERS = 4,
+  FL_RADIO = 8; // a radio station (radio="true" in the playlist, or an Xtream radio stream): the page lists it in its own Radio tab
 
 function parseM3U(text) {
   const lines = text.split(/\r?\n/),
@@ -171,6 +246,7 @@ function parseM3U(text) {
         logo: attrs['tvg-logo'] || '',
         country: firstOf(attrs['tvg-country']),
         lang: firstOf(attrs['tvg-language']),
+        radio: /^(?:true|1)$/i.test(attrs.radio || ''),
       };
       const nm = l.slice(l.lastIndexOf(',') + 1).trim();
       if (nm) cur.name = nm;
@@ -213,7 +289,8 @@ function parseM3U(text) {
             fl:
               (/geo-?\s?blocked/i.test(cur.name) ? FL_GEO : 0) |
               (/not\s*24\s*\/\s*7/i.test(cur.name) ? FL_PART : 0) |
-              (headers || /\|[\w-]+=/.test(l) ? FL_HEADERS : 0),
+              (headers || /\|[\w-]+=/.test(l) ? FL_HEADERS : 0) |
+              (cur.radio ? FL_RADIO : 0),
             cc: cur.country.toUpperCase() || ((base.match(/\.([a-z]{2})$/i) || [])[1] || '').toUpperCase(),
             lang: cur.lang,
           };
@@ -491,6 +568,418 @@ function derivedEpgUrl(playlistUrl) {
   return '';
 }
 
+// ---- Xtream Codes API (player_api.php on the playlist's server) ----
+// An Xtream playlist address (…/get.php?username=…&password=…) is an account on a server that also answers player_api.php. The live
+// channels are read from there (JSON, a fraction of the M3U, which on many accounts also lists every film and episode and times out on
+// the TV), and the films, series and radio come from the same place. When the API does not answer, the M3U is read as before.
+function xtreamOf(playlistUrl) {
+  try {
+    const u = new URL(playlistUrl);
+    const us = u.searchParams.get('username'),
+      pw = u.searchParams.get('password');
+    if (!/\/get\.php$/i.test(u.pathname) || !us || !pw) return null;
+    return {
+      base: u.protocol + '//' + u.host + u.pathname.replace(/get\.php$/i, ''),
+      user: us,
+      pass: pw,
+      ext: /^(?:m3u8|hls)$/i.test(u.searchParams.get('output') || '') ? 'm3u8' : 'ts',
+    };
+  } catch (_) {
+    return null;
+  }
+}
+const xtOn = () => settings.xtream !== false && !settings.stalker && !!xtreamOf(settings.playlistUrl || '');
+const xtUrl = (x, action, extra) =>
+  x.base +
+  'player_api.php?username=' +
+  encodeURIComponent(x.user) +
+  '&password=' +
+  encodeURIComponent(x.pass) +
+  (action ? '&action=' + action : '') +
+  (extra || '');
+// a stream address of the account: kind is live, movie or series
+const xtStream = (x, kind, id, ext) =>
+  x.base + kind + '/' + encodeURIComponent(x.user) + '/' + encodeURIComponent(x.pass) + '/' + encodeURIComponent(String(id)) + '.' + ext;
+async function xtApi(x, action, extra) {
+  const text = await readAll(await get(xtUrl(x, action, extra)));
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    throw new Error('the server did not answer the Xtream API');
+  }
+}
+const arr = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.keys(v).map(k => v[k]) : []);
+const str = (v, n) =>
+  String(v === null || v === undefined ? '' : v)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, n || 200);
+const qattr = s => str(s).replace(/"/g, "'");
+const catOf = s => String(s.category_id !== undefined && s.category_id !== null ? s.category_id : arr(s.category_ids)[0] || '');
+// The live channels and radio of the account, written as the M3U the server would give and read by parseM3U, so that channel keys
+// (favourites, recents), groups and merged qualities are the same as with the playlist address.
+function xtM3U(x, cats, streams) {
+  const name = {},
+    order = {};
+  arr(cats).forEach((c, i) => {
+    name[String(c.category_id)] = str(c.category_name);
+    order[String(c.category_id)] = i;
+  });
+  const list = arr(streams).filter(s => s && s.stream_id !== undefined && s.stream_id !== null);
+  const rank = s => (order[catOf(s)] === undefined ? 1e9 : order[catOf(s)]);
+  list.sort((a, b) => rank(a) - rank(b) || (+a.num || 0) - (+b.num || 0));
+  const out = ['#EXTM3U'];
+  for (const s of list) {
+    const nm = str(s.name);
+    if (!nm) continue;
+    out.push(
+      '#EXTINF:-1 tvg-id="' +
+        qattr(s.epg_channel_id) +
+        '" tvg-name="' +
+        qattr(nm) +
+        '" tvg-logo="' +
+        qattr(s.stream_icon) +
+        '" group-title="' +
+        qattr(name[catOf(s)] || '') +
+        '"' +
+        (s.stream_type === 'radio_streams' ? ' radio="true"' : '') +
+        ',' +
+        nm.replace(/[\r\n]/g, ' ')
+    );
+    out.push(xtStream(x, 'live', s.stream_id, x.ext));
+  }
+  return out.join('\n');
+}
+async function xtLive(x) {
+  const cats = await xtApi(x, 'get_live_categories'),
+    streams = await xtApi(x, 'get_live_streams');
+  const pl = parseM3U(xtM3U(x, cats, streams));
+  pl.src = 'api';
+  return pl;
+}
+
+// Films and series are read when they are opened, one category at a time, and kept for half an hour (at most 40 answers).
+const LIB_MS = 30 * 60 * 1000,
+  libCache = {};
+async function libCached(key, fn) {
+  const c = libCache[key];
+  if (c && Date.now() - c.at < LIB_MS) return c.v;
+  const v = await fn();
+  libCache[key] = { at: Date.now(), v };
+  const keys = Object.keys(libCache);
+  if (keys.length > 40) delete libCache[keys[0]];
+  return v;
+}
+const yearOf = v => (String(v || '').match(/\b(19|20)\d\d\b/) || [''])[0];
+const rateOf = v => {
+  const n = parseFloat(v);
+  return n > 0 ? String(Math.round(n * 10) / 10) : '';
+};
+// kind: movie or series. No category: the categories as [id, name]. A category: its items as [id, name, cover, rating, year, url]
+// (url only for a film; a series is opened with libInfo).
+async function libList(x, kind, cat) {
+  const k = kind === 'series' ? 'series' : 'vod';
+  if (!cat)
+    return libCached(k + ':cats', async () => ({
+      cats: arr(await xtApi(x, 'get_' + k + '_categories'))
+        .map(c => [String(c.category_id), str(c.category_name)])
+        .filter(c => c[0] && c[1]),
+    }));
+  return libCached(k + ':' + cat, async () => {
+    const list = arr(await xtApi(x, k === 'series' ? 'get_series' : 'get_vod_streams', '&category_id=' + encodeURIComponent(cat)));
+    return {
+      items: list
+        .filter(s => s && (k === 'series' ? s.series_id : s.stream_id) !== undefined)
+        .slice(0, 5000)
+        .map(s =>
+          k === 'series'
+            ? [String(s.series_id), str(s.name), str(s.cover, 500), rateOf(s.rating), yearOf(s.releaseDate || s.release_date || s.year), '']
+            : [
+                String(s.stream_id),
+                str(s.name),
+                str(s.stream_icon, 500),
+                rateOf(s.rating),
+                yearOf(s.year || s.releasedate || s.name),
+                xtStream(x, 'movie', s.stream_id, str(s.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4'),
+              ]
+        ),
+    };
+  });
+}
+// Search across every film or every series of the account (the guide's search, "everywhere"): the whole list is read once and kept
+// like the rest, matched without case or accents, categories hidden on the manage page left out; at most 60 answers, names that
+// start with the words first.
+const fold = s => {
+  let t = String(s || '').toLowerCase();
+  try {
+    t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  } catch (_) {}
+  return t;
+};
+async function libSearch(x, kind, q) {
+  const k = kind === 'series' ? 'series' : 'vod',
+    words = fold(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return { items: [] };
+  // kept small: [id, name, folded name, cover, rating, year, file type, category id] (a big account lists tens of thousands)
+  const all = await libCached(k + ':all', async () =>
+    arr(await xtApi(x, k === 'series' ? 'get_series' : 'get_vod_streams'))
+      .filter(s => s && s.name && (k === 'series' ? s.series_id : s.stream_id) !== undefined)
+      .map(s => [
+        String(k === 'series' ? s.series_id : s.stream_id),
+        str(s.name),
+        fold(s.name),
+        str(k === 'series' ? s.cover : s.stream_icon, 500),
+        rateOf(s.rating),
+        yearOf(k === 'series' ? s.releaseDate || s.release_date || s.year : s.year || s.releasedate || s.name),
+        str(s.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4',
+        catOf(s),
+      ])
+  );
+  const cats = (await libList(x, kind, '')).cats,
+    catName = {};
+  cats.forEach(c => (catName[c[0]] = c[1]));
+  const hid = hiddenTest(kind === 'series' ? 'series' : 'movie');
+  const out = [];
+  for (const s of all) {
+    if (!words.every(w => s[2].indexOf(w) >= 0)) continue;
+    const cn = catName[s[7]];
+    if (cn && hid(cn)) continue;
+    out.push([s[2].indexOf(words[0]) === 0 ? 0 : 1, s]);
+    if (out.length > 2000) break;
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  return {
+    items: out
+      .slice(0, 60)
+      .map(o => [o[1][0], o[1][1], o[1][3], o[1][4], o[1][5], k === 'series' ? '' : xtStream(x, 'movie', o[1][0], o[1][6])]),
+  };
+}
+// A film: {plot, genre, year, duration, cover}. A series: the same and its episodes as [season, number, title, url, plot, duration].
+async function libInfo(x, kind, id) {
+  const series = kind === 'series';
+  return libCached((series ? 'si:' : 'vi:') + id, async () => {
+    const r = await xtApi(x, series ? 'get_series_info' : 'get_vod_info', (series ? '&series_id=' : '&vod_id=') + encodeURIComponent(id));
+    const i = (r && r.info && typeof r.info === 'object' && !Array.isArray(r.info) && r.info) || {};
+    const out = {
+      plot: str(i.plot || i.description, 600),
+      genre: str(i.genre, 80),
+      year: yearOf(i.releasedate || i.releaseDate || i.release_date || i.year),
+      duration: str(i.duration, 20),
+      cover: str(i.movie_image || i.cover_big || i.cover, 500),
+    };
+    if (series) {
+      const eps = [];
+      arr(r && r.episodes).forEach(season =>
+        arr(season).forEach(e => {
+          if (!e || e.id === undefined) return;
+          const ei = (e.info && typeof e.info === 'object' && e.info) || {};
+          eps.push([
+            +e.season || 0,
+            +e.episode_num || 0,
+            str(e.title),
+            xtStream(x, 'series', e.id, str(e.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4'),
+            str(ei.plot, 300),
+            str(ei.duration, 20),
+          ]);
+        })
+      );
+      eps.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      out.episodes = eps.slice(0, 2000);
+    }
+    return out;
+  });
+}
+
+// ---- Stalker / Ministra portals: an account tied to a MAC address (the way MAG boxes sign in) ----
+// The portal hands out a session token (handshake), the channels (itv get_all_channels) and, at each play, a short-lived stream
+// address (create_link). Channels are written as an M3U like the Xtream ones; their address is /api/live/stalker/play?cmd=…,
+// which asks the portal for the real address and redirects the TV's player to it.
+const MAG_UA = 'Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3';
+const STK_PLAY = '/api/live/stalker/play?cmd=';
+const macOf = s => {
+  const m = String(s || '')
+    .trim()
+    .toUpperCase()
+    .replace(/-/g, ':');
+  return /^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(m) ? m : '';
+};
+// the addresses a portal answers on: …/stalker_portal/server/load.php, or portal.php next to its /c/
+function stalkerEndpoints(portal) {
+  const u = new URL(portal),
+    base = u.protocol + '//' + u.host,
+    p = u.pathname.replace(/\/+$/, '').replace(/\/(?:c|index\.html|portal\.php)$/i, ''),
+    list = [];
+  if (/\/stalker_portal/i.test(p)) list.push(base + p.replace(/\/stalker_portal.*$/i, '/stalker_portal') + '/server/load.php');
+  list.push(base + p + '/portal.php', base + '/portal.php', base + '/stalker_portal/server/load.php', base + p + '/server/load.php');
+  return list.filter((x, i) => list.indexOf(x) === i);
+}
+let stk = { key: '', ep: '', token: '', at: 0 };
+const tzName = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch (_) {
+    return 'UTC';
+  }
+};
+async function stkGet(st, ep, q, token) {
+  /** @type {Object<string, string>} */
+  const h = {
+    'user-agent': MAG_UA,
+    'x-user-agent': 'Model: MAG250; Link: WiFi',
+    cookie: 'mac=' + encodeURIComponent(st.mac) + '; stb_lang=en; timezone=' + encodeURIComponent(tzName()),
+    referer: st.portal,
+    accept: '*/*',
+  };
+  if (token) h.authorization = 'Bearer ' + token;
+  const text = await readAll(
+    await fetch.open(ep + '?' + q + '&JsHttpRequest=1-xml', {
+      headers: h,
+      idleMs: 20000,
+      statusText: s => 'the portal answered ' + s,
+      unzip: 'header',
+    })
+  );
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    throw new Error('the portal did not answer');
+  }
+}
+async function stkSession(st, fresh) {
+  const key = st.portal + '|' + st.mac;
+  if (!fresh && stk.token && stk.key === key && Date.now() - stk.at < 20 * 60 * 1000) return stk;
+  let err = new Error('the portal did not answer'),
+    refused = null; // a portal that answered without a token says more than the addresses that did not answer at all
+  for (const ep of stalkerEndpoints(st.portal)) {
+    try {
+      const r = await stkGet(st, ep, 'type=stb&action=handshake&token=');
+      const token = r && r.js && r.js.token;
+      if (!token) {
+        refused = new Error('the portal refused this MAC address');
+        continue;
+      }
+      // the profile signs the box in; some portals need it before they list channels, others refuse it: either way, go on
+      try {
+        await stkGet(st, ep, 'type=stb&action=get_profile&hd=1&stb_type=MAG250&auth_second_step=1&not_valid_token=0', token);
+      } catch (_) {}
+      stk = { key, ep, token, at: Date.now() };
+      return stk;
+    } catch (e) {
+      err = e;
+    }
+  }
+  throw refused || err;
+}
+async function stkLive(st) {
+  const s = await stkSession(st, true);
+  const g = await stkGet(st, s.ep, 'type=itv&action=get_genres', s.token),
+    ch = await stkGet(st, s.ep, 'type=itv&action=get_all_channels', s.token);
+  const genre = {};
+  arr(g && g.js).forEach(x => (genre[String(x.id)] = str(x.title)));
+  const data = arr(ch && ch.js && (ch.js.data || ch.js)).filter(c => c && c.cmd && c.name);
+  if (!data.length) throw new Error('the portal lists no channels for this MAC address');
+  data.sort((a, b) => (+a.number || 0) - (+b.number || 0));
+  const out = ['#EXTM3U'];
+  for (const c of data) {
+    out.push(
+      '#EXTINF:-1 tvg-id="' +
+        qattr(c.xmltv_id) +
+        '" tvg-logo="' +
+        qattr(/^https?:\/\//i.test(c.logo || '') ? c.logo : '') +
+        '" group-title="' +
+        qattr(genre[String(c.tv_genre_id)] || '') +
+        '"' +
+        (+c.radio ? ' radio="true"' : '') +
+        ',' +
+        str(c.name).replace(/[\r\n]/g, ' ')
+    );
+    out.push(STK_PLAY + encodeURIComponent(str(c.cmd, 1000)));
+  }
+  const pl = parseM3U(out.join('\n'));
+  pl.src = 'stalker';
+  return pl;
+}
+// the stream address of a channel, asked when it plays (the portal's addresses carry a token that expires)
+async function stkLink(st, cmd) {
+  const ask = async fresh => {
+    const s = await stkSession(st, fresh);
+    const r = await stkGet(
+      st,
+      s.ep,
+      'type=itv&action=create_link&cmd=' + encodeURIComponent(cmd) + '&series=&forced_storage=0&disable_ad=0&download=0',
+      s.token
+    );
+    return str(r && r.js && r.js.cmd, 2000);
+  };
+  let link = '';
+  try {
+    link = await ask(false);
+  } catch (_) {}
+  if (!/https?:\/\//i.test(link)) link = await ask(true).catch(() => ''); // an expired session: a new one, once
+  if (!/https?:\/\//i.test(link)) link = cmd; // some portals put the address itself in cmd
+  const m = link.match(/https?:\/\/\S+/i);
+  if (!m) throw new Error('the portal gave no stream address');
+  return m[0];
+}
+const stalkerOn = () => !!(settings.stalker && settings.stalker.portal && settings.stalker.mac);
+// the MAC addresses of this TV (wired and Wi-Fi), offered on the setup page: many providers register the box's own address
+function tvMacs() {
+  const out = [];
+  try {
+    const ifs = os.networkInterfaces();
+    Object.keys(ifs).forEach(n =>
+      (ifs[n] || []).forEach(a => {
+        const m = macOf(a.mac);
+        if (m && m !== '00:00:00:00:00:00' && !a.internal && out.indexOf(m) < 0) out.push(m);
+      })
+    );
+  } catch (_) {}
+  return out;
+}
+
+// ---- the three kinds of access a provider gives: Xtream Codes, an M3U address, a MAC address portal ----
+// From the setup page or POST /api/live/settings. An Xtream account is stored as its get.php address (read as above); a portal as
+// {portal, mac}, with the portal's address as playlistUrl so that "configured" means the same for all three.
+function settingsFrom(f) {
+  const v = k => String(f[k] || '').trim(),
+    src = v('source') || (v('portal') || v('mac') ? 'stalker' : v('server') ? 'xtream' : 'm3u'),
+    epgUrl = /^https?:\/\//i.test(v('epgUrl')) ? v('epgUrl') : '';
+  if (src === 'xtream') {
+    const server = v('server').replace(/\/+$/, '');
+    if (!/^https?:\/\/[^/\s]+/i.test(server)) return { error: 'The server address must start with http:// or https://' };
+    if (xtreamOf(server)) return { settings: { source: 'xtream', playlistUrl: server, epgUrl } }; // a whole get.php address
+    if (!v('username') || !v('password')) return { error: 'Enter the user name and the password of the account.' };
+    const base = server.replace(/\/(?:get|player_api)\.php.*$/i, '');
+    return {
+      settings: {
+        source: 'xtream',
+        playlistUrl:
+          base +
+          '/get.php?username=' +
+          encodeURIComponent(v('username')) +
+          '&password=' +
+          encodeURIComponent(v('password')) +
+          '&type=m3u_plus&output=ts',
+        epgUrl,
+      },
+    };
+  }
+  if (src === 'stalker') {
+    const portal = v('portal'),
+      mac = macOf(v('mac'));
+    if (!/^https?:\/\/[^/\s]+/i.test(portal)) return { error: 'The portal address must start with http:// or https://' };
+    if (!mac) return { error: 'The MAC address is six pairs of letters and digits, like 00:1A:79:12:34:56.' };
+    return { settings: { source: 'stalker', playlistUrl: portal, stalker: { portal, mac }, epgUrl } };
+  }
+  const url = v('playlistUrl');
+  if (!/^https?:\/\//i.test(url)) return { error: 'The playlist address must start with http:// or https://' };
+  return { settings: { source: 'm3u', playlistUrl: url, epgUrl } };
+}
+
+const clearLib = () => {
+  for (const k of Object.keys(libCache)) delete libCache[k];
+};
+
 let refreshing = false;
 async function refresh(force) {
   if (refreshing || !settings.playlistUrl) return;
@@ -498,7 +987,18 @@ async function refresh(force) {
   status = { state: 'loading playlist', error: '' };
   try {
     if (force || !playlist || playlist.v !== 2 || Date.now() - playlist.fetchedAt > REFRESH_MS) {
-      playlist = parseM3U(await readAll(await get(settings.playlistUrl)));
+      const x = !stalkerOn() && xtOn() && xtreamOf(settings.playlistUrl);
+      let pl = null;
+      if (stalkerOn())
+        pl = await stkLive(settings.stalker); // no M3U behind a portal: its error is the error
+      else if (x)
+        try {
+          pl = await xtLive(x);
+          if (!pl.channels.length) pl = null;
+        } catch (_) {
+          pl = null; // the API does not answer: the M3U below
+        }
+      playlist = pl || parseM3U(await readAll(await get(settings.playlistUrl)));
       if (!playlist.channels.length) throw new Error('no channels found in that playlist');
       writeJson(PLAYLIST, playlist);
     }
@@ -526,63 +1026,147 @@ const lanIp = web.lanIp,
   esc = web.esc;
 // in the phone's language (i18n.js); msg is English and translated here too
 const page = (msg, ok, lang) => {
-  const T = x => esc(i18n.tr(lang, x));
+  const T = x => esc(i18n.tr(lang, x)),
+    macs = ok ? [] : tvMacs();
   return `<!doctype html><html lang=${lang}><meta name=viewport content="width=device-width,initial-scale=1"><title>${T('Live TV setup')}</title>
-<style>body{font:18px system-ui,sans-serif;background:#111;color:#eee;max-width:560px;margin:40px auto;padding:0 18px}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0 14px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee}button{background:#f5f6f8;color:#111;font-weight:600;border:0}.m{padding:12px;border-radius:10px;background:${ok ? '#14361f' : '#3a1717'}}</style>
+<style>body{font:18px system-ui,sans-serif;background:#111;color:#eee;max-width:560px;margin:40px auto;padding:0 18px}input,button,select{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0 14px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee}button{background:#f5f6f8;color:#111;font-weight:600;border:0}.h{margin:-8px 0 14px;color:#aaa;font-size:15px}.m{padding:12px;border-radius:10px;background:${ok ? '#14361f' : '#3a1717'}}</style>
 <h2>${T('Live TV setup')}</h2>${msg ? `<p class=m>${T(msg)}</p>` : ''}${
     ok
-      ? ''
+      ? `<p>${T('Hide the categories you do not watch and choose your favourites, here or later from Live TV on the TV.')}</p><a href=/ style="display:block;text-align:center;padding:12px;border-radius:10px;background:#f5f6f8;color:#111;font-weight:600;text-decoration:none">${T(
+          'Manage your content'
+        )}</a>`
       : `<form method=post action=/set>
 <label>${T('Code shown on the TV')}</label><input name=code inputmode=numeric autocomplete=off required>
-<label>${T('Playlist address (M3U)')}</label><input name=playlist type=url placeholder="http://..." required>
+<label>${T('What your provider gave you')}</label><select name=source id=src>
+<option value=xtream>${T('Xtream Codes (server, user name, password)')}</option>
+<option value=m3u>${T('An M3U playlist address')}</option>
+<option value=stalker>${T('A portal and a MAC address (Stalker, MAG)')}</option></select>
+<div data-s=xtream><label>${T('Server')}</label><input name=server type=url placeholder="http://server:port">
+<label>${T('User name')}</label><input name=username autocomplete=off autocapitalize=off>
+<label>${T('Password')}</label><input name=password autocomplete=off autocapitalize=off></div>
+<div data-s=m3u><label>${T('Playlist address (M3U)')}</label><input name=playlist type=url placeholder="http://..."></div>
+<div data-s=stalker><label>${T('Portal address')}</label><input name=portal type=url placeholder="http://server:port/c/">
+<label>${T('MAC address')}</label><input name=mac autocomplete=off autocapitalize=characters placeholder="00:1A:79:12:34:56">${
+          macs.length ? `<p class=h>${T("This TV's MAC address:")} ${macs.map(esc).join(', ')}</p>` : ''
+        }</div>
 <label>${T('Guide address (XMLTV, optional)')}</label><input name=epg type=url placeholder="${T("leave empty to use the playlist's")}">
-<button>${T('Save')}</button></form>`
+<button>${T('Save')}</button></form>
+<script>var s=document.getElementById('src');function f(){[].forEach.call(document.querySelectorAll('[data-s]'),function(d){d.style.display=d.getAttribute('data-s')===s.value?'':'none'})}s.onchange=f;f()</script>`
   }`;
 };
-function startPairing() {
+// One page on the LAN at a time, for PAIR_MS (Add 5 minutes on the page extends it): 'setup' asks what the provider gave, then
+// goes on to managing; 'manage' asks the code, then shows the page of manage.js. The code is entered once; the browser then holds a
+// cookie for this session only. Five wrong codes close it.
+function startPairing(mode) {
   stopPairing();
-  const code = String(nc.randomInt(100000, 1000000));
+  const code = String(nc.randomInt(100000, 1000000)),
+    token = crypto.randomBytes(18).toString('hex');
   let bad = 0;
   const srv = http.createServer((req, res) => {
-    const send = (c, html) => {
-      res.writeHead(c, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(html);
+    const send = (c, body, type, extra) => {
+      res.writeHead(
+        c,
+        Object.assign({ 'content-type': (type || 'text/html') + '; charset=utf-8', 'cache-control': 'no-store' }, extra || {})
+      );
+      res.end(body);
     };
-    const lg = i18n.lang(req, '');
-    if (req.method === 'GET') return send(200, page('', false, lg));
-    if (req.method === 'POST' && req.url === '/set') {
+    const lg = i18n.lang(req, ''),
+      T = x => i18n.tr(lg, x),
+      path = String(req.url || '').split('?')[0],
+      authed = (req.headers.cookie || '').split(/;\s*/).indexOf('cytvm=' + token) >= 0,
+      cookie = { 'set-cookie': 'cytvm=' + token + '; Path=/; HttpOnly; SameSite=Strict' };
+    const readBody = cb => {
       let b = '';
       req.on('data', c => {
         b += c;
-        if (b.length > 8192) req.destroy();
+        if (b.length > 262144) req.destroy();
       });
-      req.on('end', () => {
+      req.on('end', () => cb(b));
+    };
+    const wrongCode = () => {
+      if (++bad >= 5) setTimeout(stopPairing, 100);
+    };
+    if (!pair || pair.srv !== srv) return send(410, 'closed', 'text/plain');
+    if (req.method === 'GET' && path === '/') {
+      if (pair.mode === 'setup') return send(200, page('', false, lg));
+      return authed ? send(200, manageUi.page(T, lg)) : send(200, manageUi.login(T, lg, ''));
+    }
+    if (req.method === 'POST' && path === '/login')
+      return readBody(b => {
+        if (new URLSearchParams(b).get('code') !== code) {
+          wrongCode();
+          return send(403, manageUi.login(T, lg, 'Wrong code.'));
+        }
+        send(303, '', 'text/plain', Object.assign({ location: '/' }, cookie));
+      });
+    if (req.method === 'POST' && path === '/set' && pair.mode === 'setup')
+      return readBody(b => {
         const f = new URLSearchParams(b);
         if (f.get('code') !== code) {
-          if (++bad >= 5) stopPairing();
+          wrongCode();
           return send(403, page('Wrong code.', false, lg));
         }
-        const url = (f.get('playlist') || '').trim(),
-          epgUrl = (f.get('epg') || '').trim();
-        if (!/^https?:\/\//i.test(url)) return send(400, page('The playlist address must start with http:// or https://', false, lg));
-        settings = { playlistUrl: url, epgUrl: /^https?:\/\//i.test(epgUrl) ? epgUrl : '' };
+        const r = settingsFrom({
+          source: f.get('source'),
+          server: f.get('server'),
+          username: f.get('username'),
+          password: f.get('password'),
+          playlistUrl: f.get('playlist'),
+          portal: f.get('portal'),
+          mac: f.get('mac'),
+          epgUrl: f.get('epg'),
+        });
+        if (r.error) return send(400, page(r.error, false, lg));
+        settings = r.settings;
         writeJson(SETTINGS, settings);
+        clearLib();
         playlist = null;
         epg = null;
         refresh(true);
-        send(200, page('Saved. The TV is loading your channels now; you can close this page.', true, lg));
-        setTimeout(stopPairing, 2000);
+        // the same session goes on to managing what shows, with the code already given
+        pair.mode = 'manage';
+        extendPairing(PAIR_MS, true);
+        send(200, page('Saved. The TV is loading your channels now; you can close this page.', true, lg), '', cookie);
       });
-      return;
+    // the manage page's requests: the cookie of this session only
+    if (path.indexOf('/m/') === 0) {
+      if (!authed) return send(401, JSON.stringify({ error: 'closed' }), 'application/json');
+      const ok = o => send(200, JSON.stringify(o), 'application/json');
+      if (req.method === 'POST' && path === '/m/extend') return ok({ left: extendPairing(EXTEND_MS) });
+      if (req.method === 'GET' && path === '/m/data')
+        return manageData().then(
+          d => ok(Object.assign({ left: pair ? pair.until - Date.now() : 0 }, d)),
+          e => ok({ error: e.message })
+        );
+      if (req.method === 'GET' && path === '/m/group') return ok(manageGroup(new URL(req.url, 'http://x').searchParams.get('name') || ''));
+      if (req.method === 'POST' && path === '/m/set')
+        return readBody(b => {
+          let o = null;
+          try {
+            o = JSON.parse(b);
+          } catch (_) {}
+          const r = manageSet(o);
+          return r ? send(400, JSON.stringify({ error: r }), 'application/json') : ok({ ok: true, rev: manage.rev });
+        });
     }
     send(404, page('Not found', false, lg));
   });
   srv.on('error', () => {
-    pair = null;
+    if (pair && pair.srv === srv) pair = null;
   });
   srv.listen(PAIR_PORT, '0.0.0.0');
-  pair = { code, srv, url: 'http://' + lanIp() + ':' + PAIR_PORT, until: Date.now() + PAIR_MS, timer: setTimeout(stopPairing, PAIR_MS) };
-  return { url: pair.url, code, seconds: PAIR_MS / 1000 };
+  pair = { code, srv, mode: mode === 'manage' ? 'manage' : 'setup', url: 'http://' + lanIp() + ':' + PAIR_PORT, until: 0, timer: 0 };
+  extendPairing(PAIR_MS, true);
+  return { url: pair.url, code, seconds: PAIR_MS / 1000, mode: pair.mode };
+}
+// from now (fresh) or added to what is left, never more than MAX_MS ahead; returns the time left
+function extendPairing(ms, fresh) {
+  if (!pair) return 0;
+  const now = Date.now();
+  pair.until = Math.min(now + MAX_MS, fresh ? now + ms : Math.max(pair.until, now) + ms);
+  clearTimeout(pair.timer);
+  pair.timer = setTimeout(stopPairing, pair.until - now);
+  return pair.until - now;
 }
 function stopPairing() {
   if (pair) {
@@ -592,6 +1176,104 @@ function stopPairing() {
     } catch (_) {}
     pair = null;
   }
+}
+
+// ---- what the manage page reads and changes ----
+// every category with its number of channels and radio stations, whether it is hidden and whether it is new (not seen on this page
+// before); the first visit counts everything as seen
+async function manageData() {
+  const pl = playlist || { groups: [], channels: [] };
+  const seed = (kind, names) => {
+    if (!manage[kind].known.length && names.length) {
+      manage[kind].known = names.slice(0, 20000);
+      saveManage();
+    }
+  };
+  const count = {},
+    radio = {};
+  for (const c of pl.channels)
+    for (const g of c.cats) {
+      count[g] = (count[g] || 0) + 1;
+      if (c.fl & FL_RADIO) radio[g] = (radio[g] || 0) + 1;
+    }
+  seed('live', pl.groups);
+  const rank = {};
+  manage.order.forEach((n, i) => (rank[n] = i));
+  const gi = {};
+  pl.groups.forEach((g, i) => (gi[g] = i));
+  const r = g => (rank[g] === undefined ? 1e9 : rank[g]);
+  const liveNames = pl.groups.slice().sort((a, b) => r(a) - r(b) || gi[a] - gi[b]);
+  const rows = (kind, names, cnt, rad) => {
+    const hid = hiddenTest(kind),
+      known = new Set(manage[kind].known);
+    return names.map(n => [n, (cnt && cnt[n]) || 0, (rad && rad[n]) || 0, hid(n), !known.has(n)]);
+  };
+  const out = {
+    startFav: manage.startFav,
+    lib: xtOn(),
+    live: { autoHideNew: manage.live.autoHideNew, items: rows('live', liveNames, count, radio) },
+  };
+  const x = xtOn() && xtreamOf(settings.playlistUrl);
+  for (const kind of ['movie', 'series']) {
+    if (!x) {
+      out[kind] = { error: 'Films and series need an Xtream Codes account.', items: [] };
+      continue;
+    }
+    try {
+      const names = (await libList(x, kind, '')).cats.map(c => c[1]);
+      seed(kind, names);
+      out[kind] = { autoHideNew: manage[kind].autoHideNew, items: rows(kind, names) };
+    } catch (e) {
+      out[kind] = { error: e.message, items: [] };
+    }
+  }
+  return out;
+}
+// the channels of one category: [key, name, logo, hidden, favourite, radio]
+function manageGroup(name) {
+  const pl = playlist || { channels: [] },
+    hideCh = new Set(manage.hideCh),
+    fav = new Set(state.fav);
+  return {
+    channels: pl.channels
+      .filter(c => c.cats.indexOf(name) >= 0)
+      .slice(0, 3000)
+      .map(c => [c.key, c.name, c.logo || '', hideCh.has(c.key), fav.has(c.key), !!(c.fl & FL_RADIO)]),
+  };
+}
+// one change from the page; an error text, or '' when done
+function manageSet(o) {
+  if (!o || typeof o !== 'object') return 'bad request';
+  const strs = a => Array.isArray(a) && a.every(x => typeof x === 'string' && x.length <= 300);
+  if (typeof o.startFav === 'boolean') manage.startFav = o.startFav;
+  else if (o.seen === true) {
+    const pl = playlist || { groups: [] };
+    manage.live.known = pl.groups.slice(0, 20000);
+    for (const k of ['movie', 'series']) {
+      const c = libCache[(k === 'series' ? 'series' : 'vod') + ':cats'];
+      if (c) manage[k].known = c.v.cats.map(x => x[1]).slice(0, 20000);
+    }
+  } else if (strs(o.order)) manage.order = o.order.slice(0, 5000);
+  else if (validKeyM(o.ch) && typeof o.hidden === 'boolean') {
+    manage.hideCh = manage.hideCh.filter(k => k !== o.ch);
+    if (o.hidden) manage.hideCh.push(o.ch);
+    manage.hideCh = manage.hideCh.slice(-20000);
+  } else if (validKeyM(o.fav) && typeof o.on === 'boolean') {
+    changeState({ op: 'fav', key: o.fav, on: o.on });
+  } else if (KINDS.indexOf(o.kind) >= 0 && typeof o.autoHideNew === 'boolean') manage[o.kind].autoHideNew = o.autoHideNew;
+  else if (KINDS.indexOf(o.kind) >= 0 && strs(o.names) && typeof o.hidden === 'boolean') {
+    const m = manage[o.kind],
+      set = new Set(o.names),
+      known = new Set(m.known);
+    m.hide = m.hide.filter(n => !set.has(n));
+    if (o.hidden) m.hide = m.hide.concat(o.names);
+    m.hide = m.hide.slice(-20000);
+    // a category chosen on the page is seen: with "new categories start hidden" it keeps the choice made here
+    for (const n of o.names) if (!known.has(n)) m.known.push(n);
+    m.known = m.known.slice(-20000);
+  } else return 'bad request';
+  saveManage();
+  return '';
 }
 
 // ---- HTTP API (mounted under /api/live by the helper) ----
@@ -608,16 +1290,53 @@ async function handle(req, res, u, body) {
       epg: epg ? epg.count : 0,
       state: status.state,
       error: status.error,
-      pairing: pair ? { url: pair.url, code: pair.code } : null,
+      pairing: pair ? { url: pair.url, code: pair.code, mode: pair.mode, left: Math.max(0, pair.until - Date.now()) } : null,
+      library: xtOn(),
+      rev: manage.rev,
+      source: settings.stalker ? 'stalker' : settings.playlistUrl ? (xtreamOf(settings.playlistUrl) ? 'xtream' : 'm3u') : '',
     });
+  // films and series of an Xtream account: ?kind=movie|series, &cat=<category id> for its items, /info?kind=…&id=… for one of them
+  if (u === '/api/live/lib/search') {
+    const x = xtOn() && xtreamOf(settings.playlistUrl),
+      qq = String(q.get('q') || '').slice(0, 80);
+    if (!x) return json({ error: 'films and series need an Xtream playlist address' }, 404);
+    try {
+      return json(await libSearch(x, q.get('kind') === 'series' ? 'series' : 'movie', qq));
+    } catch (e) {
+      return json({ error: e.message }, 502);
+    }
+  }
+  if (u === '/api/live/lib' || u === '/api/live/lib/info') {
+    const x = xtOn() && xtreamOf(settings.playlistUrl),
+      kind = q.get('kind') === 'series' ? 'series' : 'movie',
+      id = q.get(u === '/api/live/lib' ? 'cat' : 'id') || '';
+    if (!x) return json({ error: 'films and series need an Xtream playlist address' }, 404);
+    if (id && !/^[\w.-]{1,40}$/.test(id)) return json({ error: 'bad request' }, 400);
+    if (u === '/api/live/lib/info' && !id) return json({ error: 'bad request' }, 400);
+    try {
+      if (u === '/api/live/lib' && !id) {
+        // the categories the viewer did not hide on the phone page
+        const all = await libList(x, kind, ''),
+          hid = hiddenTest(kind);
+        return json({ cats: all.cats.filter(c => !hid(c[1])) });
+      }
+      return json(u === '/api/live/lib' ? await libList(x, kind, id) : await libInfo(x, kind, id));
+    } catch (e) {
+      return json({ error: e.message }, 502);
+    }
+  }
   if (u === '/api/live/channels') {
     if (settings.playlistUrl && (!playlist || playlist.v !== 2)) refresh(false);
     // [number, id, name, group, logo, url, key, country, language, quality, flags, categories, other streams as [url, quality]]
+    const shown = playlist ? shownPlaylist(playlist) : null;
     return json(
-      playlist
+      shown
         ? {
-            groups: playlist.groups,
-            channels: playlist.channels.map(c => [
+            lib: xtOn(),
+            rev: manage.rev,
+            startFav: manage.startFav,
+            groups: shown.groups,
+            channels: shown.channels.map(c => [
               c.num,
               guideId(c),
               c.name,
@@ -657,24 +1376,51 @@ async function handle(req, res, u, body) {
     const b = await body(req);
     return changeState(b) ? json({ returnValue: true }) : json({ error: 'bad request' }, 400);
   }
+  // a portal's channel: its stream address now, for the TV's player
+  if (u === '/api/live/stalker/play') {
+    const cmd = q.get('cmd') || '';
+    if (!stalkerOn() || !cmd) return json({ error: 'no portal' }, 404);
+    try {
+      const to = await stkLink(settings.stalker, cmd);
+      res.writeHead(302, { location: to, 'cache-control': 'no-store' });
+      return res.end();
+    } catch (e) {
+      return json({ error: e.message }, 502);
+    }
+  }
   if (u === '/api/live/probe') {
     // ?key=<channel key>&i=<stream number, 0 is the main one>
     const ch = playlist && playlist.channels.find(c => c.key === q.get('key')),
       i = parseInt(q.get('i') || '0', 10) || 0;
     const url = ch && (i === 0 ? ch.url : (ch.alt[i - 1] || {}).url);
     if (!url) return json({ error: 'no such stream' }, 404);
+    if (url.indexOf(STK_PLAY) === 0) {
+      try {
+        return json(await probeCached(await stkLink(settings.stalker, decodeURIComponent(url.slice(STK_PLAY.length)))));
+      } catch (e) {
+        return json({ reason: 'unreachable' });
+      }
+    }
     return json(await probeCached(url));
   }
-  if (u === '/api/live/pair' && req.method === 'POST') return json(startPairing());
+  if (u === '/api/live/pair' && req.method === 'POST') return json(startPairing('setup'));
+  // the phone page that manages what shows (needs a playlist)
+  if (u === '/api/live/manage' && req.method === 'POST') {
+    if (!settings.playlistUrl) return json({ error: 'Live TV is not set up' }, 409);
+    return json(startPairing('manage'));
+  }
   if (u === '/api/live/refresh' && req.method === 'POST') {
     refresh(true);
     return json({ returnValue: true });
   }
   if (u === '/api/live/settings' && req.method === 'POST') {
     const b = await body(req);
-    if (typeof b.playlistUrl !== 'string' || !/^https?:\/\//i.test(b.playlistUrl)) return json({ error: 'bad playlist address' }, 400);
-    settings = { playlistUrl: b.playlistUrl, epgUrl: /^https?:\/\//i.test(b.epgUrl || '') ? b.epgUrl : '' };
+    const r = settingsFrom(b && typeof b === 'object' ? b : {});
+    if (r.error) return json({ error: b && b.source ? r.error : 'bad playlist address' }, 400);
+    settings = r.settings;
+    if (b.xtream === false) settings.xtream = false; // read the M3U even for an Xtream address (no films, series or API)
     writeJson(SETTINGS, settings);
+    clearLib();
     playlist = null;
     epg = null;
     refresh(true);
@@ -682,13 +1428,25 @@ async function handle(req, res, u, body) {
   }
   if (u === '/api/live/reset' && req.method === 'POST') {
     settings = {};
+    clearLib();
     playlist = null;
     epg = null;
-    for (const f of [SETTINGS, PLAYLIST, EPG, STATE])
+    for (const f of [SETTINGS, PLAYLIST, EPG, STATE, MANAGE])
       try {
         fs.unlinkSync(f);
       } catch (_) {}
     state = { fav: [], recent: [], failed: {} };
+    stopPairing();
+    // what was hidden or ordered goes with the playlist; rev keeps counting so the TV reads its channels again
+    manage = {
+      rev: manage.rev + 1,
+      hideCh: [],
+      startFav: false,
+      order: [],
+      live: { hide: [], known: [], autoHideNew: false },
+      movie: { hide: [], known: [], autoHideNew: false },
+      series: { hide: [], known: [], autoHideNew: false },
+    };
     return json({ returnValue: true });
   }
   res.writeHead(404);
@@ -844,4 +1602,18 @@ async function callTool(name, args) {
 // the add-on's ctx is not needed: this part keeps its own state (it was a part of the service before add-ons, and still answers /api/live/)
 const create = (/** @type {any} */ _ctx) => ({ handle, start, tools: { list: () => [TOOL], call: callTool } });
 
-module.exports = { create, handle, epgCoversNow, parseM3U, parseEpg, probe, derivedEpgUrl, nameKey };
+module.exports = {
+  create,
+  handle,
+  epgCoversNow,
+  parseM3U,
+  parseEpg,
+  probe,
+  derivedEpgUrl,
+  nameKey,
+  xtreamOf,
+  xtM3U,
+  settingsFrom,
+  stalkerEndpoints,
+  manageSet,
+};

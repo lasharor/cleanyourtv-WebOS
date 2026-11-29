@@ -72,7 +72,8 @@ and troubleshooting.
    from a photo source you install as an add-on (Immich albums, Unsplash) — the same photos can stand in for [LG's screen saver](https://lasharor.github.io/cleanyourtv-WebOS/screensaver/) (off until you switch it on).
 
 2. **[Live TV from your own playlist](https://lasharor.github.io/cleanyourtv-WebOS/live-tv/).** Plays an M3U playlist (HLS) with a
-   channel list, a programme guide (XMLTV) and number entry. It does not use LG's tuner, and the project provides no channels.
+   channel list, a programme guide (XMLTV) and number entry. With an Xtream Codes address it also has Radio, Movies and Series tabs,
+   with pause, seeking and resume for films and episodes. It does not use LG's tuner, and the project provides no channels.
 
 3. **[An Inputs list on the Input key](https://lasharor.github.io/cleanyourtv-WebOS/input-key/).** The remote's Input button opens
    the dock apps, the HDMI inputs (with what is connected) and Live TV over the running app. Other buttons (the Netflix or Prime key,

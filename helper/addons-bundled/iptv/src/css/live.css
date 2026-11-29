@@ -146,6 +146,16 @@
   font-size: 56px;
   letter-spacing: -0.02em;
 }
+/* the QR code of the Manage your content page */
+#lv-msg .qr {
+  display: block;
+  width: 280px;
+  height: 280px;
+  border-radius: 16px;
+}
+#lv-qr:empty {
+  display: none;
+}
 #lv-msg .small {
   font-size: 26px;
   color: var(--ink2);
@@ -395,6 +405,25 @@ svg.st {
   color: var(--ink2);
   padding: 0 6px;
 }
+/* the hint for the search: the remote's red button, then the word */
+#lv-shint {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 24px 0 18px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 25px;
+  color: rgba(255, 255, 255, 0.85);
+}
+#lv-shint i {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #e5484d;
+  margin-right: 12px;
+}
 #lv-gclock {
   font-size: 56px;
   font-weight: 600;
@@ -537,6 +566,18 @@ svg.st {
   line-height: 1.35;
   max-height: 140px;
   overflow: hidden;
+}
+/* a film's or a series' poster (Movies and Series tabs) */
+#lv-detail .lbc {
+  display: block;
+  max-width: 300px;
+  max-height: 420px;
+  margin-top: 24px;
+  border-radius: 24px;
+}
+#lv-detail .card .dd:first-child {
+  margin-top: 0;
+  max-height: 210px;
 }
 #lv-detail .card .pbar {
   margin-top: 20px;

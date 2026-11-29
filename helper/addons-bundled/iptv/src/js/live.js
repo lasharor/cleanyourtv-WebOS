@@ -45,6 +45,24 @@ var LIVE = (function () {
     M = { open: false, i: 0, items: [] },
     o = { on: false };
   var tuneAt = 0; /* when the channel was chosen, for the timing in perfMark */
+  /* the tabs after Recent: Radio (stations of the playlist), Movies and Series (an Xtream account, read from the service a level at a time).
+     A film or an episode plays as channel -1 (byNum[-1]), with pause, seeking and the place it was left kept per title. */
+  /* what the phone page (Manage your content) changed: rev of the channel list read, the guide on Favourites, the code on screen */
+  /* where the search looks: 'here' (the tab, or the level of Movies or Series, it was started in), 'channels' (every channel) or
+     'all' (every channel, film and series); Red while typing goes to the next. SR holds the films and series found for 'all'. */
+  var SC = 'here',
+    SR = { q: '', rows: [], busy: false, t: 0 };
+  var loadedRev = -1,
+    startFav = false,
+    MG = { open: false, t: 0 };
+  var EX = [],
+    LB = {},
+    LI = {},
+    seekTo = 0,
+    vodG = -1,
+    forceG = -1,
+    vodTick = 0,
+    osdHeld = false; /* the banner stays up (radio, a paused film) */
   var START_MS = 15000,
     STALL_MS = 8000;
   function lesc(s) {
@@ -136,6 +154,16 @@ var LIVE = (function () {
      reset 'started' by then and this does nothing. */
   function watchProgress() {
     if (!started || pend || !video || !o.on || document.hidden) return;
+    if (cur === -1) {
+      /* a film the viewer paused is not a stall; while it plays, its place is kept every 10 s and the banner's time follows */
+      if (++vodTick % 10 === 0) saveVodPos();
+      if (osdHeld && !video.paused) showOsd(); /* played again (Play on the remote, or play() answering late): the banner goes in 5 s */
+      if ($('lv-osd').classList.contains('on')) fillOsd();
+      if (video.paused && !video.ended) {
+        lastProgressAt = Date.now();
+        return;
+      }
+    }
     /* webOS 25 can leave the element paused and ended (issue 224): a live stream that ended is a stall, not a channel that stopped */
     if (video.ended) {
       lastProgressAt = Date.now();
@@ -175,6 +203,15 @@ var LIVE = (function () {
       }
     }
     v.addEventListener('playing', onPlaying);
+    /* a film starts where it was left, also after a reload */
+    v.addEventListener('loadedmetadata', function () {
+      if (seekTo > 0 && cur === -1) {
+        try {
+          v.currentTime = seekTo;
+        } catch (e) {}
+      }
+      seekTo = 0;
+    });
     v.addEventListener('timeupdate', function () {
       if (v.currentTime !== lastTime) {
         lastTime = v.currentTime;
@@ -191,6 +228,10 @@ var LIVE = (function () {
     /* the TV pausing or ending a live stream by itself (issue 224) is a stall too: reload it unless it is playing again by then */
     v.addEventListener('pause', function () {
       if (!o.on || !started || pend || failed || document.hidden) return;
+      if (cur === -1) {
+        saveVodPos();
+        return;
+      }
       clearTimeout(stallT);
       stallT = setTimeout(function () {
         if (video === v && v.paused && !document.hidden && o.on && started && !pend && !failed) stalled();
@@ -244,6 +285,13 @@ var LIVE = (function () {
   function stalled() {
     /* a live stream that stopped: reload it once, then move on */
     if (!video || pend || !started) return;
+    if (cur === -1) {
+      if (video.ended) {
+        vodEnded();
+        return;
+      }
+      if (video.currentTime > 0) seekTo = video.currentTime;
+    }
     if (reloads < 1) {
       reloads++;
       startVariant();
@@ -319,6 +367,11 @@ var LIVE = (function () {
     }
     var head = '<b>' + lesc(c.name) + '</b>',
       tail = '<div class="small">' + t('Press OK to try again.') + '</div>';
+    if (!c.key) {
+      /* a film or an episode: not in the stored playlist, so the service does not probe it */
+      msg(head + '<div>' + t('This video could not be played: the TV may not decode its format.') + '</div>' + tail);
+      return;
+    }
     msg(head + '<div>' + t('This channel is not available.') + '</div><div class="small">' + t('Checking why...') + '</div>');
     api(LIVE_API + '/probe?key=' + encodeURIComponent(c.key) + '&i=0').then(
       function (r) {
@@ -362,10 +415,12 @@ var LIVE = (function () {
     var c = byNum[num];
     if (!c) return;
     if (!c.url) return openChannel(c);
+    if (cur === -1 && num !== -1) saveVodPos();
+    if (num !== -1) seekTo = 0;
     gen++;
     cur = num;
     try {
-      localStorage.setItem('live.last', String(num));
+      if (num !== -1) localStorage.setItem('live.last', String(num));
     } catch (e) {}
     tuneAt = Date.now();
     streams = [{ url: c.url, q: c.q }].concat(c.alt);
@@ -419,6 +474,7 @@ var LIVE = (function () {
   }
   function facts(c) {
     var a = [];
+    if (c.fl & 8) a.push(t('Radio'));
     if (c.cc) a.push(cname(c.cc));
     if (c.lang) a.push(c.lang);
     if (c.q) a.push(c.q);
@@ -428,6 +484,10 @@ var LIVE = (function () {
   function fillOsd() {
     var c = byNum[cur];
     if (!c) return;
+    if (c.num === -1) {
+      fillVodOsd(c);
+      return;
+    }
     $('lv-onum').textContent = c.num;
     $('lv-oname').textContent = c.name;
     var lg = $('lv-ologo');
@@ -452,6 +512,11 @@ var LIVE = (function () {
     fillOsd();
     layer('lv-osd', true);
     clearTimeout(osdT);
+    var c = byNum[cur];
+    /* radio has no picture; a film the viewer paused shows where it is. A film that is still starting counts as playing: its video is
+       paused until the first picture, and the banner would never go. */
+    osdHeld = !!(c && (c.fl & 8 || (c.num === -1 && video && video.paused && started && !pend && !failed)));
+    if (osdHeld) return;
     osdT = setTimeout(function () {
       layer('lv-osd', false);
     }, 5500);
@@ -494,7 +559,7 @@ var LIVE = (function () {
     if (F.lang && c.lang !== F.lang) return false;
     if (F.q && c.q !== F.q) return false;
     if (Q) {
-      var s = (c.name + ' ' + c.cc + ' ' + cname(c.cc || '') + ' ' + c.lang + ' ' + c.cats.join(' ')).toLowerCase();
+      var s = fold(c.name + ' ' + c.cc + ' ' + cname(c.cc || '') + ' ' + c.lang + ' ' + c.cats.join(' '));
       if (s.indexOf(Q) < 0) return false;
     }
     return true;
@@ -513,16 +578,27 @@ var LIVE = (function () {
           return byKey[k];
         })
         .filter(Boolean);
-    var n = groups[g - 3];
+    if (exOf(g)) return chans.filter(isRadio); /* the Radio tab (Movies and Series never reach here) */
+    var n = groups[g - gb()];
     return chans.filter(function (c) {
       return c.cats.indexOf(n) >= 0;
     });
   }
   function listFor(g) {
+    if (SC !== 'here' && (searching || Q)) return searchList();
+    var x = exOf(g);
+    if (x && x.k !== 'radio') return libList(x.k);
     return baseList(g).filter(passes);
   }
   function tabNames() {
-    return [t('All channels'), t('Favourites'), t('Recent')].concat(groups);
+    return [t('All channels'), t('Favourites'), t('Recent')]
+      .concat(
+        EX.map(function (x) {
+          var s = LB[x.k];
+          return x.name + (s && s.stack.length > 1 ? ' › ' + s.stack[s.stack.length - 1].title : '');
+        })
+      )
+      .concat(groups);
   }
   function gcolor() {
     var n = tabNames()[L.g],
@@ -531,22 +607,41 @@ var LIVE = (function () {
   }
   /* the tab the guide opens on: the one the playing channel was chosen from ('0' All channels, '1' Favourites, '2' Recent, 'g:<name>' a
      category) while it still holds the channel, else the channel's first category, else All channels */
-  function guideTab(tab, groups, c, holds) {
-    var g = -1;
+  /* ex: the kinds of the tabs after Recent ('radio', 'movie', 'series'; 'x:<kind>' is one of them); the categories come after them */
+  function guideTab(tab, groups, c, holds, ex) {
+    var g = -1,
+      b = 3 + (ex ? ex.length : 0);
     if (/^[012]$/.test(tab)) g = +tab;
-    else if (tab.indexOf('g:') === 0 && groups.indexOf(tab.slice(2)) >= 0) g = groups.indexOf(tab.slice(2)) + 3;
+    else if (tab.indexOf('x:') === 0 && ex && ex.indexOf(tab.slice(2)) >= 0) g = ex.indexOf(tab.slice(2)) + 3;
+    else if (tab.indexOf('g:') === 0 && groups.indexOf(tab.slice(2)) >= 0) g = groups.indexOf(tab.slice(2)) + b;
     if (g >= 0 && holds(g)) return g;
     var gi = c.cats[0] ? groups.indexOf(c.cats[0]) : -1;
-    return gi >= 0 ? gi + 3 : 0;
+    return gi >= 0 ? gi + b : 0;
   }
   /* remembers the tab a channel is chosen from, so the guide opens on it again */
   function keepTab() {
     try {
-      localStorage.setItem('live.tab', L.g < 3 ? String(L.g) : 'g:' + groups[L.g - 3]);
+      localStorage.setItem('live.tab', L.g < 3 ? String(L.g) : exOf(L.g) ? 'x:' + exOf(L.g).k : 'g:' + groups[L.g - gb()]);
     } catch (e) {}
   }
   function openList() {
     L.open = true;
+    if (cur === -1 && forceG < 0) forceG = vodG;
+    if (forceG >= 0 && forceG < tabNames().length) {
+      /* back from a film: the Movies or Series tab, at the level and row it was chosen from */
+      L.g = forceG;
+      forceG = -1;
+      L.list = listFor(L.g);
+      var fx = exOf(L.g),
+        fs = fx && fx.k !== 'radio' ? LB[fx.k] : null;
+      L.ci = fs ? Math.max(0, Math.min(fs.stack[fs.stack.length - 1].ci || 0, L.list.length - 1)) : 0;
+      drawList();
+      $('lv').classList.add('gd');
+      layer('lv-guide', true);
+      fetchVisible();
+      return;
+    }
+    forceG = -1;
     var c = byNum[cur],
       tuned = 0;
     try {
@@ -558,9 +653,17 @@ var LIVE = (function () {
       tab = localStorage.getItem('live.tab') || '';
     } catch (e) {}
     L.g = c
-      ? guideTab(tab, groups, c, function (g) {
-          return listFor(g).indexOf(c) >= 0;
-        })
+      ? guideTab(
+          tab,
+          groups,
+          c,
+          function (g) {
+            return listFor(g).indexOf(c) >= 0;
+          },
+          EX.map(function (x) {
+            return x.k;
+          })
+        )
       : 0;
     if (
       !c &&
@@ -569,7 +672,8 @@ var LIVE = (function () {
         return x.url;
       })
     )
-      L.g = 3; /* a guide with no streams (the TV's tuner): its own tab */
+      L.g = gb(); /* a guide with no streams (the TV's tuner): its own tab */
+    if (startFav && S.fav.length && listFor(1).length) L.g = 1; /* chosen on the phone page */
     L.list = listFor(L.g);
     L.ci = Math.max(0, L.list.indexOf(c));
     drawList();
@@ -591,6 +695,9 @@ var LIVE = (function () {
   var STAR = '<svg class="st" viewBox="0 0 24 24"><path d="M12 2l3 7 7 .6-5.3 4.7 1.7 7.2L12 17.8 5.6 21.5l1.7-7.2L2 9.6 9 9z"/></svg>';
   function badges(c) {
     var h = '';
+    if (c.lib && (c.lib.type === 'cat' || c.lib.type === 'series' || c.lib.type === 'season'))
+      return '<div class="bds"><span class="bd">›</span></div>';
+    if (c.lib && vodPos(vodKey(c))) return '<div class="bds"><span class="bd">' + lesc(clock(vodPos(vodKey(c)))) + '</span></div>';
     if (isFav(c)) h += STAR;
     if (c.q) h += '<span class="bd">' + c.q + '</span>';
     if (c.fl & 1) h += '<span class="bd w">GEO</span>';
@@ -611,7 +718,11 @@ var LIVE = (function () {
   function drawList(keepWindow) {
     var now = Math.floor(Date.now() / 1000),
       names = tabNames();
-    $('lv-gtitle').textContent = ADDON === 'iptv' ? t('Live TV') : t('TV guide');
+    $('lv-gtitle').textContent = searching || Q ? t('Search in') + ' ' + scopeName() : ADDON === 'iptv' ? t('Live TV') : t('TV guide');
+    /* Red searches: said beside the clock while no search is open */
+    var sh = $('lv-shint');
+    sh.style.display = searching ? 'none' : '';
+    sh.lastChild.textContent = Q ? t('Search in') + ' ' + scopeName() : t('Search');
     var d = new Date(),
       tabs = '';
     if (L.g > 0)
@@ -654,29 +765,37 @@ var LIVE = (function () {
         '" data-j="' +
         j +
         '"><div class="n">' +
-        (L.g >= 3 && c.lg ? c.lg : c.num) +
+        (L.g >= gb() && c.lg ? c.lg : c.num) +
         '</div>' +
         (c.logo ? '<img class="lg" src="' + lesc(c.logo) + '" alt="">' : '<div class="lg"></div>') +
         '<div class="t"><div class="nm">' +
         lesc(c.name) +
         '</div><div class="nw">' +
-        (pn ? lesc(hm(pn[0]) + '  ' + pn[2]) : e ? '' : lesc(t('No guide data'))) +
+        (c.lib ? lesc(c.lib.sub) : pn ? lesc(hm(pn[0]) + '  ' + pn[2]) : e ? '' : lesc(t('No guide data'))) +
         '</div>' +
         (pn ? '<div class="pbar"><i style="width:' + pct(pn, now) + '%"></i></div>' : '') +
         '</div>' +
         badges(c) +
         '</div>';
     }
+    var lx = exOf(L.g),
+      lt = lx && lx.k !== 'radio' ? libTop(lx.k) : null;
     if (!L.list.length)
       h =
         '<div class="empty">' +
         lesc(
           t(
-            L.g === 1 && !S.fav.length
-              ? 'No favourites yet. Press the green button on a channel.'
-              : L.g === 2 && !S.recent.length
-                ? 'Nothing watched yet.'
-                : 'No channels match.'
+            lt && !lt.rows
+              ? 'Loading...'
+              : lt && lt.err
+                ? lt.err
+                : lt
+                  ? 'Nothing here.'
+                  : L.g === 1 && !S.fav.length
+                    ? 'No favourites yet. Press the green button on a channel.'
+                    : L.g === 2 && !S.recent.length
+                      ? 'Nothing watched yet.'
+                      : 'No channels match.'
           )
         ) +
         '</div>';
@@ -687,6 +806,10 @@ var LIVE = (function () {
     var c = L.list[L.ci];
     if (!c) {
       setHtml($('lv-detail'), '');
+      return;
+    }
+    if (c.lib) {
+      drawLibDetail(c);
       return;
     }
     var f = full[c.id],
@@ -736,6 +859,19 @@ var LIVE = (function () {
           if (L.open) drawList();
         });
       var c = L.list[L.ci];
+      if (c && c.lib && (c.lib.type === 'movie' || c.lib.type === 'series') && !LI[vodKey(c)]) {
+        var lk = vodKey(c);
+        LI[lk] = { busy: true };
+        api(LIVE_API + '/lib/info?kind=' + c.lib.kind + '&id=' + encodeURIComponent(c.lib.id)).then(
+          function (x) {
+            LI[lk] = x && !x.error ? x : {};
+            if (L.open) drawDetail();
+          },
+          function () {
+            LI[lk] = {};
+          }
+        );
+      }
       if (c && c.id && !full[c.id])
         api(LIVE_API + '/epg?full=1&ids=' + encodeURIComponent(c.id))
           .then(function (x) {
@@ -752,20 +888,417 @@ var LIVE = (function () {
     fetchVisible();
   }
 
-  /* search: the TV's own keyboard types into an input; the list follows what is typed */
-  function startSearch() {
-    searching = true;
-    if (L.g > 2) {
-      L.g = 0;
-      L.list = listFor(0);
+  /* ---------- Radio, Movies and Series: the tabs after Recent ---------- */
+  function gb() {
+    return 3 + EX.length; /* the first category tab */
+  }
+  function exOf(g) {
+    return g >= 3 && g < gb() ? EX[g - 3] : null;
+  }
+  function isRadio(c) {
+    return !!(c.fl & 8);
+  }
+  function clock(s) {
+    s = Math.max(0, Math.floor(s || 0));
+    var h = Math.floor(s / 3600),
+      m = Math.floor((s % 3600) / 60),
+      x = s % 60;
+    return (h ? h + ':' + ('0' + m).slice(-2) : m) + ':' + ('0' + x).slice(-2);
+  }
+  /* a row of the Movies or Series tab looks like a channel to the guide (no number, no key), with what it is in lib */
+  function libRow(kind, type, id, name, logo, sub, url, extra) {
+    return {
+      num: '',
+      id: '',
+      name: name,
+      logo: logo || '',
+      url: url || '',
+      key: '',
+      cc: '',
+      lang: '',
+      q: '',
+      fl: 0,
+      cats: [],
+      alt: [],
+      lib: { kind: kind, type: type, id: id, sub: sub || '', extra: extra || null },
+    };
+  }
+  /* each tab keeps the levels it was opened to: categories, a category's films or series, a series' episodes */
+  function libTop(k) {
+    var s = LB[k] || (LB[k] = { stack: [{ title: '', req: '/lib?kind=' + k, rows: null, ci: 0 }] });
+    return s.stack[s.stack.length - 1];
+  }
+  function libRows(kind, r) {
+    if (r.cats)
+      return r.cats.map(function (c) {
+        return libRow(kind, 'cat', c[0], c[1], '', '', '');
+      });
+    if (r.items)
+      return r.items.map(function (i) {
+        return libRow(
+          kind,
+          kind === 'series' ? 'series' : 'movie',
+          i[0],
+          i[1],
+          i[2],
+          [i[4], i[3] ? '★ ' + i[3] : ''].filter(Boolean).join('  ·  '),
+          i[5]
+        );
+      });
+    if (r.episodes) {
+      var eps = r.episodes.map(function (e) {
+        var se = (e[0] ? 'S' + e[0] + ' ' : '') + 'E' + e[1];
+        return libRow(kind, 'ep', String(e[3]).split('/').pop(), e[2] || se, r.cover, se + (e[5] ? '  ·  ' + e[5] : ''), e[3], {
+          plot: e[4],
+          season: e[0],
+        });
+      });
+      /* several seasons: a row per season first, its episodes one OK further (they come in season order) */
+      var seasons = [];
+      eps.forEach(function (ep) {
+        var n = ep.lib.extra.season,
+          last = seasons[seasons.length - 1];
+        if (!last || last.n !== n) seasons.push((last = { n: n, eps: [] }));
+        last.eps.push(ep);
+      });
+      if (seasons.length < 2) return eps;
+      return seasons.map(function (x) {
+        var name = x.n ? t('Season') + ' ' + x.n : t('Specials');
+        return libRow(kind, 'season', String(x.n), name, r.cover, x.eps.length + ' ' + t('episodes'), '', {
+          eps: x.eps,
+          plot: r.plot || '',
+        });
+      });
+    }
+    return [];
+  }
+  function libList(k) {
+    var top = libTop(k);
+    if (!top.rows) {
+      libLoad(k);
+      return [];
+    }
+    return Q
+      ? top.rows.filter(function (r) {
+          return fold(r.name).indexOf(Q) >= 0;
+        })
+      : top.rows;
+  }
+  function libLoad(k) {
+    var top = libTop(k);
+    if (top.rows || top.busy) return;
+    top.busy = true;
+    top.err = '';
+    function done() {
+      top.busy = false;
+      var x = exOf(L.g);
+      if (L.open && x && x.k === k && libTop(k) === top) {
+        L.list = listFor(L.g);
+        L.ci = Math.max(0, Math.min(L.ci, L.list.length - 1));
+        drawList();
+        fetchVisible();
+      }
+    }
+    api(LIVE_API + top.req).then(
+      function (r) {
+        if (!r || r.error) {
+          top.err = (r && r.error) || 'No answer';
+          top.rows = [];
+        } else top.rows = libRows(k, r);
+        done();
+      },
+      function () {
+        top.err = 'The helper is not reachable.';
+        top.rows = [];
+        done();
+      }
+    );
+  }
+  /* OK on a row: into a category or a series, or play a film or an episode */
+  function pick(ch) {
+    if (!ch) return;
+    if (!ch.lib) {
+      keepTab();
+      closeList();
+      play(ch.num);
+      return;
+    }
+    var k = ch.lib.kind;
+    if (ch.lib.type === 'series' && !(exOf(L.g) && exOf(L.g).k === k)) {
+      /* a series found by a search elsewhere: open it in the Series tab, with the search put away */
+      for (var xi = 0; xi < EX.length; xi++) if (EX[xi].k === k) L.g = xi + 3;
+      if (searching) endSearch(false);
+      Q = '';
+      SC = 'here';
+      libTop(k);
+    }
+    var s = LB[k];
+    libTop(k).ci = L.ci;
+    if (ch.lib.type === 'season') {
+      /* the episodes of one season, already read with the series */
+      s.stack.push({ title: s.stack[s.stack.length - 1].title + ' · ' + ch.name, req: '', rows: ch.lib.extra.eps, ci: 0 });
+      Q = '';
+      L.list = listFor(L.g);
       L.ci = 0;
       drawList();
-    } /* a search looks through all channels, not one category */
+      fetchVisible();
+      return;
+    }
+    if (ch.lib.type === 'cat' || ch.lib.type === 'series') {
+      s.stack.push({
+        title: ch.name,
+        req:
+          ch.lib.type === 'cat'
+            ? '/lib?kind=' + k + '&cat=' + encodeURIComponent(ch.lib.id)
+            : '/lib/info?kind=series&id=' + encodeURIComponent(ch.lib.id),
+        rows: null,
+        ci: 0,
+      });
+      Q = '';
+      L.list = listFor(L.g);
+      L.ci = 0;
+      drawList();
+      fetchVisible();
+      return;
+    }
+    keepTab();
+    closeList();
+    playVod(ch);
+  }
+  /* Back in the Movies or Series tab goes up a level first */
+  function libBack() {
+    var x = exOf(L.g);
+    if (!x || x.k === 'radio' || !LB[x.k] || LB[x.k].stack.length < 2) return false;
+    LB[x.k].stack.pop();
+    L.list = listFor(L.g);
+    L.ci = Math.max(0, Math.min(libTop(x.k).ci || 0, L.list.length - 1));
+    drawList();
+    fetchVisible();
+    return true;
+  }
+  function drawLibDetail(c) {
+    var inf = LI[vodKey(c)] || null,
+      plot = (c.lib.extra && c.lib.extra.plot) || (inf && inf.plot) || '',
+      cover = (inf && inf.cover) || c.logo,
+      pos = vodPos(vodKey(c)),
+      h = '<div class="dn">' + lesc(c.name) + '</div>';
+    if (c.lib.sub) h += '<div class="dg">' + lesc(c.lib.sub) + '</div>';
+    if (inf && inf.genre) h += '<div class="dg">' + lesc(inf.genre) + '</div>';
+    if (inf && inf.duration) h += '<div class="dg">' + lesc(inf.duration) + '</div>';
+    if (pos) h += '<div class="dg">' + lesc(t('Resume from') + ' ' + clock(pos)) + '</div>';
+    if (cover && c.lib.type !== 'cat') h += '<img class="lbc" src="' + lesc(cover) + '" alt="">';
+    if (plot) h += '<div class="card"><div class="dd">' + lesc(plot) + '</div></div>';
+    else if ((c.lib.type === 'movie' || c.lib.type === 'series') && (!inf || inf.busy))
+      h += '<div class="card"><div class="dt">…</div></div>';
+    setHtml($('lv-detail'), h);
+  }
+
+  /* a film or an episode: channel -1, its place kept on this TV (at most 60 titles) */
+  function vodKey(r) {
+    return r.lib ? r.lib.kind + ':' + r.lib.id : r.vod || '';
+  }
+  function vodAll() {
+    try {
+      return JSON.parse(localStorage.getItem('live.vodpos') || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function vodPos(k) {
+    var p = k ? vodAll()[k] : 0;
+    return p > 0 ? p : 0;
+  }
+  function vodKeep(k, secs) {
+    var all = vodAll();
+    delete all[k];
+    if (secs > 0) all[k] = Math.floor(secs);
+    var ks = Object.keys(all);
+    while (ks.length > 60) delete all[ks.shift()];
+    try {
+      localStorage.setItem('live.vodpos', JSON.stringify(all));
+    } catch (e) {}
+  }
+  function saveVodPos() {
+    var c = byNum[-1];
+    if (cur !== -1 || !c || !video || !started) return;
+    var d = video.duration,
+      ct = video.currentTime;
+    if (!(ct > 30)) {
+      /* too early to be worth a place; a place kept from before is forgotten (the viewer went back to the start) */
+      if (vodPos(c.vod)) vodKeep(c.vod, 0);
+      return;
+    }
+    vodKeep(c.vod, d > 0 && isFinite(d) && ct > d * 0.95 ? 0 : ct);
+  }
+  function playVod(r) {
+    saveVodPos();
+    vodG = L.g;
+    var k = vodKey(r);
+    byNum[-1] = {
+      num: -1,
+      id: '',
+      name: r.name,
+      logo: r.logo,
+      url: r.url,
+      key: '',
+      cc: '',
+      lang: '',
+      q: '',
+      fl: 0,
+      cats: [],
+      alt: [],
+      vod: k,
+    };
+    play(-1);
+    seekTo = vodPos(k); /* after play(), which forgets the place of a live channel */
+  }
+  /* Back while a film plays, or its end: the last live channel again, under the tab the film was chosen from */
+  function leaveVod() {
+    saveVodPos();
+    var last = 0;
+    try {
+      last = parseInt(localStorage.getItem('live.last'), 10) || 0;
+    } catch (e) {}
+    var n = firstPlayable(last);
+    forceG = vodG;
+    if (n) play(n, true);
+    else {
+      try {
+        video.pause();
+      } catch (e) {}
+      cur = 0;
+    }
+    openList();
+  }
+  function vodEnded() {
+    var c = byNum[-1];
+    started = false;
+    if (c) vodKeep(c.vod, 0);
+    leaveVod();
+  }
+  function vodToggle() {
+    if (!video) return;
+    try {
+      if (video.paused) {
+        var r = video.play();
+        if (r && r.catch) r.catch(function () {});
+      } else video.pause();
+    } catch (e) {}
+    setTimeout(showOsd, 50);
+  }
+  function vodSeek(d) {
+    if (!video || !started) return;
+    var n = video.currentTime + d,
+      len = video.duration;
+    if (len > 0 && isFinite(len)) n = Math.min(n, len - 1);
+    try {
+      video.currentTime = Math.max(0, n);
+    } catch (e) {}
+    showOsd();
+  }
+  function fillVodOsd(c) {
+    $('lv-onum').textContent = '';
+    $('lv-oname').textContent = c.name;
+    var lg = $('lv-ologo');
+    if (c.logo) {
+      lg.src = c.logo;
+      lg.style.display = '';
+    } else lg.style.display = 'none';
+    var len = video ? video.duration : 0,
+      ct = video ? video.currentTime : 0,
+      known = len > 0 && isFinite(len);
+    $('lv-onow').textContent = (video && video.paused ? '❚❚  ' : '') + clock(ct) + (known ? ' / ' + clock(len) : '');
+    $('lv-obar').style.width = known ? Math.min(100, (ct / len) * 100) + '%' : '0';
+    $('lv-onext').textContent = t('Left / Right: back 10 s, forward 30 s. OK: pause.');
+    $('lv-ofacts').textContent = '';
+  }
+
+  /* search: the TV's own keyboard types into an input; the list follows what is typed */
+  function fold(s) {
+    s = String(s || '').toLowerCase();
+    try {
+      s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    } catch (e) {}
+    return s;
+  }
+  /* Red starts a search in the tab it is pressed in (All channels: every channel); Red again while typing widens it */
+  function startSearch() {
+    searching = true;
+    if (!Q) SC = L.g === 0 ? 'channels' : 'here';
     var i = $('lv-search');
     i.value = Q;
-    i.placeholder = t('Search...');
     i.style.display = 'block';
     i.focus();
+    searchShown();
+  }
+  function nextScope() {
+    var lib = EX.some(function (x) {
+      return x.k === 'movie';
+    });
+    var order = L.g === 0 ? ['channels'] : ['here', 'channels'];
+    if (lib) order.push('all');
+    SC = order[(order.indexOf(SC) + 1) % order.length];
+    searchFetch();
+    searchShown();
+  }
+  function scopeName() {
+    if (SC === 'all') return t('Channels, films and series');
+    if (SC === 'channels') return t('All channels');
+    return tabNames()[L.g] || '';
+  }
+  function searchShown() {
+    $('lv-search').placeholder = t('Search in') + ' ' + scopeName() + '  ·  ' + t('Red: search elsewhere');
+    if (L.open) relist();
+  }
+  /* channels found, then the films and series the service found (scope 'all') */
+  function searchList() {
+    var ch = chans.filter(passes);
+    return SC === 'all' && Q ? ch.concat(SR.q === Q ? SR.rows : []) : ch;
+  }
+  function searchFetch() {
+    clearTimeout(SR.t);
+    if (SC !== 'all' || Q.length < 2 || SR.q === Q) return;
+    SR.t = setTimeout(function () {
+      var q = Q,
+        got = [];
+      function one(kind, cb) {
+        api(LIVE_API + '/lib/search?kind=' + kind + '&q=' + encodeURIComponent(q)).then(
+          function (r) {
+            (r && r.items ? r.items : []).forEach(function (i) {
+              got.push(
+                libRow(
+                  kind,
+                  kind === 'series' ? 'series' : 'movie',
+                  i[0],
+                  i[1],
+                  i[2],
+                  [t(kind === 'series' ? 'Series' : 'Movies'), i[4], i[3] ? '★ ' + i[3] : ''].filter(Boolean).join('  ·  '),
+                  i[5]
+                )
+              );
+            });
+            cb();
+          },
+          function () {
+            cb();
+          }
+        );
+      }
+      one('movie', function () {
+        one('series', function () {
+          if (q !== Q) return;
+          SR.q = q;
+          SR.rows = got;
+          if (L.open) {
+            var keep = L.ci;
+            L.list = listFor(L.g);
+            L.ci = Math.min(keep, Math.max(0, L.list.length - 1));
+            drawList();
+            fetchVisible();
+          }
+        });
+      });
+    }, 450);
   }
   function endSearch(keep) {
     if (!searching) return;
@@ -777,10 +1310,12 @@ var LIVE = (function () {
     }
     i.style.display = 'none';
     i.blur();
+    if (!Q) SC = 'here';
     if (L.open) relist();
   }
   $('lv-search').addEventListener('input', function () {
-    Q = this.value.trim().toLowerCase();
+    Q = fold(this.value.trim());
+    searchFetch();
     if (L.open) relist();
   });
 
@@ -873,6 +1408,15 @@ var LIVE = (function () {
           },
         });
       });
+    it.push({
+      label: t('Manage channels and VOD'),
+      sub: t('from your phone or computer'),
+      fn: function () {
+        M.open = false;
+        layer('lv-menu', false);
+        openManage();
+      },
+    });
     it.push({
       label: t('Statistics'),
       sub: t(stats ? 'On' : 'Off'),
@@ -981,6 +1525,75 @@ var LIVE = (function () {
       else showOsd();
     }, 1800);
   }
+  /* Manage your content: a code and a QR code for the phone page; the TV reads its channels again once the page changed them */
+  function openManage() {
+    api(LIVE_API + '/manage', {}).then(function (p) {
+      if (!p || !p.url) {
+        toastL(t((p && p.error) || 'The helper is not reachable.'));
+        return;
+      }
+      MG.open = true;
+      clearTimeout(osdT);
+      layer('lv-osd', false); /* the banner would cover the code */
+      msg(
+        '<b>' +
+          t('Manage channels and VOD') +
+          '</b><div id="lv-qr"></div><div>' +
+          t('Scan the code, or open this address on your phone or computer:') +
+          '</div><b>' +
+          lesc(p.url) +
+          '</b><div>' +
+          t('and enter this code:') +
+          '</div><b>' +
+          lesc(p.code) +
+          '</b><div class="small">' +
+          t('Hide categories and channels, choose favourites and the order. The page stays open 15 minutes; it can add more time.') +
+          '</div><div class="small">' +
+          t('Press Back when you are done.') +
+          '</div>'
+      );
+      drawQr($('lv-qr'), p.url);
+      clearInterval(MG.t);
+      MG.t = setInterval(function () {
+        if (!MG.open || !o.on) {
+          clearInterval(MG.t);
+          return;
+        }
+        api(LIVE_API + '/status').then(function (s) {
+          if (MG.open && !s.pairing) closeManage(); /* the session ended on the phone side */
+        });
+      }, 3000);
+    });
+  }
+  function closeManage() {
+    MG.open = false;
+    clearInterval(MG.t);
+    layer('lv-msg', false);
+    api(LIVE_API + '/status').then(function (s) {
+      if (s.rev !== undefined && s.rev !== loadedRev) boot(); /* hidden categories or a new order: read the channels again */
+    });
+  }
+  function drawQr(box, url) {
+    if (!box || typeof qrcode !== 'function') return;
+    try {
+      var q = qrcode(0, 'M');
+      q.addData(url);
+      q.make();
+      var n = q.getModuleCount(),
+        cell = Math.max(4, Math.floor(320 / (n + 8))),
+        cv = document.createElement('canvas'),
+        size = cell * (n + 8),
+        g;
+      cv.width = cv.height = size;
+      g = cv.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, size, size);
+      g.fillStyle = '#000';
+      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (q.isDark(r, c)) g.fillRect((c + 4) * cell, (r + 4) * cell, cell, cell);
+      cv.className = 'qr';
+      box.appendChild(cv);
+    } catch (e) {}
+  }
   function setup() {
     api(LIVE_API + '/pair', {}).then(function (p) {
       msg(
@@ -995,7 +1608,9 @@ var LIVE = (function () {
           '</div><b>' +
           lesc(p.code) +
           '</b><div class="small">' +
-          t('Then paste your M3U playlist address. This page closes by itself.') +
+          t(
+            'Then enter what your provider gave you: Xtream Codes, an M3U address or a portal and MAC address. This page closes by itself.'
+          ) +
           '</div>' +
           '<div class="small">' +
           t('This plays your own playlist, not the TV\u2019s tuner. For antenna or cable, add a TV button in Customise.') +
@@ -1085,6 +1700,16 @@ var LIVE = (function () {
               byNum[c.num] = c;
               if (c.key) byKey[c.key] = c;
             });
+            EX = [];
+            LB = {};
+            LI = {};
+            loadedRev = x.rev === undefined ? -1 : x.rev;
+            startFav = !!x.startFav;
+            if (chans.some(isRadio)) EX.push({ k: 'radio', name: t('Radio') });
+            if (x.lib) {
+              EX.push({ k: 'movie', name: t('Movies') });
+              EX.push({ k: 'series', name: t('Series') });
+            }
             loaded = true;
             facets();
             var last = 0;
@@ -1120,11 +1745,12 @@ var LIVE = (function () {
   }
   function step(d) {
     var i = chans.indexOf(byNum[cur]),
-      n = chans.length;
-    /* Up and Down zap through the channels that have a stream */
+      n = chans.length,
+      r = !!(byNum[cur] && isRadio(byNum[cur]));
+    /* Up and Down zap through the channels that have a stream: radio stations among themselves, TV channels among themselves */
     for (var k = 0; k < n; k++) {
       i = (i + d + n) % n;
-      if (chans[i].url) {
+      if (chans[i].url && isRadio(chans[i]) === r) {
         play(chans[i].num, false, 180);
         return;
       }
@@ -1136,6 +1762,9 @@ var LIVE = (function () {
     guideNext = !!guide;
     $('lv').classList.add('on');
     if (loaded && byNum[cur]) {
+      api(LIVE_API + '/status').then(function (s) {
+        if (o.on && s.rev !== undefined && s.rev !== loadedRev) boot(); /* changed on the phone page while Live TV was closed */
+      });
       play(cur);
       if (guideNext) {
         guideNext = false;
@@ -1162,6 +1791,9 @@ var LIVE = (function () {
     }
   };
   o.exit = function () {
+    saveVodPos();
+    MG.open = false;
+    clearInterval(MG.t);
     o.on = false;
     closeList();
     M.open = false;
@@ -1193,12 +1825,19 @@ var LIVE = (function () {
         e.preventDefault();
         if (Q) endSearch(false);
         else endSearch(true);
+      } else if (k === 403) {
+        e.preventDefault();
+        nextScope();
       }
       return;
     }
     e.preventDefault();
     if (!loaded) {
       if (k === 461 || k === 27 || k === 8) o.exit();
+      return;
+    }
+    if (MG.open) {
+      if (k === 461 || k === 27 || k === 8 || k === 13) closeManage();
       return;
     }
     if (FP.open) {
@@ -1226,17 +1865,14 @@ var LIVE = (function () {
           L.ci = 0;
         }
       } else if (k === 39) {
-        if (L.g < groups.length + 2) {
+        if (L.g < tabNames().length - 1) {
           L.g++;
           L.list = listFor(L.g);
           L.ci = 0;
         }
       } else if (k === 13) {
         if (L.list[L.ci]) {
-          var n = L.list[L.ci].num;
-          keepTab();
-          closeList();
-          play(n);
+          pick(L.list[L.ci]);
           return;
         }
       } else if (k === 458) {
@@ -1257,10 +1893,12 @@ var LIVE = (function () {
       } else if (k === 461 || k === 27 || k === 8) {
         if (Q || F.cc || F.lang || F.q) {
           Q = '';
+          SC = 'here';
           F = { cc: '', lang: '', q: '' };
           relist();
           return;
         }
+        if (libBack()) return;
         /* the TV guide of the tuner has no player under it to go back to: Back leaves the page (the launcher goes back to the TV) */
         if (ADDON !== 'iptv') o.exit();
         else closeList();
@@ -1274,6 +1912,14 @@ var LIVE = (function () {
       fetchVisible();
       return;
     }
+    if (cur === -1 && !failed) {
+      /* a film or an episode: OK and Play/Pause pause, Left/Right (and Rewind/Forward) seek, Back goes back to the list */
+      if (k === 13 || k === 415 || k === 19 || k === 463) return vodToggle();
+      if (k === 37 || k === 412) return vodSeek(-10);
+      if (k === 39 || k === 417) return vodSeek(30);
+      if (k === 38 || k === 40 || k === 33 || k === 34 || k === 427 || k === 428 || k === 457) return showOsd();
+      if (k === 461 || k === 27 || k === 8 || k === 413) return leaveVod();
+    } else if (cur === -1 && (k === 461 || k === 27 || k === 8)) return leaveVod();
     if (k === 13) {
       if (failed) play(cur);
       else openList();
@@ -1394,12 +2040,7 @@ var LIVE = (function () {
     if (L.open) {
       el = near(ev, '.crow');
       if (el) {
-        var ch = L.list[num(el, 'data-j')];
-        if (ch) {
-          keepTab();
-          closeList();
-          play(ch.num);
-        }
+        pick(L.list[num(el, 'data-j')]);
         return;
       }
       el = near(ev, '.ctab');
@@ -1452,7 +2093,8 @@ var LIVE = (function () {
       }
       if (!loaded || now - wheelAt < 300) return;
       wheelAt = now;
-      step(d > 0 ? -1 : 1);
+      if (cur === -1) vodSeek(d > 0 ? 30 : -10);
+      else step(d > 0 ? -1 : 1);
     },
     { passive: false }
   );

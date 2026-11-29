@@ -24,6 +24,73 @@ From a shell on the TV instead:
 curl -X POST localhost:8765/api/live/settings -d '{"playlistUrl":"http://...","epgUrl":"http://..."}'
 ```
 
+## What your provider gave you
+
+The setup page (opened from the code on the TV) asks which kind of access you have:
+
+- **Xtream Codes**: the server (`http://server:port`), the user name and the password. A whole `get.php?username=…&password=…`
+  address in the server field works too.
+- **An M3U playlist address**.
+- **A portal and a MAC address** (Stalker / Ministra, as on MAG boxes): the portal address (`http://server:port/c/`) and the MAC
+  address registered with the provider. The page shows this TV's own MAC addresses, which some providers register. Channels and their
+  genres come from the portal; each stream address is asked for when the channel plays, because the portal's addresses expire. Films
+  and series of a portal are not read yet.
+
+The guide address (XMLTV) is optional for all three.
+
+## Managing what shows (from a phone or computer)
+
+A big subscription can list hundreds of categories. **Manage your content** hides the ones you do not watch, from a phone or a
+computer instead of the remote:
+
+- On the TV: the Yellow button while watching > **Manage channels and VOD** (or the manager app > Live TV > **Manage channels and
+  VOD**) shows a QR code, an address and a code. Right after the setup, the setup page offers **Manage your content** too, without
+  the code again.
+- **Channels**, **Movies** and **Series** list every category of the provider. Untick one to hide it; the arrows change the order of
+  the channel categories; ▸ opens a category to hide one channel or star it as a favourite. **Hide what is listed** and **Show what
+  is listed** act on the list as it is filtered: search for `AR|` and hide everything that has it in one press.
+- **Options**: open the guide on **Favourites**, and let new categories of the provider start hidden. A category the page has not
+  shown before is marked **New**.
+- The TV leaves hidden categories and channels out everywhere: the tabs, **All channels**, Up/Down and the channel numbers (which
+  count again from 1). Changes show when you press Back on the code screen, or the next time Live TV opens.
+
+The page answers only on your network, after the code, for **15 minutes**; three minutes before the end it offers
+**Add 5 minutes** (as often as needed, up to two hours ahead). Five wrong codes close it. What you hide is stored on the TV
+(`manage.json` in Live TV's folder) and goes away with **Remove the playlist**.
+
+## Films, series and radio (Xtream Codes)
+
+When the playlist address is an Xtream Codes one (`…/get.php?username=…&password=…`), Live TV reads the account from the same server's
+`player_api.php` instead of the M3U:
+
+- **Live channels** come from the API. Its answer holds only the live channels, while the M3U of many accounts also lists every film and
+  episode (tens of thousands of lines, which can time out on the TV). Channels keep the key they have in the M3U, so favourites and
+  recent channels stay. When the API does not answer, the M3U is read as before.
+- **Radio**: stations of the account (and of any playlist that marks them `radio="true"`) get their own tab after **Recent**. A station
+  keeps its banner on screen, and Up/Down steps through stations only (TV channels step through TV channels only).
+- **Movies** and **Series** are two more tabs. They open on the provider's categories; **OK** opens a category, then a film plays, or a
+  series lists its seasons (one OK further, a season's episodes; a series of one season lists its episodes at once). **Back**
+  goes up a level. The right side shows the plot, the year, the genre and the length. Nothing is
+  read until a tab or a category is opened, and an answer is kept for half an hour.
+
+While a film or an episode plays:
+
+| Key | Does |
+|---|---|
+| OK, Play/Pause | Pause / play (the banner stays while paused) |
+| Left / Right, Rewind / Forward | Back 10 s / forward 30 s |
+| Back, Stop | Back to the list it was chosen from; the live channel plays again behind it |
+| Up / Down | Show the banner (time played and length) |
+
+The place you left a film or an episode is kept on the TV (the last 60 titles) and it starts there next time; the list shows it as a badge.
+The TV plays films in the formats its own player knows (MP4 almost always, MKV on most models).
+
+To read the M3U of an Xtream address anyway (no films, series or API), set it from a shell with `"xtream": false`:
+
+```sh
+curl -X POST localhost:8765/api/live/settings -d '{"playlistUrl":"http://...","xtream":false}'
+```
+
 ## Turning it off
 
 Live TV is optional. In the manager app, **Live TV** > **Show Live TV** switches it on and off. Off hides it everywhere: the Live TV button and tile in
@@ -46,12 +113,16 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Green | Add / remove favourite | Add / remove favourite |
 | Yellow | Player menu (favourite, stream, statistics) | Filters |
 | Blue | Statistics | |
-| Red | | Search (the TV's keyboard) |
+| Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
 | Back | Return to the launcher | Clear filters and search, then close the guide |
 
-The tabs are **All channels**, **Favourites**, **Recent** and one per category of your playlist. Channels show badges for country,
+The tabs are **All channels**, **Favourites**, **Recent**, then **Radio**, **Movies** and **Series** when there are any (see
+[Films, series and radio](#films-series-and-radio-xtream-codes)), and one per category of your playlist. Channels show badges for country,
 language and quality when the playlist names them (for example `NL`, `EN`, `HD`). Filters narrow the list by country, language and
-quality; search matches names across all channels. The guide opens on the tab you last chose a channel from (in **All channels** you
+quality. **Search** (Red, shown as a red button with **Search** beside the clock) looks where you are: the category or tab you pressed it in, or the level of Movies or Series you are
+at; from **All channels**, every channel. Red again while typing widens it to every channel, then (with an Xtream account) to
+**channels, films and series** together; the guide's title says where it looks. Case and accents do not matter. OK on a series found
+this way opens its episodes in the Series tab. The guide opens on the tab you last chose a channel from (in **All channels** you
 stay in **All channels**), or on the channel's category when that tab does not hold the playing channel.
 
 ### The Guide button
@@ -101,7 +172,7 @@ The Magic Remote's pointer works on every Live TV screen, with the same actions 
   it is too slow.
 - **Statistics** (Blue) show the resolution, buffer, dropped frames and which stream is playing.
 
-There is no recording and no pause.
+There is no recording, and no pause on live channels (films and episodes have pause and seeking).
 
 ## Where it is stored
 

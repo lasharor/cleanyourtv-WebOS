@@ -463,6 +463,492 @@ run(async () => {
     );
   }
 
+  // an Xtream account: live channels and radio from player_api.php instead of the M3U, films and series a level at a time, and the M3U
+  // again when the API does not answer
+  {
+    const J = {
+      get_live_categories: [
+        { category_id: '1', category_name: 'News' },
+        { category_id: '2', category_name: 'Music' },
+      ],
+      get_live_streams: [
+        { num: 2, name: 'Radio One', stream_type: 'radio_streams', stream_id: 20, stream_icon: '', epg_channel_id: '', category_id: '2' },
+        {
+          num: 1,
+          name: 'News "24"',
+          stream_type: 'live',
+          stream_id: 10,
+          stream_icon: 'http://i/x.png',
+          epg_channel_id: 'News24.be',
+          category_id: '1',
+        },
+      ],
+      get_vod_categories: [{ category_id: '7', category_name: 'Action' }],
+      get_vod_streams: [{ stream_id: 100, name: 'Film (2020)', stream_icon: 'c.jpg', rating: '7.25', container_extension: 'mkv' }],
+      get_vod_info: { info: { plot: 'A plot', genre: 'Action', releasedate: '2020-05-01', duration: '01:50:00', movie_image: 'p.jpg' } },
+      get_series_categories: [{ category_id: '9', category_name: 'Drama' }],
+      get_series: [{ series_id: 5, name: 'Show', cover: 's.jpg', rating: '8', releaseDate: '2019-01-01' }],
+      get_series_info: {
+        info: { plot: 'Show plot' },
+        episodes: {
+          2: [{ id: '502', episode_num: 1, title: 'Two-one', container_extension: 'mp4', season: 2, info: { duration: '00:40:00' } }],
+          1: [{ id: '501', episode_num: 1, title: 'One-one', container_extension: 'mp4', season: 1 }],
+        },
+      },
+    };
+    const hits = { m3u: 0, api: [] };
+    let apiUp = true;
+    const xs = await serve((q, r) => {
+      const u = new nc.URL(q.url, 'http://x');
+      if (u.pathname === '/get.php') {
+        hits.m3u++;
+        return r.end('#EXTM3U\n#EXTINF:-1 group-title="G",From M3U\nhttp://127.0.0.1:1/live/u/p/1.ts\n');
+      }
+      if (u.pathname === '/player_api.php' && apiUp && u.searchParams.get('username') === 'u' && u.searchParams.get('password') === 'p&q') {
+        const a = u.searchParams.get('action');
+        hits.api.push(a + (u.searchParams.get('category_id') ? ':' + u.searchParams.get('category_id') : ''));
+        r.setHeader('content-type', 'application/json');
+        return r.end(JSON.stringify(J[a] || []));
+      }
+      r.writeHead(404);
+      r.end();
+    });
+    const xurl = xs.url + '/get.php?username=u&password=p%26q&type=m3u_plus&output=ts';
+    ok(
+      JSON.stringify(live.xtreamOf(xurl)) === JSON.stringify({ base: xs.url + '/', user: 'u', pass: 'p&q', ext: 'ts' }) &&
+        live.xtreamOf('http://h/get.php?username=u&password=p&output=m3u8').ext === 'm3u8' &&
+        live.xtreamOf('http://h/list.m3u') === null &&
+        live.xtreamOf('http://h/get.php?username=u') === null,
+      'an Xtream playlist address gives the account: server, user name, password, stream type'
+    );
+    const chansOf = async () => {
+      let c = [];
+      for (let i = 0; i < 40 && !c.length; i++) {
+        await sleep(100);
+        c = (await ask('/api/live/channels')).j.channels || [];
+      }
+      return c;
+    };
+    await ask('/api/live/reset', 'POST');
+    await ask('/api/live/settings', 'POST', { playlistUrl: xurl, epgUrl: 'http://127.0.0.1:1/none.xml' });
+    const xc = await chansOf(),
+      xj = (await ask('/api/live/channels')).j;
+    ok(
+      xc.length === 2 &&
+        hits.m3u === 0 &&
+        xc[0][2] === 'News "24"' &&
+        xc[0][3] === 'News' &&
+        xc[0][1] === 'News24.be' &&
+        xc[0][4] === 'http://i/x.png' &&
+        xc[0][5] === xs.url + '/live/u/p%26q/10.ts' &&
+        xc[1][2] === 'Radio One' &&
+        xc[1][10] === 8 &&
+        !(xc[0][10] & 8) &&
+        xj.lib === true &&
+        (await ask('/api/live/status')).j.library === true,
+      'Xtream: the live channels come from the API (not the M3U), in the order of the categories, with radio marked as radio'
+    );
+    const same = live.parseM3U(
+      '#EXTM3U\n#EXTINF:-1 tvg-id="News24.be" tvg-logo="http://i/x.png" group-title="News",News "24"\n' + xs.url + '/live/u/p%26q/10.ts\n'
+    );
+    ok(same.channels[0].key === xc[0][6], 'Xtream: a channel keeps the key it has in the M3U, so favourites and recents stay');
+    ok(
+      live
+        .parseM3U('#EXTM3U\n#EXTINF:-1 radio="true" group-title="R",FM\nhttp://h/fm\n#EXTINF:-1,TV\nhttp://h/tv\n')
+        .channels.map(c => c.fl & 8)
+        .join() === '8,0',
+      'a playlist station marked radio="true" is radio'
+    );
+    let r = await ask('/api/live/lib?kind=movie');
+    ok(r.code === 200 && JSON.stringify(r.j.cats) === '[["7","Action"]]', 'films: the categories');
+    r = await ask('/api/live/lib?kind=movie&cat=7');
+    const film = r.j.items && r.j.items[0];
+    ok(
+      film &&
+        film[0] === '100' &&
+        film[1] === 'Film (2020)' &&
+        film[3] === '7.3' &&
+        film[4] === '2020' &&
+        film[5] === xs.url + '/movie/u/p%26q/100.mkv',
+      "films: a category's films with rating, year and the stream address"
+    );
+    r = await ask('/api/live/lib/info?kind=movie&id=100');
+    ok(r.j.plot === 'A plot' && r.j.genre === 'Action' && r.j.year === '2020' && r.j.cover === 'p.jpg', "films: one film's details");
+    r = await ask('/api/live/lib?kind=series&cat=9');
+    ok(
+      r.j.items && r.j.items[0][0] === '5' && r.j.items[0][4] === '2019' && r.j.items[0][5] === '',
+      "series: a category's series, opened later"
+    );
+    r = await ask('/api/live/lib/info?kind=series&id=5');
+    ok(
+      r.j.plot === 'Show plot' &&
+        r.j.episodes.length === 2 &&
+        r.j.episodes[0][0] === 1 &&
+        r.j.episodes[0][3] === xs.url + '/series/u/p%26q/501.mp4' &&
+        r.j.episodes[1][5] === '00:40:00',
+      'series: the episodes in order of season and number, each with its stream address'
+    );
+    const before = hits.api.length;
+    await ask('/api/live/lib?kind=movie&cat=7');
+    ok(hits.api.length === before, 'films and series are kept a while: the same category is not asked again');
+    ok(
+      (await ask('/api/live/lib?kind=movie&cat=../x')).code === 400 && (await ask('/api/live/lib/info?kind=movie')).code === 400,
+      'a bad category or id is refused'
+    );
+    // the guide's search "everywhere": every film and series of the account, without case or accents
+    r = await ask('/api/live/lib/search?kind=movie&q=FÏLM 2020');
+    ok(
+      r.j.items.length === 1 && r.j.items[0][1] === 'Film (2020)' && r.j.items[0][5] === xs.url + '/movie/u/p%26q/100.mkv',
+      'search: a film by words of its name, any case or accent, with its stream address'
+    );
+    ok(
+      (await ask('/api/live/lib/search?kind=movie&q=nope')).j.items.length === 0 &&
+        (await ask('/api/live/lib/search?kind=series&q=show')).j.items[0][0] === '5' &&
+        (await ask('/api/live/lib/search?kind=movie&q=')).j.items.length === 0,
+      'search: nothing for other words or an empty search; series too'
+    );
+    // a film category hidden on the Manage your content page leaves the TV's Movies tab (the page's own requests are tested below)
+    ok(
+      live.manageSet({ kind: 'movie', names: ['Action'], hidden: true }) === '' &&
+        (await ask('/api/live/lib?kind=movie')).j.cats.length === 0,
+      "films: a category hidden on the manage page leaves the TV's Movies tab"
+    );
+    live.manageSet({ kind: 'movie', names: ['Action'], hidden: false });
+    ok((await ask('/api/live/lib?kind=movie')).j.cats.length === 1, 'films: shown again, it is back');
+    // the API does not answer: the M3U, as before
+    apiUp = false;
+    await ask('/api/live/settings', 'POST', {
+      playlistUrl: xurl.replace('type=m3u_plus', 'type=m3u'),
+      epgUrl: 'http://127.0.0.1:1/none.xml',
+    });
+    let fc = await chansOf();
+    ok(fc.length === 1 && fc[0][2] === 'From M3U' && hits.m3u === 1, 'Xtream: when the API does not answer, the M3U is read');
+    // switched off: the M3U, and no films or series
+    apiUp = true;
+    await ask('/api/live/settings', 'POST', { playlistUrl: xurl, epgUrl: 'http://127.0.0.1:1/none.xml', xtream: false });
+    fc = await chansOf();
+    ok(
+      fc.length === 1 &&
+        hits.m3u === 2 &&
+        (await ask('/api/live/channels')).j.lib === false &&
+        (await ask('/api/live/lib?kind=movie')).code === 404,
+      'Xtream switched off (xtream: false): the M3U only, no films or series'
+    );
+    await ask('/api/live/settings', 'POST', { playlistUrl: xs.url + '/list.m3u' });
+    ok((await ask('/api/live/lib?kind=movie')).code === 404, 'a plain M3U address has no films or series');
+    await ask('/api/live/reset', 'POST');
+    xs.server.close();
+  }
+
+  // the three kinds of access: Xtream Codes fields, an M3U address, a portal with a MAC address
+  {
+    const S = live.settingsFrom;
+    ok(
+      S({ source: 'xtream', server: 'http://p.tv:8080/', username: 'u', password: 'a&b' }).settings.playlistUrl ===
+        'http://p.tv:8080/get.php?username=u&password=a%26b&type=m3u_plus&output=ts' &&
+        S({ source: 'xtream', server: 'http://p.tv/get.php?username=u&password=p' }).settings.playlistUrl ===
+          'http://p.tv/get.php?username=u&password=p' &&
+        !!S({ source: 'xtream', server: 'http://p.tv', username: 'u' }).error &&
+        !!S({ source: 'xtream', server: 'p.tv', username: 'u', password: 'p' }).error,
+      'Xtream fields give the account address (a whole get.php address is taken as it is); missing or bad fields are refused'
+    );
+    const st = S({ source: 'stalker', portal: 'http://p.tv/c/', mac: '00-1a-79-aa-bb-cc', epgUrl: 'x' }).settings;
+    ok(
+      st.stalker.mac === '00:1A:79:AA:BB:CC' &&
+        st.playlistUrl === 'http://p.tv/c/' &&
+        st.epgUrl === '' &&
+        !!S({ source: 'stalker', portal: 'http://p.tv/c/', mac: '00:1A:79' }).error &&
+        !!S({ source: 'stalker', portal: 'ftp://p.tv', mac: '00:1A:79:AA:BB:CC' }).error,
+      'a portal and a MAC address: the MAC is normalised, a bad one is refused'
+    );
+    ok(
+      S({ playlistUrl: 'http://h/l.m3u' }).settings.source === 'm3u' && !!S({ playlistUrl: 'h/l.m3u' }).error,
+      'no source given: an M3U address, as before'
+    );
+    ok(
+      live.stalkerEndpoints('http://p.tv:8080/c/')[0] === 'http://p.tv:8080/portal.php' &&
+        live.stalkerEndpoints('http://p.tv/stalker_portal/c/')[0] === 'http://p.tv/stalker_portal/server/load.php',
+      'a portal is asked at portal.php next to its /c/, or at stalker_portal/server/load.php'
+    );
+    // the setup page offers the three
+    const pi = (await ask('/api/live/pair', 'POST')).j;
+    const sp = await new Promise(resolve =>
+      require('http').get(pi.url.replace(/^http:\/\/[^:/]+/, 'http://127.0.0.1'), r => {
+        let b = '';
+        r.on('data', c => (b += c));
+        r.on('end', () => resolve(b));
+      })
+    );
+    ok(
+      /<option value=xtream>/.test(sp) &&
+        /<option value=m3u>/.test(sp) &&
+        /<option value=stalker>/.test(sp) &&
+        /name=server/.test(sp) &&
+        /name=mac/.test(sp) &&
+        /name=portal/.test(sp),
+      'the setup page offers Xtream Codes, an M3U address and a portal with a MAC address'
+    );
+    const pport = new nc.URL(pi.url).port;
+    ok(
+      (await post('http://127.0.0.1:' + pport + '/set', 'code=' + pi.code + '&source=stalker&portal=http%3A%2F%2Fp.tv%2Fc%2F&mac=bad'))
+        .status === 400,
+      'the setup page refuses a bad MAC address'
+    );
+
+    // a portal end to end: handshake with the MAC, channels with their genres, a stream address asked at play time
+    const seen = { mac: '', auth: [], links: 0 };
+    let tokenOk = 'T1';
+    const ps = await serve((q, r) => {
+      const u = new nc.URL(q.url, 'http://x');
+      r.setHeader('content-type', 'application/json');
+      if (u.pathname !== '/stalker_portal/server/load.php') {
+        r.writeHead(404);
+        return r.end();
+      }
+      seen.mac = decodeURIComponent((/mac=([^;]+)/.exec(q.headers.cookie || '') || [])[1] || '');
+      const a = u.searchParams.get('action'),
+        auth = q.headers.authorization || '';
+      if (a === 'handshake') return r.end(JSON.stringify({ js: { token: tokenOk } }));
+      seen.auth.push(auth);
+      if (auth !== 'Bearer ' + tokenOk) return r.end(JSON.stringify({ js: [] }));
+      if (a === 'get_profile') return r.end(JSON.stringify({ js: { id: 1 } }));
+      if (a === 'get_genres') return r.end(JSON.stringify({ js: [{ id: '3', title: 'Belgique' }] }));
+      if (a === 'get_all_channels')
+        return r.end(
+          JSON.stringify({
+            js: {
+              data: [
+                { id: 2, name: 'Deux', number: '2', cmd: 'ffrt http://localhost/ch/2_', tv_genre_id: '3', xmltv_id: '', logo: '' },
+                {
+                  id: 1,
+                  name: 'Une',
+                  number: '1',
+                  cmd: 'ffrt http://localhost/ch/1_',
+                  tv_genre_id: '3',
+                  xmltv_id: 'une.be',
+                  logo: 'http://l/1.png',
+                },
+                { id: 9, name: 'Radio', number: '9', cmd: 'ffrt http://localhost/ch/9_', tv_genre_id: '3', radio: '1' },
+              ],
+            },
+          })
+        );
+      if (a === 'create_link') {
+        seen.links++;
+        return r.end(
+          JSON.stringify({
+            js: { cmd: 'ffmpeg http://cdn.p.tv/live/' + encodeURIComponent(u.searchParams.get('cmd')) + '?tok=' + tokenOk },
+          })
+        );
+      }
+      r.end('{}');
+    });
+    await ask('/api/live/reset', 'POST');
+    await ask('/api/live/settings', 'POST', { source: 'stalker', portal: ps.url + '/stalker_portal/c/', mac: '00:1a:79:01:02:03' });
+    let pc = [];
+    for (let i = 0; i < 40 && !pc.length; i++) {
+      await sleep(100);
+      pc = (await ask('/api/live/channels')).j.channels || [];
+    }
+    ok(
+      pc.length === 3 &&
+        seen.mac === '00:1A:79:01:02:03' &&
+        pc[0][2] === 'Une' &&
+        pc[0][3] === 'Belgique' &&
+        pc[0][1] === 'une.be' &&
+        pc[2][10] === 8 &&
+        /^\/api\/live\/stalker\/play\?cmd=/.test(pc[0][5]) &&
+        (await ask('/api/live/status')).j.source === 'stalker' &&
+        (await ask('/api/live/channels')).j.lib === false,
+      'a portal: the MAC signs in, the channels come in number order with their genre, radio marked, played through the service'
+    );
+    const playOf = async url => {
+      const x = fake(url);
+      await live.handle(x.req, x.res, url.split('?')[0], async () => ({}));
+      return x.res;
+    };
+    let pr = await playOf(pc[0][5]);
+    ok(
+      pr.code === 302 && pr.headers.location === 'http://cdn.p.tv/live/ffrt%20http%3A%2F%2Flocalhost%2Fch%2F1_?tok=T1',
+      'playing a portal channel asks the portal for its stream address and sends the player there'
+    );
+    tokenOk = 'T2'; // the session expired on the portal: a new handshake, once
+    pr = await playOf(pc[1][5]);
+    ok(pr.code === 302 && /tok=T2$/.test(pr.headers.location), 'an expired portal session is opened again before giving up');
+    await ask('/api/live/reset', 'POST');
+    ok((await playOf(pc[0][5])).code === 404, 'without a portal, the play address answers nothing');
+    // a MAC the portal does not know
+    tokenOk = '';
+    await ask('/api/live/settings', 'POST', { source: 'stalker', portal: ps.url + '/stalker_portal/c/', mac: '00:1A:79:09:09:09' });
+    let pst = {};
+    for (let i = 0; i < 40 && !pst.error; i++) {
+      await sleep(100);
+      pst = (await ask('/api/live/status')).j;
+    }
+    ok(/refused this MAC address/.test(pst.error || ''), 'a MAC address the portal refuses is said so: ' + pst.error);
+    await ask('/api/live/reset', 'POST');
+    ps.server.close();
+  }
+
+  // Manage your content: a session on the LAN with the code, then hiding, ordering and favourites shape what the TV shows
+  {
+    const H = (method, url, body, headers) =>
+      new Promise((resolve, reject) => {
+        const u = new nc.URL(url);
+        const rq = require('http').request(
+          { host: '127.0.0.1', port: u.port, path: u.pathname + u.search, method, headers: headers || {}, timeout: 4000 },
+          r => {
+            let b = '';
+            r.on('data', c => (b += c));
+            r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body: b, json: () => JSON.parse(b) }));
+          }
+        );
+        rq.on('error', reject);
+        rq.end(body);
+      });
+    const M3U = [
+      '#EXTM3U',
+      '#EXTINF:-1 tvg-id="a1" group-title="BE| Belgique",La Une',
+      'http://h/1.ts',
+      '#EXTINF:-1 tvg-id="a2" group-title="BE| Belgique",Tipik',
+      'http://h/2.ts',
+      '#EXTINF:-1 tvg-id="b1" group-title="AR| Arabic",Arab One',
+      'http://h/3.ts',
+      '#EXTINF:-1 tvg-id="b2" group-title="AR| Arabic 2",Arab Two',
+      'http://h/4.ts',
+      '#EXTINF:-1 tvg-id="c1" radio="true" group-title="Radio",FM One',
+      'http://h/5.ts',
+    ];
+    let extra = '';
+    const ms = await serve((q, r) => r.end(M3U.join('\n') + extra));
+    await ask('/api/live/reset', 'POST');
+    ok((await ask('/api/live/manage', 'POST')).code === 409, 'managing needs a playlist first');
+    await ask('/api/live/settings', 'POST', { playlistUrl: ms.url + '/l.m3u' });
+    let ch = [];
+    for (let i = 0; i < 40 && !ch.length; i++) {
+      await sleep(100);
+      ch = (await ask('/api/live/channels')).j.channels || [];
+    }
+    const rev0 = (await ask('/api/live/status')).j.rev;
+    const ses = (await ask('/api/live/manage', 'POST')).j;
+    ok(ses.mode === 'manage' && ses.seconds === 900 && /^\d{6}$/.test(ses.code), 'the manage page opens for 15 minutes, with a code');
+    const base = 'http://127.0.0.1:' + new nc.URL(ses.url).port;
+    let r = await H('GET', base + '/');
+    ok(r.status === 200 && /name=code/.test(r.body) && !/m\/data/.test(r.body), 'without the code: the code form, not the page');
+    ok((await H('GET', base + '/m/data')).status === 401, 'without the code: no data');
+    r = await H('POST', base + '/login', 'code=000000', { 'content-type': 'application/x-www-form-urlencoded' });
+    ok(r.status === 403, 'a wrong code is refused');
+    r = await H('POST', base + '/login', 'code=' + ses.code, { 'content-type': 'application/x-www-form-urlencoded' });
+    const ck = String((r.headers['set-cookie'] || [''])[0]).split(';')[0];
+    ok(
+      r.status === 303 && /^cytvm=[0-9a-f]{36}$/.test(ck) && /HttpOnly/.test(r.headers['set-cookie'][0]),
+      'the right code gives a cookie for this session'
+    );
+    const C = { cookie: ck, 'content-type': 'application/json' };
+    r = await H('GET', base + '/', null, C);
+    ok(/m\/data/.test(r.body), 'with the cookie: the page');
+    const d = (await H('GET', base + '/m/data', null, C)).json();
+    ok(
+      d.left > 890000 &&
+        JSON.stringify(d.live.items.map(i => i[0])) === '["BE| Belgique","AR| Arabic","AR| Arabic 2","Radio"]' &&
+        d.live.items[0][1] === 2 &&
+        d.live.items[3][2] === 1 &&
+        d.live.items.every(i => !i[3] && !i[4]) &&
+        !!d.movie.error,
+      'the page lists every category with its channels and radio stations; on the first visit nothing is new'
+    );
+    const set = b => H('POST', base + '/m/set', JSON.stringify(b), C);
+    ok((await set({ kind: 'live', names: ['AR| Arabic', 'AR| Arabic 2'], hidden: true })).status === 200, 'hiding categories is saved');
+    let cj = (await ask('/api/live/channels')).j;
+    ok(
+      JSON.stringify(cj.groups) === '["BE| Belgique","Radio"]' &&
+        cj.channels.map(c => c[2]).join() === 'La Une,Tipik,FM One' &&
+        cj.channels.map(c => c[0]).join() === '1,2,3' &&
+        cj.rev > rev0 &&
+        (await ask('/api/live/status')).j.rev === cj.rev,
+      'the TV leaves hidden categories out, numbers its channels again from 1, and its revision changes'
+    );
+    await set({ order: ['Radio', 'BE| Belgique', 'AR| Arabic', 'AR| Arabic 2'] });
+    cj = (await ask('/api/live/channels')).j;
+    ok(
+      JSON.stringify(cj.groups) === '["Radio","BE| Belgique"]' && cj.channels.map(c => c[2]).join() === 'FM One,La Une,Tipik',
+      'the order of the categories orders the channels too'
+    );
+    const tipik = cj.channels.find(c => c[2] === 'Tipik')[6],
+      laune = cj.channels.find(c => c[2] === 'La Une')[6];
+    await set({ ch: tipik, hidden: true });
+    await set({ fav: laune, on: true });
+    await set({ startFav: true });
+    cj = (await ask('/api/live/channels')).j;
+    const grp = (await H('GET', base + '/m/group?name=' + encodeURIComponent('BE| Belgique'), null, C)).json().channels;
+    ok(
+      !cj.channels.some(c => c[2] === 'Tipik') &&
+        (await ask('/api/live/state')).j.fav[0] === laune &&
+        cj.startFav === true &&
+        grp.length === 2 &&
+        grp.find(c => c[1] === 'Tipik')[3] === true &&
+        grp.find(c => c[1] === 'La Une')[4] === true,
+      'a hidden channel, a favourite and the guide on Favourites, also as the page reads them back'
+    );
+    ok(
+      (await set({ kind: 'live', names: [5], hidden: true })).status === 400 && (await set({ nope: 1 })).status === 400,
+      'a bad change is refused'
+    );
+    // new categories: marked new, and hidden when asked to
+    await set({ kind: 'live', autoHideNew: true });
+    extra = '\n#EXTINF:-1 tvg-id="n1" group-title="XXX| New",Brand New\nhttp://h/9.ts';
+    await ask('/api/live/refresh', 'POST');
+    let seen = false;
+    for (let i = 0; i < 40 && !seen; i++) {
+      await sleep(100);
+      seen = ((await H('GET', base + '/m/data', null, C)).json().live.items || []).some(x => x[0] === 'XXX| New');
+    }
+    const nd = (await H('GET', base + '/m/data', null, C)).json().live.items.find(x => x[0] === 'XXX| New');
+    ok(
+      nd && nd[4] === true && nd[3] === true && !(await ask('/api/live/channels')).j.channels.some(c => c[2] === 'Brand New'),
+      'a new category is marked new and, with "new categories start hidden", stays off the TV'
+    );
+    await set({ kind: 'live', names: ['XXX| New'], hidden: false });
+    ok(
+      (await ask('/api/live/channels')).j.channels.some(c => c[2] === 'Brand New') &&
+        !(await H('GET', base + '/m/data', null, C)).json().live.items.find(x => x[0] === 'XXX| New')[4],
+      'shown from the page, it is no longer new and shows on the TV'
+    );
+    // the time: 15 minutes, Add 5 minutes on the page, and the status says what is left
+    const before = (await ask('/api/live/status')).j.pairing.left;
+    const ext = (await H('POST', base + '/m/extend', '{}', C)).json().left;
+    ok(
+      ext > before + 290000 && ext <= before + 300000 + 1000,
+      'Add 5 minutes adds five minutes: ' + Math.round((ext - before) / 1000) + ' s'
+    );
+    ok((await ask('/api/live/status')).j.pairing.mode === 'manage', 'the status shows the manage session');
+    await ask('/api/live/reset', 'POST');
+    ok(!(await ask('/api/live/status')).j.pairing, 'removing the playlist closes the page');
+    await ask('/api/live/settings', 'POST', { playlistUrl: ms.url + '/l.m3u' });
+    let back = [];
+    for (let i = 0; i < 40 && back.length < 6; i++) {
+      await sleep(100);
+      back = (await ask('/api/live/channels')).j.channels || [];
+    }
+    ok(back.length === 6, 'and forgets what was hidden with it');
+    // setup goes on to managing with the same code
+    const sp = (await ask('/api/live/pair', 'POST')).j;
+    const sbase = 'http://127.0.0.1:' + new nc.URL(sp.url).port;
+    r = await H('POST', sbase + '/set', 'code=' + sp.code + '&source=m3u&playlist=' + encodeURIComponent(ms.url + '/l.m3u'), {
+      'content-type': 'application/x-www-form-urlencoded',
+    });
+    const sck = String((r.headers['set-cookie'] || [''])[0]).split(';')[0];
+    ok(
+      r.status === 200 &&
+        /href=\//.test(r.body) &&
+        /^cytvm=/.test(sck) &&
+        (await H('GET', sbase + '/m/data', null, { cookie: sck })).status === 200,
+      'after the setup, the same page goes on to Manage your content without asking the code again'
+    );
+    await ask('/api/live/reset', 'POST');
+    ms.server.close();
+  }
+
   // a connection that drops after the headers ends the playlist read with an error, never a hang (issue 5)
   const drop = await serve((q, r) => {
     r.writeHead(200, { 'content-length': '100000' });

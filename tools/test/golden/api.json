@@ -718,7 +718,10 @@
    "configured": false,
    "epg": 0,
    "error": "",
+   "library": false,
    "pairing": null,
+   "rev": 0,
+   "source": "",
    "state": "idle"
   },
   "cors": "null",

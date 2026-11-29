@@ -690,6 +690,35 @@ function openLivePair() {
     }
   );
 }
+/* Live TV's Manage your content page: the same share screen, a session of 15 minutes the page can extend */
+function openLiveManage() {
+  shareMode = 'livemanage';
+  push('share');
+  $('share').style.display = 'block';
+  $('shareurl').textContent = '';
+  $('qrbox').style.visibility = 'hidden';
+  $('share').querySelector('h2').textContent = tr('Manage channels and VOD');
+  $('share').querySelector('ol').innerHTML = tr(
+    '<li>Phone or computer on the <b>same Wi-Fi</b> as the TV.</li><li>Scan the code with the camera.</li><li>Enter the <b>code</b> below, then hide what you do not watch.</li>'
+  );
+  $('sharemsg').textContent = tr('Preparing\u2026');
+  api('/api/live/manage', {}).then(
+    function (r) {
+      if (view !== 'share') return;
+      if (!r || !r.url) {
+        $('sharemsg').textContent = tr((r && r.error) || 'The service did not answer.');
+        return;
+      }
+      drawQr(r.url);
+      $('qrbox').style.visibility = 'visible';
+      $('shareurl').textContent = tr(r.url + '   code ' + r.code);
+      $('sharemsg').textContent = tr('The page stays open for 15 minutes and can add more time. Changes show the next time Live TV opens.');
+    },
+    function () {
+      $('sharemsg').textContent = tr('The service did not answer.');
+    }
+  );
+}
 function openChannel() {
   banner('Looking for the dev build\u2026', 'work');
   api('/api/manager/tests').then(
