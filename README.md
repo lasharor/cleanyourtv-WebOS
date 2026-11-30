@@ -4,7 +4,6 @@
   <a href="https://github.com/lasharor/cleanyourtv-WebOS/network/members"><img src="https://img.shields.io/github/forks/lasharor/cleanyourtv-WebOS?style=flat&cacheSeconds=1800&color=2fd3c0&labelColor=101218" alt="Forks"></a>
   <a href="https://discord.gg/9hHAmCfqB"><img src="https://img.shields.io/badge/Discord-join-f5f6f8?style=flat&logo=discord&logoColor=white&labelColor=101218" alt="Discord"></a>
 </p>
-[![Pollen Code](https://pollencode.com/badge/cleanyourtv-webos.svg)](https://pollencode.com/t/cleanyourtv-webos)
 
 <p align="center"><img src="assets/icon.svg" width="128" alt="CleanYourTV icon"></p>
 
