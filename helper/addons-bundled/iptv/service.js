@@ -8,6 +8,8 @@ const http = require('http'),
 const nc = require('../../netcompat'),
   { URL, URLSearchParams } = nc;
 const manageUi = require('./manage');
+// subtitles inside a film's file, shown by the TV's player (see subtitles.js)
+const subs = require('./subtitles').create({ luna: require('../../luna'), run: require('../../exec').run });
 const P = require('../../paths'),
   fetch = require('../../fetch'),
   web = require('../../web'),
@@ -78,12 +80,15 @@ let manage = (o => {
     startFav: !!o.startFav,
   };
   m.order = Array.isArray(o.order) ? o.order.filter(x => typeof x === 'string').slice(0, 5000) : [];
+  // the parental PIN (salted hash) and the categories it locks
+  m.pin = o.pin && typeof o.pin.salt === 'string' && typeof o.pin.hash === 'string' ? { salt: o.pin.salt, hash: o.pin.hash } : null;
   for (const k of KINDS) {
     const x = (o[k] && typeof o[k] === 'object' && o[k]) || {};
     m[k] = {
       hide: Array.isArray(x.hide) ? x.hide.filter(n => typeof n === 'string').slice(0, 20000) : [],
       known: Array.isArray(x.known) ? x.known.filter(n => typeof n === 'string').slice(0, 20000) : [],
       autoHideNew: !!x.autoHideNew,
+      lock: Array.isArray(x.lock) ? x.lock.filter(n => typeof n === 'string').slice(0, 20000) : [],
     };
   }
   return m;
@@ -97,6 +102,26 @@ const saveManage = () => {
     writeJson(MANAGE, manage);
   } catch (_) {}
 };
+// the parental PIN: a salted hash, never the digits; wrong tries are slowed down (5 in a row: a minute's wait, then one more per try)
+const pinHash = (salt, pin) =>
+  crypto
+    .createHash('sha256')
+    .update(salt + ':' + pin)
+    .digest('hex');
+const pinTries = { bad: 0, until: 0 };
+function pinCheck(pin) {
+  if (!manage.pin) return { ok: true };
+  const now = Date.now();
+  if (now < pinTries.until) return { error: 'Too many tries. Wait a moment.', wait: Math.ceil((pinTries.until - now) / 1000) };
+  if (typeof pin === 'string' && /^\d{4}$/.test(pin) && pinHash(manage.pin.salt, pin) === manage.pin.hash) {
+    pinTries.bad = 0;
+    return { ok: true };
+  }
+  if (++pinTries.bad >= 5) pinTries.until = now + 60000;
+  return { error: 'Wrong PIN' };
+}
+// the locked categories per kind, for the page; nothing is locked without a PIN
+const locksOf = () => (manage.pin ? { live: manage.live.lock, movie: manage.movie.lock, series: manage.series.lock } : null);
 // the hidden test for one kind, built once per answer: a hidden name, or a new one when new categories start hidden
 function hiddenTest(kind) {
   const m = manage[kind],
@@ -210,7 +235,8 @@ const keyOf = (id, name, group) =>
 const FL_GEO = 1,
   FL_PART = 2,
   FL_HEADERS = 4,
-  FL_RADIO = 8; // a radio station (radio="true" in the playlist, or an Xtream radio stream): the page lists it in its own Radio tab
+  FL_RADIO = 8, // a radio station (radio="true" in the playlist, or an Xtream radio stream): the page lists it in its own Radio tab
+  FL_CATCHUP = 16; // the server keeps past programmes (catchup / catchup-days / tvg-rec, or tv_archive of an Xtream account): Replay
 
 function parseM3U(text) {
   const lines = text.split(/\r?\n/),
@@ -247,6 +273,8 @@ function parseM3U(text) {
         country: firstOf(attrs['tvg-country']),
         lang: firstOf(attrs['tvg-language']),
         radio: /^(?:true|1)$/i.test(attrs.radio || ''),
+        catchup: +attrs['catchup-days'] > 0 || +attrs['tvg-rec'] > 0 || (!!attrs.catchup && attrs['catchup-days'] !== '0'),
+        cu: Math.floor(+attrs['catchup-days'] || +attrs['tvg-rec'] || 0),
       };
       const nm = l.slice(l.lastIndexOf(',') + 1).trim();
       if (nm) cur.name = nm;
@@ -290,10 +318,12 @@ function parseM3U(text) {
               (/geo-?\s?blocked/i.test(cur.name) ? FL_GEO : 0) |
               (/not\s*24\s*\/\s*7/i.test(cur.name) ? FL_PART : 0) |
               (headers || /\|[\w-]+=/.test(l) ? FL_HEADERS : 0) |
-              (cur.radio ? FL_RADIO : 0),
+              (cur.radio ? FL_RADIO : 0) |
+              (cur.catchup ? FL_CATCHUP : 0),
             cc: cur.country.toUpperCase() || ((base.match(/\.([a-z]{2})$/i) || [])[1] || '').toUpperCase(),
             lang: cur.lang,
           };
+          if (cur.catchup) ch.cu = cur.cu || 1; // the days the server keeps
           let k = keyOf(base || '', cur.name, cur.group);
           if (keys[k]) k += '-' + ++keys[k];
           else keys[k] = 1;
@@ -643,6 +673,7 @@ function xtM3U(x, cats, streams) {
         qattr(name[catOf(s)] || '') +
         '"' +
         (s.stream_type === 'radio_streams' ? ' radio="true"' : '') +
+        (+s.tv_archive === 1 ? ' catchup="xc" catchup-days="' + (Math.floor(+s.tv_archive_duration) || 1) + '"' : '') +
         ',' +
         nm.replace(/[\r\n]/g, ' ')
     );
@@ -656,6 +687,75 @@ async function xtLive(x) {
   const pl = parseM3U(xtM3U(x, cats, streams));
   pl.src = 'api';
   return pl;
+}
+
+// ---- Replay (catch-up) of an Xtream account: the past programmes the server keeps for a channel, and the address of one ----
+// The server names a programme by its start in its own local time: the difference to UTC is read from its clock (server_info) once in
+// a while, rounded to a quarter of an hour.
+let xtClock = null;
+async function xtOffset(x) {
+  if (xtClock && xtClock.base === x.base && Date.now() - xtClock.at < 6 * 3600 * 1000) return xtClock.off;
+  let off = 0;
+  try {
+    const si = ((await xtApi(x, '')) || {}).server_info || {},
+      m = String(si.time_now || '').match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/),
+      ts = +si.timestamp_now;
+    if (m && ts > 0) off = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000 - ts) / 900) * 900;
+  } catch (_) {}
+  xtClock = { base: x.base, at: Date.now(), off };
+  return off;
+}
+const p2 = n => ('0' + n).slice(-2);
+// start and end in seconds (UTC); off: the server's difference to UTC in seconds
+function xtTimeshift(x, id, start, end, off) {
+  const d = new Date((start + off) * 1000),
+    at =
+      d.getUTCFullYear() +
+      '-' +
+      p2(d.getUTCMonth() + 1) +
+      '-' +
+      p2(d.getUTCDate()) +
+      ':' +
+      p2(d.getUTCHours()) +
+      '-' +
+      p2(d.getUTCMinutes());
+  return (
+    x.base +
+    'timeshift/' +
+    encodeURIComponent(x.user) +
+    '/' +
+    encodeURIComponent(x.pass) +
+    '/' +
+    Math.max(1, Math.ceil((end - start) / 60)) +
+    '/' +
+    at +
+    '/' +
+    encodeURIComponent(String(id)) +
+    '.ts'
+  );
+}
+// the stream id of a channel of the account, from its address (…/live/user/pass/<id>.ts)
+const xtStreamId = url => (/\/live\/[^/]+\/[^/]+\/(\d+)\.\w+$/.exec(url || '') || [])[1] || '';
+const b64 = v => {
+  try {
+    return Buffer.from(String(v || ''), 'base64').toString('utf8');
+  } catch (_) {
+    return '';
+  }
+};
+// the past programmes of a channel the server can play again, newest first: [start, end, title, description]
+async function replayList(x, id, days) {
+  const r = await xtApi(x, 'get_simple_data_table', '&stream_id=' + encodeURIComponent(id)),
+    now = Math.floor(Date.now() / 1000),
+    from = now - Math.max(1, days || 7) * 86400,
+    all = arr(r && r.epg_listings),
+    marked = all.some(p => p && p.has_archive !== undefined);
+  return all
+    .filter(p => p && +p.stop_timestamp <= now && +p.start_timestamp >= from && (!marked || +p.has_archive === 1))
+    .map(p => [+p.start_timestamp, +p.stop_timestamp, str(b64(p.title)) || '…', str(b64(p.description), 300)])
+    .filter(p => p[1] > p[0])
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 400);
 }
 
 // Films and series are read when they are opened, one category at a time, and kept for half an hour (at most 40 answers).
@@ -716,7 +816,7 @@ const fold = s => {
   } catch (_) {}
   return t;
 };
-async function libSearch(x, kind, q) {
+async function libSearch(x, kind, q, unlocked) {
   const k = kind === 'series' ? 'series' : 'vod',
     words = fold(q).split(/\s+/).filter(Boolean);
   if (!words.length) return { items: [] };
@@ -738,12 +838,14 @@ async function libSearch(x, kind, q) {
   const cats = (await libList(x, kind, '')).cats,
     catName = {};
   cats.forEach(c => (catName[c[0]] = c[1]));
-  const hid = hiddenTest(kind === 'series' ? 'series' : 'movie');
+  const mk = kind === 'series' ? 'series' : 'movie',
+    hid = hiddenTest(mk),
+    locked = manage.pin && !unlocked ? new Set(manage[mk].lock) : null; // locked categories stay out until the PIN is given
   const out = [];
   for (const s of all) {
     if (!words.every(w => s[2].indexOf(w) >= 0)) continue;
     const cn = catName[s[7]];
-    if (cn && hid(cn)) continue;
+    if (cn && (hid(cn) || (locked && locked.has(cn)))) continue;
     out.push([s[2].indexOf(words[0]) === 0 ? 0 : 1, s]);
     if (out.length > 2000) break;
   }
@@ -1206,10 +1308,12 @@ async function manageData() {
   const rows = (kind, names, cnt, rad) => {
     const hid = hiddenTest(kind),
       known = new Set(manage[kind].known);
-    return names.map(n => [n, (cnt && cnt[n]) || 0, (rad && rad[n]) || 0, hid(n), !known.has(n)]);
+    const lock = new Set(manage[kind].lock);
+    return names.map(n => [n, (cnt && cnt[n]) || 0, (rad && rad[n]) || 0, hid(n), !known.has(n), lock.has(n)]);
   };
   const out = {
     startFav: manage.startFav,
+    pin: !!manage.pin,
     lib: xtOn(),
     live: { autoHideNew: manage.live.autoHideNew, items: rows('live', liveNames, count, radio) },
   };
@@ -1246,7 +1350,19 @@ function manageSet(o) {
   if (!o || typeof o !== 'object') return 'bad request';
   const strs = a => Array.isArray(a) && a.every(x => typeof x === 'string' && x.length <= 300);
   if (typeof o.startFav === 'boolean') manage.startFav = o.startFav;
-  else if (o.seen === true) {
+  else if (typeof o.pin === 'string') {
+    if (o.pin === '') manage.pin = null;
+    else if (/^\d{4}$/.test(o.pin)) {
+      const salt = crypto.randomBytes(8).toString('hex');
+      manage.pin = { salt, hash: pinHash(salt, o.pin) };
+    } else return 'The PIN is four digits.';
+  } else if (KINDS.indexOf(o.kind) >= 0 && strs(o.names) && typeof o.locked === 'boolean') {
+    const m = manage[o.kind],
+      set = new Set(o.names);
+    m.lock = m.lock.filter(n => !set.has(n));
+    if (o.locked) m.lock = m.lock.concat(o.names);
+    m.lock = m.lock.slice(-20000);
+  } else if (o.seen === true) {
     const pl = playlist || { groups: [] };
     manage.live.known = pl.groups.slice(0, 20000);
     for (const k of ['movie', 'series']) {
@@ -1296,12 +1412,44 @@ async function handle(req, res, u, body) {
       source: settings.stalker ? 'stalker' : settings.playlistUrl ? (xtreamOf(settings.playlistUrl) ? 'xtream' : 'm3u') : '',
     });
   // films and series of an Xtream account: ?kind=movie|series, &cat=<category id> for its items, /info?kind=…&id=… for one of them
+  // subtitles of the file playing: GET → {tracks: [{i, lang}], on}; POST {track} (-1: none); POST /watch when a film starts
+  if (u === '/api/live/subtitles' && req.method === 'GET') return json(await subs.list());
+  if (u === '/api/live/subtitles' && req.method === 'POST') {
+    const b = await body(req);
+    return json(await subs.set(b && b.track));
+  }
+  if (u === '/api/live/subtitles/watch' && req.method === 'POST') {
+    subs.watch().catch(() => {});
+    return json({ ok: true });
+  }
+  // the parental PIN typed on the TV: {pin} → {ok} or {error}
+  if (u === '/api/live/pin' && req.method === 'POST') {
+    const b = await body(req);
+    return json(pinCheck(b && b.pin));
+  }
+  // Replay: ?key=<channel key> → {items: [start, end, title, description] newest first}; /play?key=…&start=…&end=… → {url}
+  if (u === '/api/live/replay' || u === '/api/live/replay/play') {
+    const x = xtOn() && xtreamOf(settings.playlistUrl),
+      ch = playlist && playlist.channels.find(c => c.key === q.get('key')),
+      id = ch && ch.cu ? xtStreamId(ch.url) : '';
+    if (!x || !id) return json({ error: 'This channel has no replay.' }, 404);
+    try {
+      if (u === '/api/live/replay') return json({ items: await replayList(x, id, ch.cu) });
+      const st = parseInt(q.get('start'), 10),
+        en = parseInt(q.get('end'), 10),
+        now = Math.floor(Date.now() / 1000);
+      if (!(st > 0 && en > st && st < now && en - st <= 12 * 3600)) return json({ error: 'bad request' }, 400);
+      return json({ url: xtTimeshift(x, id, st, en, await xtOffset(x)) });
+    } catch (e) {
+      return json({ error: e.message }, 502);
+    }
+  }
   if (u === '/api/live/lib/search') {
     const x = xtOn() && xtreamOf(settings.playlistUrl),
       qq = String(q.get('q') || '').slice(0, 80);
     if (!x) return json({ error: 'films and series need an Xtream playlist address' }, 404);
     try {
-      return json(await libSearch(x, q.get('kind') === 'series' ? 'series' : 'movie', qq));
+      return json(await libSearch(x, q.get('kind') === 'series' ? 'series' : 'movie', qq, q.get('unlocked') === '1'));
     } catch (e) {
       return json({ error: e.message }, 502);
     }
@@ -1335,6 +1483,7 @@ async function handle(req, res, u, body) {
             lib: xtOn(),
             rev: manage.rev,
             startFav: manage.startFav,
+            locks: locksOf(),
             groups: shown.groups,
             channels: shown.channels.map(c => [
               c.num,
@@ -1350,6 +1499,8 @@ async function handle(req, res, u, body) {
               c.fl || 0,
               c.cats || [],
               (c.alt || []).map(a => [a.url, a.q || '']),
+              '', // 13: the source's own channel number (the tuner add-on only)
+              c.cu || 0, // 14: the days of Replay the server keeps (0: none)
             ]),
           }
         : { groups: [], channels: [] }
@@ -1443,9 +1594,10 @@ async function handle(req, res, u, body) {
       hideCh: [],
       startFav: false,
       order: [],
-      live: { hide: [], known: [], autoHideNew: false },
-      movie: { hide: [], known: [], autoHideNew: false },
-      series: { hide: [], known: [], autoHideNew: false },
+      pin: null,
+      live: { hide: [], known: [], autoHideNew: false, lock: [] },
+      movie: { hide: [], known: [], autoHideNew: false, lock: [] },
+      series: { hide: [], known: [], autoHideNew: false, lock: [] },
     };
     return json({ returnValue: true });
   }
@@ -1615,5 +1767,7 @@ module.exports = {
   xtM3U,
   settingsFrom,
   stalkerEndpoints,
+  xtTimeshift,
+  xtStreamId,
   manageSet,
 };

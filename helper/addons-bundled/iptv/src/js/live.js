@@ -63,6 +63,17 @@ var LIVE = (function () {
     forceG = -1,
     vodTick = 0,
     osdHeld = false; /* the banner stays up (radio, a paused film) */
+  /* Replay (Blue in the guide on a channel whose server keeps past programmes): they are listed in place of the tab's channels */
+  var RP = { on: false, ch: null, rows: null, err: '', ci: 0, playing: false },
+    libOn = false;
+  /* the parental lock: categories locked on the phone page ask for the PIN; given once, it holds until Live TV closes */
+  var LK = { locks: null, open: false },
+    PN = { open: false, v: '', i: 0, fn: null, err: '' },
+    PADK = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
+  /* the next episode after one ends (a countdown), the sleep timer */
+  var NX = { on: false, left: 0, t: 0, r: null, seq: null },
+    SL = { at: 0, warn: false },
+    SLEEPS = [0, 15, 30, 60, 90, 120];
   var START_MS = 15000,
     STALL_MS = 8000;
   function lesc(s) {
@@ -211,7 +222,14 @@ var LIVE = (function () {
         } catch (e) {}
       }
       seekTo = 0;
+      setTimeout(applyTrackPrefs, 800);
+      setTimeout(loadLgSubs, 1200);
     });
+    /* tracks can come after the metadata (HLS): the chosen language again, and the banner says the menu has them */
+    try {
+      if (v.audioTracks && v.audioTracks.addEventListener) v.audioTracks.addEventListener('addtrack', applyTrackPrefs);
+      if (v.textTracks && v.textTracks.addEventListener) v.textTracks.addEventListener('addtrack', applyTrackPrefs);
+    } catch (e) {}
     v.addEventListener('timeupdate', function () {
       if (v.currentTime !== lastTime) {
         lastTime = v.currentTime;
@@ -407,13 +425,19 @@ var LIVE = (function () {
   }
   /* the channel to play when the page opens: the last one, or the first that has a stream */
   function firstPlayable(pref) {
-    if (byNum[pref] && byNum[pref].url) return pref;
-    for (var i = 0; i < chans.length; i++) if (chans[i].url) return chans[i].num;
+    if (byNum[pref] && byNum[pref].url && !isLocked(byNum[pref])) return pref;
+    for (var i = 0; i < chans.length; i++) if (chans[i].url && !isLocked(chans[i])) return chans[i].num;
     return 0;
   }
   function play(num, quiet, defer) {
     var c = byNum[num];
     if (!c) return;
+    if (num !== -1 && isLocked(c)) {
+      askPin(function () {
+        play(num, quiet, defer);
+      });
+      return;
+    }
     if (!c.url) return openChannel(c);
     if (cur === -1 && num !== -1) saveVodPos();
     if (num !== -1) seekTo = 0;
@@ -484,6 +508,16 @@ var LIVE = (function () {
   function fillOsd() {
     var c = byNum[cur];
     if (!c) return;
+    var tracks = audioList().length > 1 || textList().length > 0;
+    setHtml(
+      $('lv-okeys'),
+      keysHtml(
+        (c.key ? [['kg', t('Favourite')]] : []).concat([
+          ['ky', tracks ? t('Menu: audio, subtitles') : t('Menu')],
+          ['kb', t('Statistics')],
+        ])
+      )
+    );
     if (c.num === -1) {
       fillVodOsd(c);
       return;
@@ -585,6 +619,10 @@ var LIVE = (function () {
     });
   }
   function listFor(g) {
+    if (RP.on)
+      return (RP.rows || []).filter(function (r) {
+        return !Q || fold(r.name).indexOf(Q) >= 0;
+      });
     if (SC !== 'here' && (searching || Q)) return searchList();
     var x = exOf(g);
     if (x && x.k !== 'radio') return libList(x.k);
@@ -627,6 +665,7 @@ var LIVE = (function () {
   function openList() {
     L.open = true;
     if (cur === -1 && forceG < 0) forceG = vodG;
+    if (forceG < 0) RP.on = false;
     if (forceG >= 0 && forceG < tabNames().length) {
       /* back from a film: the Movies or Series tab, at the level and row it was chosen from */
       L.g = forceG;
@@ -635,6 +674,8 @@ var LIVE = (function () {
       var fx = exOf(L.g),
         fs = fx && fx.k !== 'radio' ? LB[fx.k] : null;
       L.ci = fs ? Math.max(0, Math.min(fs.stack[fs.stack.length - 1].ci || 0, L.list.length - 1)) : 0;
+      if (RP.on) L.ci = Math.max(0, Math.min(RP.ci, L.list.length - 1));
+      RP.playing = false;
       drawList();
       $('lv').classList.add('gd');
       layer('lv-guide', true);
@@ -683,6 +724,7 @@ var LIVE = (function () {
   }
   function closeList() {
     L.open = false;
+    if (!RP.playing) RP.on = false;
     endSearch(false);
     FP.open = false;
     layer('lv-filter', false);
@@ -693,12 +735,16 @@ var LIVE = (function () {
     return Math.max(0, Math.min(100, ((now - p[0]) / (p[1] - p[0])) * 100));
   }
   var STAR = '<svg class="st" viewBox="0 0 24 24"><path d="M12 2l3 7 7 .6-5.3 4.7 1.7 7.2L12 17.8 5.6 21.5l1.7-7.2L2 9.6 9 9z"/></svg>';
+  var LOCK =
+    '<svg class="st lk" viewBox="0 0 24 24"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V11a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>';
   function badges(c) {
     var h = '';
-    if (c.lib && (c.lib.type === 'cat' || c.lib.type === 'series' || c.lib.type === 'season'))
+    if (isLocked(c)) return '<div class="bds">' + LOCK + '</div>';
+    if (c.lib && (c.lib.type === 'cat' || c.lib.type === 'series' || c.lib.type === 'season' || c.lib.type === 'cont'))
       return '<div class="bds"><span class="bd">›</span></div>';
     if (c.lib && vodPos(vodKey(c))) return '<div class="bds"><span class="bd">' + lesc(clock(vodPos(vodKey(c)))) + '</span></div>';
     if (isFav(c)) h += STAR;
+    if (hasReplay(c)) h += '<span class="bd">' + lesc(t('Replay')) + '</span>';
     if (c.q) h += '<span class="bd">' + c.q + '</span>';
     if (c.fl & 1) h += '<span class="bd w">GEO</span>';
     if (c.fl & 2) h += '<span class="bd w">NOT 24/7</span>';
@@ -718,11 +764,32 @@ var LIVE = (function () {
   function drawList(keepWindow) {
     var now = Math.floor(Date.now() / 1000),
       names = tabNames();
-    $('lv-gtitle').textContent = searching || Q ? t('Search in') + ' ' + scopeName() : ADDON === 'iptv' ? t('Live TV') : t('TV guide');
-    /* Red searches: said beside the clock while no search is open */
-    var sh = $('lv-shint');
-    sh.style.display = searching ? 'none' : '';
-    sh.lastChild.textContent = Q ? t('Search in') + ' ' + scopeName() : t('Search');
+    $('lv-gtitle').textContent = RP.on
+      ? t('Replay') + ' · ' + RP.ch.name
+      : searching || Q
+        ? t('Search in') + ' ' + scopeName()
+        : ADDON === 'iptv'
+          ? t('Live TV')
+          : t('TV guide');
+    /* the colour keys of the guide; Green and Yellow work on channels, not on films and series */
+    var gx = exOf(L.g),
+      onLib = RP.on || (gx && gx.k !== 'radio'),
+      fc = L.list[L.ci];
+    setHtml(
+      $('lv-gkeys'),
+      searching
+        ? keysHtml([['kr', t('Search elsewhere')]])
+        : keysHtml(
+            [['kr', t('Search')]].concat(
+              onLib
+                ? []
+                : [
+                    ['kg', t('Favourite')],
+                    ['ky', t('Filters')],
+                  ].concat(hasReplay(fc) ? [['kb', t('Replay')]] : [])
+            )
+          )
+    );
     var d = new Date(),
       tabs = '';
     if (L.g > 0)
@@ -785,17 +852,23 @@ var LIVE = (function () {
         '<div class="empty">' +
         lesc(
           t(
-            lt && !lt.rows
+            RP.on && !RP.rows
               ? 'Loading...'
-              : lt && lt.err
-                ? lt.err
-                : lt
-                  ? 'Nothing here.'
-                  : L.g === 1 && !S.fav.length
-                    ? 'No favourites yet. Press the green button on a channel.'
-                    : L.g === 2 && !S.recent.length
-                      ? 'Nothing watched yet.'
-                      : 'No channels match.'
+              : RP.on && RP.err
+                ? RP.err
+                : RP.on
+                  ? 'Nothing to replay.'
+                  : lt && !lt.rows
+                    ? 'Loading...'
+                    : lt && lt.err
+                      ? lt.err
+                      : lt
+                        ? 'Nothing here.'
+                        : L.g === 1 && !S.fav.length
+                          ? 'No favourites yet. Press the green button on a channel.'
+                          : L.g === 2 && !S.recent.length
+                            ? 'Nothing watched yet.'
+                            : 'No channels match.'
           )
         ) +
         '</div>';
@@ -978,11 +1051,65 @@ var LIVE = (function () {
       libLoad(k);
       return [];
     }
-    return Q
-      ? top.rows.filter(function (r) {
-          return fold(r.name).indexOf(Q) >= 0;
-        })
-      : top.rows;
+    if (Q)
+      return top.rows.filter(function (r) {
+        return fold(r.name).indexOf(Q) >= 0;
+      });
+    /* what was left half-way, newest first, at the top of Movies and Series */
+    var cr = LB[k].stack.length === 1 ? contRows(k) : [];
+    if (!cr.length) return top.rows;
+    return [
+      libRow(
+        k,
+        'cont',
+        'cont',
+        t('Continue watching'),
+        '',
+        cr
+          .slice(0, 3)
+          .map(function (r) {
+            return r.name;
+          })
+          .join(', '),
+        '',
+        { rows: cr }
+      ),
+    ].concat(top.rows);
+  }
+  function contRows(kind) {
+    var all = vodAll(),
+      meta = vodMeta(),
+      pre = kind + ':',
+      out = [];
+    Object.keys(meta).forEach(function (k) {
+      var m = meta[k];
+      if (k.indexOf(pre) !== 0 || !all[k] || !m || !m.u) return;
+      out.push([m.at || 0, libRow(kind, kind === 'series' ? 'ep' : 'movie', k.slice(pre.length), m.n, m.l, m.s, m.u)]);
+    });
+    return out
+      .sort(function (a, b) {
+        return b[0] - a[0];
+      })
+      .slice(0, 40)
+      .map(function (x) {
+        return x[1];
+      });
+  }
+  /* the episodes of the series being watched, in order (every season when the series has several): the next one plays at the end */
+  function epSeq(k) {
+    var st = LB[k] ? LB[k].stack : [],
+      top = st[st.length - 1],
+      up = st[st.length - 2],
+      seq = (top && top.rows) || [];
+    if (up && up.rows && up.rows.length && up.rows[0].lib && up.rows[0].lib.type === 'season') {
+      seq = [];
+      up.rows.forEach(function (x) {
+        seq = seq.concat(x.lib.extra.eps);
+      });
+    }
+    return seq.filter(function (x) {
+      return x.lib && x.lib.type === 'ep';
+    });
   }
   function libLoad(k) {
     var top = libTop(k);
@@ -1017,6 +1144,31 @@ var LIVE = (function () {
   /* OK on a row: into a category or a series, or play a film or an episode */
   function pick(ch) {
     if (!ch) return;
+    if (isLocked(ch)) {
+      askPin(function () {
+        pick(ch);
+      });
+      return;
+    }
+    if (ch.lib && ch.lib.type === 'prog') {
+      /* a past programme: the server gives its address, it plays like a film */
+      var px = ch.lib.extra,
+        at = L.ci;
+      api(LIVE_API + '/replay/play?key=' + encodeURIComponent(px.key) + '&start=' + px.s + '&end=' + px.e).then(
+        function (r) {
+          if (!r || !r.url) return toastL(t((r && r.error) || 'No answer'));
+          RP.ci = at;
+          RP.playing = true;
+          closeList();
+          ch.url = r.url;
+          playVod(ch);
+        },
+        function () {
+          toastL(t('The helper is not reachable.'));
+        }
+      );
+      return;
+    }
     if (!ch.lib) {
       keepTab();
       closeList();
@@ -1034,9 +1186,14 @@ var LIVE = (function () {
     }
     var s = LB[k];
     libTop(k).ci = L.ci;
-    if (ch.lib.type === 'season') {
-      /* the episodes of one season, already read with the series */
-      s.stack.push({ title: s.stack[s.stack.length - 1].title + ' · ' + ch.name, req: '', rows: ch.lib.extra.eps, ci: 0 });
+    if (ch.lib.type === 'season' || ch.lib.type === 'cont') {
+      /* the episodes of one season, already read with the series; or what was left half-way */
+      s.stack.push({
+        title: ch.lib.type === 'cont' ? ch.name : s.stack[s.stack.length - 1].title + ' · ' + ch.name,
+        req: '',
+        rows: ch.lib.type === 'cont' ? ch.lib.extra.rows : ch.lib.extra.eps,
+        ci: 0,
+      });
       Q = '';
       L.list = listFor(L.g);
       L.ci = 0;
@@ -1063,7 +1220,7 @@ var LIVE = (function () {
     }
     keepTab();
     closeList();
-    playVod(ch);
+    playVod(ch, ch.lib.type === 'ep' ? epSeq(k) : null);
   }
   /* Back in the Movies or Series tab goes up a level first */
   function libBack() {
@@ -1086,7 +1243,9 @@ var LIVE = (function () {
     if (inf && inf.genre) h += '<div class="dg">' + lesc(inf.genre) + '</div>';
     if (inf && inf.duration) h += '<div class="dg">' + lesc(inf.duration) + '</div>';
     if (pos) h += '<div class="dg">' + lesc(t('Resume from') + ' ' + clock(pos)) + '</div>';
-    if (cover && c.lib.type !== 'cat') h += '<img class="lbc" src="' + lesc(cover) + '" alt="">';
+    if (c.lib.type === 'prog') h += '<div class="dg">' + lesc(c.lib.extra.ch) + '</div>';
+    if (cover && c.lib.type !== 'cat' && c.lib.type !== 'cont' && c.lib.type !== 'prog')
+      h += '<img class="lbc" src="' + lesc(cover) + '" alt="">';
     if (plot) h += '<div class="card"><div class="dd">' + lesc(plot) + '</div></div>';
     else if ((c.lib.type === 'movie' || c.lib.type === 'series') && (!inf || inf.busy))
       h += '<div class="card"><div class="dt">…</div></div>';
@@ -1104,18 +1263,37 @@ var LIVE = (function () {
       return {};
     }
   }
+  function vodMeta() {
+    try {
+      return JSON.parse(localStorage.getItem('live.vodmeta') || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
   function vodPos(k) {
     var p = k ? vodAll()[k] : 0;
     return p > 0 ? p : 0;
   }
-  function vodKeep(k, secs) {
-    var all = vodAll();
+  /* c: the film or episode, kept with its place so that Continue watching can list it (name, picture, address) */
+  function vodKeep(k, secs, c) {
+    var all = vodAll(),
+      meta = vodMeta(),
+      had = meta[k];
     delete all[k];
-    if (secs > 0) all[k] = Math.floor(secs);
+    delete meta[k];
+    if (secs > 0) {
+      all[k] = Math.floor(secs);
+      if (c) meta[k] = { n: c.name, l: c.logo || '', u: c.url, s: c.sub || '', at: Date.now() };
+      else if (had) meta[k] = had;
+    }
     var ks = Object.keys(all);
     while (ks.length > 60) delete all[ks.shift()];
+    Object.keys(meta).forEach(function (m) {
+      if (!all[m]) delete meta[m];
+    });
     try {
       localStorage.setItem('live.vodpos', JSON.stringify(all));
+      localStorage.setItem('live.vodmeta', JSON.stringify(meta));
     } catch (e) {}
   }
   function saveVodPos() {
@@ -1128,10 +1306,11 @@ var LIVE = (function () {
       if (vodPos(c.vod)) vodKeep(c.vod, 0);
       return;
     }
-    vodKeep(c.vod, d > 0 && isFinite(d) && ct > d * 0.95 ? 0 : ct);
+    vodKeep(c.vod, d > 0 && isFinite(d) && ct > d * 0.95 ? 0 : ct, c);
   }
-  function playVod(r) {
+  function playVod(r, seq) {
     saveVodPos();
+    api(LIVE_API + '/subtitles/watch', {}).catch(function () {}); /* the service reads the file's subtitles while it loads */
     vodG = L.g;
     var k = vodKey(r);
     byNum[-1] = {
@@ -1148,6 +1327,9 @@ var LIVE = (function () {
       cats: [],
       alt: [],
       vod: k,
+      sub: r.lib ? r.lib.sub : '',
+      row: r,
+      seq: seq || null,
     };
     play(-1);
     seekTo = vodPos(k); /* after play(), which forgets the place of a live channel */
@@ -1174,7 +1356,50 @@ var LIVE = (function () {
     var c = byNum[-1];
     started = false;
     if (c) vodKeep(c.vod, 0);
-    leaveVod();
+    var i = c && c.seq ? c.seq.indexOf(c.row) : -1,
+      nx = i >= 0 ? c.seq[i + 1] : null;
+    if (nx) startNext(nx, c.seq);
+    else leaveVod();
+  }
+  /* the next episode: 10 seconds to stop it (Back) or start it at once (OK) */
+  function startNext(r, seq) {
+    clearInterval(NX.t);
+    NX = {
+      on: true,
+      left: 10,
+      r: r,
+      seq: seq,
+      t: setInterval(function () {
+        if (--NX.left <= 0) nextNow();
+        else drawNext();
+      }, 1000),
+    };
+    drawNext();
+  }
+  function drawNext() {
+    msg(
+      '<b>' +
+        lesc(t('Next episode')) +
+        '</b><div>' +
+        lesc(NX.r.name) +
+        '</div><div class="small">' +
+        lesc(t('Starts in %d s. OK: now. Back: stop.').replace('%d', NX.left)) +
+        '</div>'
+    );
+  }
+  function stopNext() {
+    clearInterval(NX.t);
+    NX.on = false;
+    layer('lv-msg', false);
+  }
+  function nextNow() {
+    var r = NX.r,
+      seq = NX.seq;
+    stopNext();
+    var x = exOf(vodG),
+      top = x && LB[x.k] ? LB[x.k].stack[LB[x.k].stack.length - 1] : null;
+    if (top && top.rows && top.rows.indexOf(r) >= 0) top.ci = top.rows.indexOf(r); /* Back then lands on it */
+    playVod(r, seq);
   }
   function vodToggle() {
     if (!video) return;
@@ -1262,7 +1487,7 @@ var LIVE = (function () {
       var q = Q,
         got = [];
       function one(kind, cb) {
-        api(LIVE_API + '/lib/search?kind=' + kind + '&q=' + encodeURIComponent(q)).then(
+        api(LIVE_API + '/lib/search?kind=' + kind + '&q=' + encodeURIComponent(q) + (LK.open ? '&unlocked=1' : '')).then(
           function (r) {
             (r && r.items ? r.items : []).forEach(function (i) {
               got.push(
@@ -1386,16 +1611,47 @@ var LIVE = (function () {
   /* the player menu (Yellow while watching) */
   function menuItems() {
     var c = byNum[cur],
-      it = [
-        {
-          label: t('Favourite'),
-          sub: t(isFav(c) ? 'On' : 'Off'),
-          fn: function () {
-            toggleFav(c);
-            drawMenu();
-          },
+      it = [];
+    if (c && c.key)
+      it.push({
+        label: t('Favourite'),
+        sub: t(isFav(c) ? 'On' : 'Off'),
+        fn: function () {
+          toggleFav(c);
+          drawMenu();
         },
-      ];
+      });
+    var au = audioList(),
+      su = textList();
+    if (au.length > 1) {
+      var ai = 0;
+      au.forEach(function (x, j) {
+        if (x.on) ai = j;
+      });
+      it.push({
+        label: t('Audio language'),
+        sub: au[ai].name + '  ›',
+        fn: function () {
+          pickAudio(au[(ai + 1) % au.length].i);
+          drawMenu();
+        },
+      });
+    }
+    if (su.length) {
+      var si2 = -1;
+      su.forEach(function (x, j) {
+        if (x.on) si2 = j;
+      });
+      it.push({
+        label: t('Subtitles'),
+        sub: (si2 < 0 ? t('Off') : su[si2].name) + '  ›',
+        fn: function () {
+          var n = si2 + 1;
+          pickText(n >= su.length ? -1 : su[n].i);
+          drawMenu();
+        },
+      });
+    }
     if (streams.length > 1)
       streams.forEach(function (s, i) {
         it.push({
@@ -1409,8 +1665,15 @@ var LIVE = (function () {
         });
       });
     it.push({
+      label: t('Sleep timer'),
+      sub: (SL.at ? sleepLeft() + ' ' + t('min') : t('Off')) + '  ›',
+      fn: function () {
+        setSleep(sleepNext());
+        drawMenu();
+      },
+    });
+    it.push({
       label: t('Manage channels and VOD'),
-      sub: t('from your phone or computer'),
       fn: function () {
         M.open = false;
         layer('lv-menu', false);
@@ -1448,7 +1711,7 @@ var LIVE = (function () {
         '"><div class="ml">' +
         lesc(M.items[i].label) +
         '</div><div class="mv">' +
-        lesc(M.items[i].sub) +
+        lesc(M.items[i].sub || '') +
         '</div></div>';
     setHtml($('lv-menu'), h);
   }
@@ -1525,6 +1788,413 @@ var LIVE = (function () {
       else showOsd();
     }, 1800);
   }
+  /* a row of colour keys: [class, what it does] */
+  /* ---------- the parental lock ---------- */
+  function isLocked(c) {
+    if (!LK.locks || LK.open || !c) return false;
+    if (c.lib) return c.lib.type === 'cat' && (LK.locks[c.lib.kind] || []).indexOf(c.name) >= 0;
+    var l = LK.locks.live || [];
+    return (c.cats || []).some(function (g) {
+      return l.indexOf(g) >= 0;
+    });
+  }
+  function askPin(fn) {
+    PN = { open: true, v: '', i: 0, fn: fn, err: '' };
+    drawPin();
+    layer('lv-pin', true);
+  }
+  function drawPin() {
+    var h = '<b>' + lesc(t('Enter the PIN')) + '</b><div class="dots">';
+    for (var i = 0; i < 4; i++) h += '<i' + (i < PN.v.length ? ' class="on"' : '') + '></i>';
+    h += '</div><div class="err">' + lesc(PN.err) + '</div><div class="pad">';
+    PADK.forEach(function (k, j) {
+      h += '<div class="pk' + (j === PN.i ? ' f' : '') + '" data-p="' + j + '">' + (k === 'del' ? '⌫' : k === 'ok' ? '✓' : k) + '</div>';
+    });
+    setHtml($('lv-pin'), h + '</div>');
+  }
+  function closePin() {
+    PN.open = false;
+    layer('lv-pin', false);
+  }
+  function pinPress(k) {
+    if (k === 'del') PN.v = PN.v.slice(0, -1);
+    else if (k !== 'ok' && PN.v.length < 4) PN.v += k;
+    PN.err = '';
+    drawPin();
+    if (PN.v.length === 4 && (k === 'ok' || k.length === 1)) pinSend();
+  }
+  function pinSend() {
+    api(LIVE_API + '/pin', { pin: PN.v }).then(
+      function (r) {
+        if (!PN.open) return;
+        if (r && r.ok) {
+          LK.open = true;
+          var fn = PN.fn;
+          closePin();
+          if (L.open) drawList();
+          if (fn) fn();
+          return;
+        }
+        PN.v = '';
+        PN.err = t((r && r.error) || 'Wrong PIN');
+        drawPin();
+      },
+      function () {
+        PN.v = '';
+        PN.err = t('The helper is not reachable.');
+        drawPin();
+      }
+    );
+  }
+  function pinKey(k) {
+    if (k >= 48 && k <= 57) return pinPress(String(k - 48));
+    if (k >= 96 && k <= 105) return pinPress(String(k - 96));
+    if (k === 37 && PN.i % 3) PN.i--;
+    else if (k === 39 && PN.i % 3 < 2) PN.i++;
+    else if (k === 38 && PN.i > 2) PN.i -= 3;
+    else if (k === 40 && PN.i < 9) PN.i += 3;
+    else if (k === 13) return pinPress(PADK[PN.i]);
+    else if (k === 461 || k === 27 || k === 8) return closePin();
+    drawPin();
+  }
+
+  /* ---------- Replay: the past programmes of a channel ---------- */
+  function hasReplay(c) {
+    return !!(c && !c.lib && c.cu && c.key && libOn);
+  }
+  function dayName(ts) {
+    var d = new Date(ts * 1000);
+    if (d.toDateString() === new Date().toDateString()) return t('Today');
+    if (d.toDateString() === new Date(Date.now() - 86400000).toDateString()) return t('Yesterday');
+    try {
+      return d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' });
+    } catch (e) {
+      return d.toDateString();
+    }
+  }
+  function replayRows(c, items) {
+    return items.map(function (p) {
+      return libRow('replay', 'prog', c.key + '@' + p[0], p[2], c.logo, dayName(p[0]) + '  ' + hm(p[0]) + ' – ' + hm(p[1]), '', {
+        plot: p[3] || '',
+        s: p[0],
+        e: p[1],
+        key: c.key,
+        ch: c.name,
+      });
+    });
+  }
+  function openReplay(c) {
+    RP = { on: true, ch: c, rows: null, err: '', ci: 0, playing: false };
+    Q = '';
+    L.list = [];
+    L.ci = 0;
+    drawList();
+    api(LIVE_API + '/replay?key=' + encodeURIComponent(c.key)).then(
+      function (r) {
+        if (!RP.on || RP.ch !== c) return;
+        RP.rows = r && r.items ? replayRows(c, r.items) : [];
+        RP.err = r && r.error ? t(r.error) : '';
+        if (L.open) relist();
+      },
+      function () {
+        if (!RP.on || RP.ch !== c) return;
+        RP.rows = [];
+        RP.err = t('The helper is not reachable.');
+        if (L.open) relist();
+      }
+    );
+  }
+  function closeReplay() {
+    var c = RP.ch;
+    RP = { on: false, ch: null, rows: null, err: '', ci: 0, playing: false };
+    Q = '';
+    L.list = listFor(L.g);
+    L.ci = Math.max(0, L.list.indexOf(c));
+    drawList();
+    fetchVisible();
+  }
+
+  /* ---------- the sleep timer ---------- */
+  function sleepLeft() {
+    return SL.at ? Math.max(1, Math.ceil((SL.at - Date.now()) / 60000)) : 0;
+  }
+  /* the next choice: the first step past what is left, then off */
+  function sleepNext() {
+    var l = sleepLeft();
+    for (var i = 1; i < SLEEPS.length; i++) if (SLEEPS[i] > l) return SLEEPS[i];
+    return 0;
+  }
+  function setSleep(min) {
+    SL.at = min ? Date.now() + min * 60000 : 0;
+    if (SL.warn) layer('lv-msg', false);
+    SL.warn = false;
+  }
+  setInterval(function () {
+    if (!SL.at) return;
+    var ms = SL.at - Date.now();
+    if (ms <= 0) {
+      setSleep(0);
+      api('/api/power/off', {}).catch(function () {});
+      return;
+    }
+    if (ms <= 60000 && o.on) {
+      SL.warn = true;
+      msg(
+        '<b>' +
+          lesc(t('Sleep timer')) +
+          '</b><div class="small">' +
+          lesc(t('The TV turns off in %d s. Press any key to keep watching.').replace('%d', Math.ceil(ms / 1000))) +
+          '</div>'
+      );
+    }
+  }, 1000);
+
+  function keysHtml(list) {
+    return list
+      .map(function (k) {
+        return '<span><i class="' + k[0] + '"></i>' + lesc(k[1]) + '</span>';
+      })
+      .join('');
+  }
+
+  /* audio languages and subtitles of what plays, when the TV's player lists more than one (video.audioTracks, video.textTracks). The
+     language chosen is kept and chosen again on the next film or channel that has it. */
+  /* language names when the browser has no Intl.DisplayNames (Chromium before 81: webOS 5 and 6), each in its own language so that
+     no translation is needed; three-letter codes (ISO 639-2, both forms) lead to the two-letter one */
+  var LANG_NAMES = {
+      ar: 'العربية',
+      bg: 'Български',
+      ca: 'Català',
+      cs: 'Čeština',
+      da: 'Dansk',
+      de: 'Deutsch',
+      el: 'Ελληνικά',
+      en: 'English',
+      es: 'Español',
+      et: 'Eesti',
+      fa: 'فارسی',
+      fi: 'Suomi',
+      fr: 'Français',
+      he: 'עברית',
+      hi: 'हिन्दी',
+      hr: 'Hrvatski',
+      hu: 'Magyar',
+      id: 'Bahasa Indonesia',
+      it: 'Italiano',
+      ja: '日本語',
+      ko: '한국어',
+      lt: 'Lietuvių',
+      lv: 'Latviešu',
+      nl: 'Nederlands',
+      no: 'Norsk',
+      pl: 'Polski',
+      pt: 'Português',
+      ro: 'Română',
+      ru: 'Русский',
+      sk: 'Slovenčina',
+      sl: 'Slovenščina',
+      sr: 'Српски',
+      sv: 'Svenska',
+      th: 'ไทย',
+      tr: 'Türkçe',
+      uk: 'Українська',
+      vi: 'Tiếng Việt',
+      zh: '中文',
+    },
+    LANG_3 = {
+      ara: 'ar',
+      bul: 'bg',
+      cat: 'ca',
+      ces: 'cs',
+      cze: 'cs',
+      dan: 'da',
+      deu: 'de',
+      ger: 'de',
+      ell: 'el',
+      gre: 'el',
+      eng: 'en',
+      spa: 'es',
+      est: 'et',
+      fas: 'fa',
+      per: 'fa',
+      fin: 'fi',
+      fra: 'fr',
+      fre: 'fr',
+      heb: 'he',
+      hin: 'hi',
+      hrv: 'hr',
+      hun: 'hu',
+      ind: 'id',
+      ita: 'it',
+      jpn: 'ja',
+      kor: 'ko',
+      lit: 'lt',
+      lav: 'lv',
+      nld: 'nl',
+      dut: 'nl',
+      nor: 'no',
+      nob: 'no',
+      pol: 'pl',
+      por: 'pt',
+      ron: 'ro',
+      rum: 'ro',
+      rus: 'ru',
+      slk: 'sk',
+      slo: 'sk',
+      slv: 'sl',
+      srp: 'sr',
+      swe: 'sv',
+      tha: 'th',
+      tur: 'tr',
+      ukr: 'uk',
+      vie: 'vi',
+      zho: 'zh',
+      chi: 'zh',
+    };
+  function langName(code) {
+    var c = String(code || '')
+      .toLowerCase()
+      .split(/[-_]/)[0];
+    c = LANG_3[c] || c;
+    try {
+      if (window.Intl && Intl.DisplayNames) {
+        var n = new Intl.DisplayNames([document.documentElement.lang || 'en'], { type: 'language' }).of(c);
+        if (n && n.toLowerCase() !== c) return n;
+      }
+    } catch (e) {}
+    return LANG_NAMES[c] || String(code).toUpperCase();
+  }
+  function trackName(tr, i, base) {
+    // the language first; a label only when it says something (MP4 files carry "SoundHandler" and the like)
+    var lab = (tr && tr.label) || '',
+      code = (tr && tr.language) || '',
+      l = '';
+    if (/handler|iso media|^track ?\d*$/i.test(lab)) lab = '';
+    if (code && code !== 'und') l = langName(code);
+    if (lab && lab.toLowerCase() !== l.toLowerCase()) l = l ? l + ' (' + lab + ')' : lab;
+    return l ? l.charAt(0).toUpperCase() + l.slice(1) : base + ' ' + (i + 1);
+  }
+  function audioList() {
+    var a = video && video.audioTracks,
+      out = [];
+    if (!a || !a.length) return out;
+    for (var i = 0; i < a.length; i++)
+      out.push({ i: i, lang: a[i].language || '', name: trackName(a[i], i, t('Track')), on: !!a[i].enabled });
+    return out;
+  }
+  /* the subtitles of the video element (HLS); else those inside the file (an MKV's), which the TV's player draws itself: the service
+     lists them and switches them (LGS, for the stream playing: gen) */
+  var LGS = { gen: -1, tracks: [], on: -1, tries: 0 };
+  function textList() {
+    var tt = video && video.textTracks,
+      out = [];
+    if (tt && tt.length)
+      for (var i = 0; i < tt.length; i++)
+        if (tt[i].kind === 'subtitles' || tt[i].kind === 'captions')
+          out.push({ i: i, lang: tt[i].language || '', name: trackName(tt[i], i, t('Subtitles')), on: tt[i].mode === 'showing' });
+    if (out.length || LGS.gen !== gen) return out;
+    return lgNames(LGS.tracks).map(function (x) {
+      return { i: x.i, lang: x.lang, name: x.name, on: LGS.on === x.i, lg: true, nth: x.nth };
+    });
+  }
+  /* two tracks of one language (often the forced lines, then every line) are told apart by a number */
+  function lgNames(list) {
+    var count = {},
+      seen = {};
+    list.forEach(function (x) {
+      count[x.lang] = (count[x.lang] || 0) + 1;
+    });
+    return list.map(function (x, j) {
+      var n = (seen[x.lang] = (seen[x.lang] || 0) + 1),
+        base = trackName({ language: x.lang }, j, t('Subtitles'));
+      return { i: x.i, lang: x.lang, nth: n, name: count[x.lang] > 1 ? base + ' ' + n : base };
+    });
+  }
+  function loadLgSubs() {
+    var g = gen;
+    api(LIVE_API + '/subtitles').then(
+      function (r) {
+        if (g !== gen) return;
+        LGS = { gen: g, tracks: (r && r.tracks) || [], on: r && r.on >= 0 ? r.on : -1, tries: LGS.gen === g ? LGS.tries + 1 : 1 };
+        /* the player's log can come a moment after the picture: asked again a few times */
+        if (!LGS.tracks.length && LGS.tries < 4) setTimeout(loadLgSubs, 2500);
+        else applyTrackPrefs();
+        if (M.open) drawMenu();
+      },
+      function () {}
+    );
+  }
+  function pickAudio(i) {
+    var a = video && video.audioTracks;
+    if (!a) return;
+    for (var j = 0; j < a.length; j++) a[j].enabled = j === i;
+    try {
+      localStorage.setItem('live.alang', a[i].language || '');
+    } catch (e) {}
+  }
+  function pickText(i) {
+    /* -1: no subtitles */
+    var tl = textList();
+    if (tl.length && tl[0].lg) {
+      var pk = null;
+      tl.forEach(function (x) {
+        if (x.i === i) pk = x;
+      });
+      LGS.on = i;
+      api(LIVE_API + '/subtitles', { track: i }).then(
+        function (r) {
+          if (r && r.error) toastL(t(r.error));
+        },
+        function () {}
+      );
+      try {
+        localStorage.setItem('live.slang', pk ? pk.lang + (pk.nth > 1 ? '#' + pk.nth : '') : 'off');
+      } catch (e) {}
+      return;
+    }
+    var tt = video && video.textTracks;
+    if (!tt) return;
+    for (var j = 0; j < tt.length; j++)
+      if (tt[j].kind === 'subtitles' || tt[j].kind === 'captions') tt[j].mode = j === i ? 'showing' : 'disabled';
+    try {
+      localStorage.setItem('live.slang', i < 0 ? 'off' : tt[i].language || '');
+    } catch (e) {}
+  }
+  /* once the tracks are known: the language chosen before, when this one has it */
+  function applyTrackPrefs() {
+    var al = '',
+      sl = '';
+    try {
+      al = localStorage.getItem('live.alang') || '';
+      sl = localStorage.getItem('live.slang') || '';
+    } catch (e) {}
+    var a = audioList(),
+      x;
+    for (x = 0; x < a.length; x++) if (al && a[x].lang === al && !a[x].on) pickAudio(a[x].i);
+    var tl = textList();
+    if (sl === 'off') {
+      if (
+        tl.some(function (k) {
+          return k.on;
+        })
+      )
+        pickText(-1);
+    } else if (sl) {
+      /* 'fr#2': the second French track (of the file's subtitles); else the first of that language */
+      var want = sl.split('#'),
+        nth = +(want[1] || 1),
+        hit = null,
+        first = null;
+      for (x = 0; x < tl.length; x++)
+        if (tl[x].lang === want[0]) {
+          if (!first) first = tl[x];
+          if ((tl[x].nth || 1) === nth) hit = tl[x];
+        }
+      hit = hit || first;
+      if (hit && !hit.on) pickText(hit.i);
+    }
+  }
+
   /* Manage your content: a code and a QR code for the phone page; the TV reads its channels again once the page changed them */
   function openManage() {
     api(LIVE_API + '/manage', {}).then(function (p) {
@@ -1692,6 +2362,7 @@ var LIVE = (function () {
                   return { url: a[0], q: a[1] };
                 }),
                 lg: r[13] || '' /* the number a source has for the channel itself (the TV's tuner), shown in the tab of its group */,
+                cu: r[14] || 0 /* the days of Replay the server keeps */,
               };
             });
             byNum = {};
@@ -1705,6 +2376,9 @@ var LIVE = (function () {
             LI = {};
             loadedRev = x.rev === undefined ? -1 : x.rev;
             startFav = !!x.startFav;
+            libOn = !!x.lib;
+            LK.locks = x.locks || null;
+            RP = { on: false, ch: null, rows: null, err: '', ci: 0, playing: false };
             if (chans.some(isRadio)) EX.push({ k: 'radio', name: t('Radio') });
             if (x.lib) {
               EX.push({ k: 'movie', name: t('Movies') });
@@ -1750,7 +2424,7 @@ var LIVE = (function () {
     /* Up and Down zap through the channels that have a stream: radio stations among themselves, TV channels among themselves */
     for (var k = 0; k < n; k++) {
       i = (i + d + n) % n;
-      if (chans[i].url && isRadio(chans[i]) === r) {
+      if (chans[i].url && isRadio(chans[i]) === r && !isLocked(chans[i])) {
         play(chans[i].num, false, 180);
         return;
       }
@@ -1792,6 +2466,10 @@ var LIVE = (function () {
   };
   o.exit = function () {
     saveVodPos();
+    if (NX.on) stopNext();
+    closePin();
+    setSleep(0);
+    LK.open = false; /* the PIN is asked again next time */
     MG.open = false;
     clearInterval(MG.t);
     o.on = false;
@@ -1816,6 +2494,13 @@ var LIVE = (function () {
   };
   o.key = function (e) {
     var k = e.keyCode;
+    if (SL.warn) {
+      /* the sleep timer is about to turn the TV off: any key keeps it on */
+      e.preventDefault();
+      setSleep(0);
+      toastL(t('Sleep timer') + ': ' + t('Off'));
+      return;
+    }
     if (searching) {
       /* the input has the keys; only Enter and Back are ours */
       if (k === 13) {
@@ -1840,6 +2525,18 @@ var LIVE = (function () {
       if (k === 461 || k === 27 || k === 8 || k === 13) closeManage();
       return;
     }
+    if (PN.open) {
+      pinKey(k);
+      return;
+    }
+    if (NX.on) {
+      if (k === 13) nextNow();
+      else if (k === 461 || k === 27 || k === 8 || k === 413) {
+        stopNext();
+        leaveVod();
+      }
+      return;
+    }
     if (FP.open) {
       filterKey(k);
       return;
@@ -1860,12 +2557,14 @@ var LIVE = (function () {
         L.ci = Math.min(L.list.length - 1, L.ci + n7);
       } else if (k === 37) {
         if (L.g > 0) {
+          RP.on = false;
           L.g--;
           L.list = listFor(L.g);
           L.ci = 0;
         }
       } else if (k === 39) {
         if (L.g < tabNames().length - 1) {
+          RP.on = false;
           L.g++;
           L.list = listFor(L.g);
           L.ci = 0;
@@ -1890,12 +2589,30 @@ var LIVE = (function () {
       } else if (k === 403) {
         startSearch();
         return;
+      } else if (k === 406) {
+        var rc = L.list[L.ci];
+        if (!RP.on && hasReplay(rc)) {
+          if (isLocked(rc))
+            askPin(function () {
+              openReplay(rc);
+            });
+          else openReplay(rc);
+        }
+        return;
       } else if (k === 461 || k === 27 || k === 8) {
         if (Q || F.cc || F.lang || F.q) {
           Q = '';
           SC = 'here';
           F = { cc: '', lang: '', q: '' };
-          relist();
+          if (RP.on) {
+            L.list = listFor(L.g);
+            L.ci = 0;
+            drawList();
+          } else relist();
+          return;
+        }
+        if (RP.on) {
+          closeReplay();
           return;
         }
         if (libBack()) return;
@@ -2009,6 +2726,18 @@ var LIVE = (function () {
     }
     if (!loaded) return;
     var el;
+    if (PN.open) {
+      el = near(ev, '[data-p]');
+      if (el) {
+        PN.i = num(el, 'data-p');
+        pinPress(PADK[PN.i]);
+      } else if (!near(ev, '#lv-pin')) closePin();
+      return;
+    }
+    if (NX.on) {
+      nextNow();
+      return;
+    }
     if (FP.open) {
       el = near(ev, '#lv-filter .mrow');
       if (!el) {

@@ -54,6 +54,13 @@ computer instead of the remote:
 - The TV leaves hidden categories and channels out everywhere: the tabs, **All channels**, Up/Down and the channel numbers (which
   count again from 1). Changes show when you press Back on the code screen, or the next time Live TV opens.
 
+- **Parental PIN** (under **Options**): set four digits, then the lock button next to a category of **Channels**, **Movies** or **Series**
+  locks it. On the TV a locked category shows a lock; opening it, playing one of its channels or opening its Replay asks for the PIN
+  on a keypad (the arrows and OK, or the remote's digits). Once given, the PIN holds until Live TV closes. Up/Down and the channel Live TV
+  starts on skip locked channels, and the search leaves locked films and series out. Five wrong PINs in a row make the TV wait a minute.
+  Only a salted hash of the PIN is stored. It is a lock for children, not a security boundary: whoever has a shell on the TV, or the
+  manager app, can remove it.
+
 The page answers only on your network, after the code, for **15 minutes**; three minutes before the end it offers
 **Add 5 minutes** (as often as needed, up to two hours ahead). Five wrong codes close it. What you hide is stored on the TV
 (`manage.json` in Live TV's folder) and goes away with **Remove the playlist**.
@@ -83,6 +90,16 @@ While a film or an episode plays:
 | Up / Down | Show the banner (time played and length) |
 
 The place you left a film or an episode is kept on the TV (the last 60 titles) and it starts there next time; the list shows it as a badge.
+**Continue watching**, at the top of **Movies** and of **Series**, lists what was left half-way, the latest first (a title watched past 95%
+counts as seen and leaves it).
+
+**Next episode.** When an episode chosen from a series ends, the next one (the next season after the last episode of one) starts after a
+10-second countdown: **OK** starts it at once, **Back** stops and goes back to the list.
+
+**Replay.** When the provider keeps past programmes of a channel (`tv_archive` in the Xtream account; the guide shows a **Replay** badge),
+**Blue** on that channel in the guide lists them, newest first, for as many days as the server keeps. **OK** plays one like a film (pause,
+seek where the server allows it); **Back** returns to the list, then to the channels. The programmes come from the server
+(`get_simple_data_table`), not from the XMLTV guide, and the address asked for is the server's `timeshift` one, in the server's own time.
 The TV plays films in the formats its own player knows (MP4 almost always, MKV on most models).
 
 To read the M3U of an Xtream address anyway (no films, series or API), set it from a shell with `"xtream": false`:
@@ -111,15 +128,31 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | OK | Open the guide | Play the channel |
 | Guide | Open the guide | Close the guide |
 | Green | Add / remove favourite | Add / remove favourite |
-| Yellow | Player menu (favourite, stream, statistics) | Filters |
-| Blue | Statistics | |
+| Yellow | Player menu (favourite, audio language, subtitles, stream, statistics) | Filters |
+| Blue | Statistics | Replay of the channel, when its server keeps one |
 | Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
 | Back | Return to the launcher | Clear filters and search, then close the guide |
+
+The colour keys that do something are shown at the bottom of the guide and in the banner while watching, each with its coloured square.
+On **Movies** and **Series** the guide shows only Red, since Green and Yellow do nothing there.
+
+**Sleep timer.** The Yellow menu also has **Sleep timer** (15, 30, 60, 90 or 120 minutes, then off). A minute before
+the end a message counts down, and any key keeps the TV on; at the end the TV turns off (a full power-off, as the manager's power button).
+Closing Live TV stops the timer.
+
+**Audio language and subtitles.** When a channel, film or episode carries more than one audio language, or subtitles, the Yellow menu shows
+**Audio language** and **Subtitles**; OK steps to the next one (subtitles go Off, then each track, then Off again). The choice is kept and
+picked again on the next film or channel that has the same language. Subtitles come from two places: the stream's own text tracks
+(HLS), or the tracks inside the file of a film or an episode (MKV). The TV's player does not hand the second kind to the page; it draws
+them itself on its own layer, so Live TV asks the service, which switches them on the film's media pipeline (`com.webos.media`
+`selectTrack` and `setSubtitleEnable`, as the launcher). Their list is read while the film loads, or from the player's log. Two tracks of
+one language (often the forced lines, then every line) are shown as **French 1** and **French 2**. Subtitles burned into the picture
+cannot be chosen.
 
 The tabs are **All channels**, **Favourites**, **Recent**, then **Radio**, **Movies** and **Series** when there are any (see
 [Films, series and radio](#films-series-and-radio-xtream-codes)), and one per category of your playlist. Channels show badges for country,
 language and quality when the playlist names them (for example `NL`, `EN`, `HD`). Filters narrow the list by country, language and
-quality. **Search** (Red, shown as a red button with **Search** beside the clock) looks where you are: the category or tab you pressed it in, or the level of Movies or Series you are
+quality. **Search** (Red) looks where you are: the category or tab you pressed it in, or the level of Movies or Series you are
 at; from **All channels**, every channel. Red again while typing widens it to every channel, then (with an Xtream account) to
 **channels, films and series** together; the guide's title says where it looks. Case and accents do not matter. OK on a series found
 this way opens its episodes in the Series tab. The guide opens on the tab you last chose a channel from (in **All channels** you
@@ -183,4 +216,6 @@ The playlist address, which usually contains an access key, is stored only on th
 curl -X POST localhost:8765/api/live/reset
 ```
 
-Favourites, recent channels and the failed-channel list are stored in `state.json` in the same folder.
+Favourites, recent channels and the failed-channel list are stored in `state.json` in the same folder; what is hidden or locked, and the
+hash of the parental PIN, in `manage.json`. Places in films, Continue watching and the chosen languages
+are kept by the page itself (its browser storage on the TV).
