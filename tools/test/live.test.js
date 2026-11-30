@@ -968,4 +968,105 @@ run(async () => {
   );
   await ask('/api/live/reset', 'POST');
   drop.server.close();
+
+  // ---- the Node 8.12 and Chromium 68 rules (AGENTS.md rule 3) for the Live TV add-on (PR 297) ----
+  const iptv = path.join(root, 'helper', 'addons-bundled', 'iptv');
+  // service.test.js scans service.js only; manage.js is require()d by the service, so it runs on the TV's Node as well
+  const node8 = [
+    [/\?\?|\?\.[A-Za-z_\[(]/, 'optional chaining or ??'],
+    [/\bfs\.(rmSync|cpSync)\b|\bfs\.promises\b|\bfs\/promises\b/, 'an fs function newer than Node 8'],
+    [/mkdirSync\([^)]*recursive/, 'mkdirSync({recursive}) (use netcompat.mkdirp)'],
+    [/\b(cp|child_process)\.(execFile|exec|spawn)\([^\n]*\btimeout:/, 'the timeout option on a child process (use diag.execFile)'],
+    [/\bhttps?\.(get|request)\(\s*[^,()]+,\s*\{/, 'http(s).get(url, options, cb) (use netcompat)'],
+    [/\bcrypto\.randomInt\b/, 'crypto.randomInt (use netcompat.randomInt)'],
+    [
+      /\.(flat|flatMap|matchAll|replaceAll|findLast|trimStart|trimEnd)\(|\bObject\.fromEntries\b|\.finally\(|\bPromise\.(allSettled|any)\b/,
+      'a function newer than Node 8',
+    ],
+    [/\bglobalThis\b|\|\|=|&&=|\bstructuredClone\b|\bAbortController\b/, 'an operator or global newer than Node 8'],
+    [/catch\s*\{/, 'catch without a variable (Node 10)'],
+    [/\(\?<[=!a-zA-Z]|\\[pP]\{/, 'a regular expression feature newer than Node 8 (lookbehind, named group, property escape)'],
+  ];
+  const badNode = [];
+  for (const f of ['service.js', 'manage.js'])
+    fs.readFileSync(path.join(iptv, f), 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        const code = line.replace(/^\s*\/\/.*$/, '');
+        for (const r of node8) if (r[0].test(code)) badNode.push(f + ':' + (i + 1) + ' ' + r[1]);
+      });
+  ok(
+    !badNode.length,
+    'Live TV (service.js and manage.js) needs nothing newer than Node 8.12' + (badNode.length ? ':\n  ' + badNode.join('\n  ') : '')
+  );
+
+  // Node 8 has no global URL and URLSearchParams, no crypto.randomInt, no mkdirSync({recursive}) and no http(s).get(url, options, cb):
+  // run the service in a child process without them (the current Node would hide a slip) and use the paths that need them
+  const probeScript = [
+    "delete global.URL; delete global.URLSearchParams; require('crypto').randomInt = undefined;",
+    "const fs = require('fs'), http = require('http'), https = require('https');",
+    "const mk = fs.mkdirSync; fs.mkdirSync = function (p, o) { if (o && typeof o === 'object' && o.recursive) throw new Error('recursive mkdir'); return mk.apply(this, arguments); };",
+    "for (const lib of [http, https]) for (const m of ['get', 'request']) { const f = lib[m]; lib[m] = function (a, b) { if (arguments.length > 1 && typeof b !== 'function' && (typeof a === 'string' || (a && a.href))) throw new Error(m + '(url, options)'); return f.apply(this, arguments); }; }",
+    'const live = require(process.argv[1]);',
+    'const out = {};',
+    '(async () => {',
+    "  out.probe = (await live.probe('http://127.0.0.1:1/live/1.m3u8')).reason;",
+    "  const res = { code: 0, out: '', writeHead(c) { this.code = c; }, setHeader() {}, end(s) { this.out = s || ''; } };",
+    "  await live.handle({ url: '/api/live/pair', method: 'POST', headers: {} }, res, '/api/live/pair', async () => ({}));",
+    '  out.pair = JSON.parse(res.out);',
+    "  await live.handle({ url: '/api/live/reset', method: 'POST', headers: {} }, { writeHead() {}, setHeader() {}, end() {} }, '/api/live/reset', async () => ({}));",
+    '  console.log(JSON.stringify(out)); process.exit(0);',
+    '})().catch(e => { console.log(JSON.stringify({ error: String(e && e.stack || e) })); process.exit(1); });',
+  ].join('\n');
+  const sim = require('child_process').spawnSync(process.execPath, ['-e', probeScript, path.join(iptv, 'service.js')], {
+    encoding: 'utf8',
+    env: process.env,
+  });
+  let simOut = {};
+  try {
+    simOut = JSON.parse((sim.stdout || '').trim().split('\n').pop());
+  } catch (_) {}
+  ok(
+    simOut.probe === 'unreachable' && simOut.pair && /^\d{6}$/.test(String(simOut.pair.code)),
+    'Live TV runs without the global URL, crypto.randomInt, mkdirSync({recursive}) and http.get(url, options)' +
+      (simOut.probe && simOut.pair
+        ? ''
+        : ': ' + (simOut.error || sim.stderr || sim.stdout || 'no output').toString().split('\n').slice(0, 4).join(' | '))
+  );
+
+  // the pages (Chromium 68, a weak GPU): only transform and opacity animate, in the style sheets of the Live TV page
+  const animBad = [];
+  for (const f of ['live.css', 'base.css']) {
+    const css = fs.readFileSync(path.join(iptv, 'src', 'css', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    css.replace(/(?:^|[;{\s])(?:-webkit-)?transition(?:-property)?\s*:\s*([^;}]+)/g, (_, v) =>
+      v.split(',').forEach(part => {
+        const prop = part.trim().split(/\s+/)[0];
+        if (prop && !/^(opacity|transform|-webkit-transform)$/.test(prop)) animBad.push(f + ' transition: ' + prop);
+      })
+    );
+    css.replace(/@(?:-webkit-)?keyframes\s+[\w-]+\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g, (_, body) => {
+      body.replace(/\{([^{}]*)\}/g, (__, decl) =>
+        decl.split(';').forEach(d => {
+          const prop = d.split(':')[0].trim();
+          if (prop && !/^(opacity|transform|-webkit-transform|animation-timing-function)$/.test(prop))
+            animBad.push(f + ' keyframes: ' + prop);
+        })
+      );
+      return '';
+    });
+  }
+  ok(!animBad.length, 'the Live TV page animates only transform and opacity' + (animBad.length ? ': ' + animBad.join(', ') : ''));
+  // flex gap is ignored before Chromium 84: the Live TV styles space flex children with margins (pages.test.js checks one rule at a time,
+  // this one reads the whole sheet of the add-on, including media queries and the script's inline styles)
+  const gapIn = [];
+  for (const f of ['css/live.css', 'css/base.css', 'js/live.js', 'js/start.js', 'js/shim.js', 'html/body.html'])
+    fs.readFileSync(path.join(iptv, 'src', f), 'utf8')
+      .split('\n')
+      .forEach((line, i) => {
+        if (/(^|[;\s{"'])(row-|column-)?gap\s*:/.test(line)) gapIn.push(f + ':' + (i + 1));
+      });
+  ok(
+    !gapIn.length,
+    'the Live TV page uses no gap property (Chromium before 84 ignores it on flex)' + (gapIn.length ? ': ' + gapIn.join(', ') : '')
+  );
 });
