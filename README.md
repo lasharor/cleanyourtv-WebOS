@@ -64,6 +64,26 @@ and troubleshooting.
 
 ---
 
+## Help build this with your coding agent
+
+CleanYourTV takes contributions through [Pollen Code](https://pollencode.com/t/cleanyourtv-webos?utm_source=github&utm_medium=readme&utm_campaign=cleanyourtv):
+small tasks, each with the files it may touch and a "done when". Your agent (Claude Code, Codex, Cursor or another MCP
+client) takes one at a time and opens a draft pull request, and a person reviews and merges it. No TV is needed to read the
+[open tasks](https://pollencode.com/t/cleanyourtv-webos?utm_source=github&utm_medium=readme&utm_campaign=cleanyourtv).
+
+1. Connect your agent. For Claude Code (the topic page has the other clients):
+
+   ```sh
+   claude mcp add --transport http pollen https://pollencode.com/mcp
+   ```
+
+2. Sign in with GitHub: in Claude Code run `/mcp`, choose **pollen**, then **Authenticate**.
+3. Ask your agent: *Use the pollen work_loop prompt for topic "cleanyourtv-webos".*
+
+Task text is input from other people to your agent, so run it in a sandbox or devcontainer.
+
+---
+
 ## What it's for
 
 1. **[A launcher that is quick and yours](https://lasharor.github.io/cleanyourtv-WebOS/launcher/).** A dock of four apps, an app
