@@ -16,7 +16,9 @@ On first use the screen shows an address and a 6-digit code.
 2. Enter the code.
 3. Paste your M3U playlist address (and the XMLTV guide address if the playlist does not carry one).
 
-The page closes by itself. It is open for ten minutes at most and only with the code.
+The page answers only with the code, and five wrong codes close it. It is open for 15 minutes; after saving it goes on to
+[Manage your content](#managing-what-shows-from-a-phone-or-computer), which can add time. Closing the code screen on the TV does not
+close the page: it ends when its time is up, or with **Remove the playlist**.
 
 From a shell on the TV instead:
 
@@ -62,8 +64,9 @@ computer instead of the remote:
   manager app, can remove it.
 
 The page answers only on your network, after the code, for **15 minutes**; three minutes before the end it offers
-**Add 5 minutes** (as often as needed, up to two hours ahead). Five wrong codes close it. What you hide is stored on the TV
-(`manage.json` in Live TV's folder) and goes away with **Remove the playlist**.
+**Add 5 minutes** (as often as needed, up to two hours ahead). Five wrong codes close it. Closing the code screen on the TV does
+not: the page ends when its time is up. What you hide is stored on the TV (`manage.json` in Live TV's folder) and goes away with
+**Remove the playlist**.
 
 ## Films, series and radio (Xtream Codes)
 
@@ -206,6 +209,12 @@ The Magic Remote's pointer works on every Live TV screen, with the same actions 
 - **Statistics** (Blue) show the resolution, buffer, dropped frames and which stream is playing.
 
 There is no recording, and no pause on live channels (films and episodes have pause and seeking).
+
+## Addresses on the TV itself
+
+The playlist, the guide, a portal and every redirect of theirs must be somewhere else than the TV. `localhost`, `127.0.0.1`, the
+TV's own network address and a name that points at one of them are refused, also by the check of a channel that does not play and
+for the stream address a portal answers with. A proxy or tuner server therefore has to run on another machine.
 
 ## Where it is stored
 

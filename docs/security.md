@@ -8,7 +8,7 @@ local network on request, and an optional notification endpoint is off by defaul
 | Port | What | When it is open |
 |---|---|---|
 | 8765 (`127.0.0.1` only) | The service API | Always; see [Service API](api.md) |
-| 8766 | Live TV pairing page | While you set up Live TV: a 6-digit code shown on the TV, ten minutes |
+| 8766 | Live TV pairing page | While you set up Live TV or manage what shows: a 6-digit code shown on the TV, 15 minutes, never more than two hours ahead; see [Live TV](#live-tv) |
 | 8767 | Network notifications | Only when you switch it on in the manager app; needs a token |
 | 8768 and up | Share-log page | Ten minutes, at a random address, with a masked report |
 | 8769 | Voice setup page | Ten minutes, at a random 128-bit address, closed after saving |
@@ -53,6 +53,23 @@ for two weeks (the default; 1 day to 1 month, or never) is removed by itself. A 
 browser) is refused, ten wrong codes or tokens lock an address out for ten minutes, and requests are limited to 60 a minute and 64 KB. It is plain
 HTTP: anyone who can watch your network can read a token, the pairing code and the page behind the QR code, so use it on a network you trust. The agent add-on's own page (port 8803, for approving sources) listens on the network the same way while you have it open, behind its code; it is a short-lived page like the other add-on pages. The per-address counters (wrong tries, requests a minute) keep at most 500 addresses. The page behind the QR code shows the code,
 not a token. Its address is short to type (`http://<tv>:8802/` and 8 letters and digits, about 40 bits); a wrong address counts as a wrong try, so ten misses shut an address out for ten minutes. Its status (`/<8 characters>/status`, while it is open) tells only the name and address of the agent that paired, when, and whether it has made a call.
+
+## Live TV
+
+The page on port 8766 opens only when you ask for it on the TV. Setting up and managing need the 6-digit code shown there; after
+it the browser holds a cookie for that session only. Five wrong codes close the page, and a request finished after it closed changes
+nothing. It is open for 15 minutes; **Add 5 minutes** extends it, never more than two hours ahead. Closing the code screen on the TV
+does not close it. It is plain HTTP: the provider's address, user name, password or MAC address and the code are visible to whoever
+can watch your network. The setup page shows this TV's MAC addresses, for providers that register them.
+
+What the provider gave (the playlist address with its key, or the portal address and MAC address) and the channel list are kept in
+owner-only files in Live TV's folder; **Remove the playlist** deletes them, also when a download is still running. The service API
+(loopback only) gives the player the stream addresses, which can hold the user name and password. The assistant's `iptv` tool never
+answers with a stream address.
+
+Everything the service asks a provider for (playlist, guide, Xtream API, portal, the check of a channel that does not play) is
+refused when it stands for the TV itself, whatever name it is written as and also after a redirect. A portal's channel is asked for
+only with a command from its own channel list, and an address of the TV is not passed on to the player.
 
 ## Themes
 

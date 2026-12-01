@@ -5,6 +5,8 @@ const fs = require('fs'),
   http = require('http');
 const { root, ok, fake, serve, sleep, req, run } = require('./lib');
 const nc = req('netcompat');
+// the stand-in providers below are on 127.0.0.1, which Live TV refuses on a TV; the checks of that refusal take this away again
+process.env.CYTV_LIVE_LOOPBACK = '1';
 const live = require(path.join(root, 'helper', 'addons-bundled', 'iptv', 'service.js'));
 
 // POST a form to a local address
@@ -1165,6 +1167,281 @@ run(async () => {
   );
   await ask('/api/live/reset', 'POST');
   drop.server.close();
+
+  // ---- security (the review of the PR 297 code) ----
+  const liveFile = f => path.join(process.env.CYTV_LIVE_DIR, f);
+  const until = async fn => {
+    for (let i = 0; i < 60; i++) {
+      if (await fn()) return true;
+      await sleep(50);
+    }
+    return false;
+  };
+  const status = async () => (await ask('/api/live/status')).j;
+
+  // an answer that cannot be followed is an error, never an exception that stops the service
+  {
+    // stands for the https server a redirect points at: a redirect that is followed opens it with a TLS hello (first byte 22)
+    let hello = 0;
+    const tls = require('net').createServer(c => {
+      c.on('error', () => {});
+      c.once('data', d => {
+        hello = d[0];
+        c.destroy();
+      });
+    });
+    await new Promise(r => tls.listen(0, '127.0.0.1', r));
+    const rs = await serve((q, r) => {
+      const to = { '/https': 'https://127.0.0.1:' + tls.address().port + '/x', '/bad': 'http://[bad', '/ftp': 'ftp://127.0.0.1/x' }[q.url];
+      r.writeHead(302, { location: to });
+      r.end();
+    });
+    const got = [];
+    for (const p of ['/https', '/bad', '/ftp']) got.push((await live.probe(rs.url + p)).reason);
+    ok(
+      got.join() === 'unreachable,unreachable,unreachable',
+      'a channel check survives a redirect to https, to nonsense and to ftp: ' + got
+    );
+    ok(hello === 22, 'a channel check follows a redirect from http to https: first byte ' + hello);
+    await ask('/api/live/reset', 'POST');
+    await ask('/api/live/settings', 'POST', { playlistUrl: rs.url + '/bad' });
+    ok(await until(async () => /valid address/.test((await status()).error)), 'a playlist that redirects to nonsense ends with an error');
+    rs.server.close();
+    tls.close();
+  }
+
+  // the five tries of the code, also for requests begun before the page closed
+  {
+    const hold = (port, pathName, body) =>
+      new Promise(resolve => {
+        const h = { out: '', send: () => h.socket.write(body) };
+        h.socket = require('net').connect(port, '127.0.0.1', () => {
+          h.socket.write('POST ' + pathName + ' HTTP/1.1\r\nHost: tv\r\nContent-Length: ' + body.length + '\r\nConnection: close\r\n\r\n');
+          resolve(h);
+        });
+        h.socket.on('data', d => (h.out += d));
+        h.socket.on('error', () => {});
+      });
+    const codeOf = h => (/^HTTP\/1\.1 (\d+)/.exec(h.out) || [])[1];
+    const evil = code => 'code=' + code + '&source=m3u&playlist=' + encodeURIComponent('http://evil.invalid/x.m3u');
+    await ask('/api/live/reset', 'POST');
+    let p = (await ask('/api/live/pair', 'POST')).j;
+    let port = +new nc.URL(p.url).port;
+    const wrong = String(p.code === 111111 ? 222222 : 111111);
+    const held = [];
+    for (let i = 0; i < 8; i++) held.push(await hold(port, '/set', evil(wrong)));
+    const right = await hold(port, '/set', evil(p.code)),
+      login = await hold(port, '/login', 'code=' + p.code);
+    await sleep(200);
+    held.forEach(h => h.send());
+    await sleep(50);
+    right.send();
+    login.send();
+    await until(() => codeOf(right) && codeOf(login) && held.every(codeOf));
+    ok(
+      held.filter(h => codeOf(h) === '403').length === 5 && held.filter(h => codeOf(h) === '410').length === 3,
+      'only five codes are looked at, however many requests were begun: ' + held.map(codeOf)
+    );
+    ok(
+      codeOf(right) === '410' && codeOf(login) === '410' && !/set-cookie/i.test(login.out) && !(await status()).configured,
+      'after the fifth wrong code the right one neither saves nor signs in: ' + codeOf(right) + ', ' + codeOf(login)
+    );
+    // a request begun while the page was open and finished after it closed
+    p = (await ask('/api/live/pair', 'POST')).j;
+    port = +new nc.URL(p.url).port;
+    const late = await hold(port, '/set', evil(p.code));
+    await sleep(100);
+    await ask('/api/live/reset', 'POST');
+    late.send();
+    await until(() => codeOf(late));
+    ok(codeOf(late) === '410' && !(await status()).configured, 'a setup finished after the page closed changes nothing: ' + codeOf(late));
+  }
+
+  // removing the playlist, or giving another account, while the old one is still being read
+  {
+    let release = null;
+    const slow = await serve((q, r) => {
+      release = () => r.end('#EXTM3U url-tvg="http://127.0.0.1:1/g.xml"\n#EXTINF:-1,Old\nhttp://h/live/olduser/oldpass/1.ts\n');
+    });
+    await ask('/api/live/reset', 'POST');
+    await ask('/api/live/settings', 'POST', { playlistUrl: slow.url + '/old.m3u' });
+    await until(() => release);
+    await ask('/api/live/reset', 'POST');
+    release();
+    await sleep(300);
+    ok(
+      !fs.existsSync(liveFile('playlist.json')) && (await status()).channels === 0 && !(await status()).error,
+      'a playlist that arrives after Remove the playlist is not written back'
+    );
+    const quick = await serve((q, r) => r.end('#EXTM3U\n#EXTINF:-1,New\nhttp://h/new.ts\n'));
+    release = null;
+    await ask('/api/live/settings', 'POST', { playlistUrl: slow.url + '/old.m3u' });
+    await until(() => release);
+    await ask('/api/live/settings', 'POST', { playlistUrl: quick.url + '/new.m3u' });
+    const loaded = await until(async () => (await status()).channels === 1);
+    release();
+    await sleep(300);
+    ok(
+      loaded &&
+        (await ask('/api/live/channels')).j.channels[0][2] === 'New' &&
+        !/oldpass/.test(fs.readFileSync(liveFile('playlist.json'), 'utf8')),
+      'a new account loads at once, and the old one answering later does not replace it'
+    );
+    // the same for the guide
+    release = null;
+    const guide = await serve((q, r) => {
+      release = () => r.end('<tv></tv>');
+    });
+    await ask('/api/live/settings', 'POST', { playlistUrl: quick.url + '/new.m3u', epgUrl: guide.url + '/g.xml' });
+    await until(() => release);
+    await ask('/api/live/reset', 'POST');
+    release();
+    await sleep(300);
+    ok(!fs.existsSync(liveFile('epg.json')), 'a guide that arrives after Remove the playlist is not written back');
+    // and for the films' categories, which are kept for half an hour
+    release = null;
+    const account = name =>
+      serve((q, r) => {
+        const done = () => r.end(JSON.stringify([{ category_id: '1', category_name: name }]));
+        if (!/get_vod_categories/.test(q.url)) return r.end('[]');
+        if (name === 'Old films') release = done;
+        else done();
+      });
+    const a = await account('Old films'),
+      b = await account('New films'),
+      get = s => ({ playlistUrl: s.url + '/get.php?username=u&password=p' });
+    await ask('/api/live/settings', 'POST', get(a));
+    const first = ask('/api/live/lib?kind=movie');
+    await until(() => release);
+    await ask('/api/live/settings', 'POST', get(b));
+    release();
+    await first;
+    const cats = (await ask('/api/live/lib?kind=movie')).j.cats;
+    ok(cats && cats[0][1] === 'New films', "the old account's categories are not kept for the new one: " + JSON.stringify(cats));
+    await ask('/api/live/reset', 'POST');
+    [slow, quick, guide, a, b].forEach(s => s.server.close());
+  }
+
+  // nothing the service asks may be the TV itself
+  {
+    const F = req('fetch'),
+      dns = require('dns'),
+      os = require('os');
+    const mine = [
+      'localhost',
+      'LocalHost.',
+      'a.localhost',
+      '127.0.0.1',
+      '127.8.9.1',
+      '0.0.0.0',
+      '[::]',
+      '[::1]',
+      '[::ffff:127.0.0.1]',
+      '[::ffff:7f00:1]',
+    ];
+    const others = ['example.com', '127.example.com', '192.0.2.7', '[2001:db8::1]', '[::ffff:c000:207]'];
+    const nics = os.networkInterfaces;
+    os.networkInterfaces = () => ({ eth0: [{ address: '198.51.100.4' }, { address: 'fe80::1%eth0' }] });
+    ok(
+      mine.concat('198.51.100.4', '[::ffff:c633:6404]', '[fe80::1]').every(h => F.isSelf(h)) && !others.some(h => F.isSelf(h)),
+      'the TV itself in every spelling, and its own addresses; other hosts are not'
+    );
+    os.networkInterfaces = nics;
+
+    delete process.env.CYTV_LIVE_LOOPBACK;
+    const hits = [];
+    const own = await serve((q, r) => {
+      hits.push(q.url);
+      r.end('#EXTM3U\n#EXTINF:-1,Self\nhttp://h/1.ts\n');
+    });
+    const port = new nc.URL(own.url).port,
+      lookup = dns.lookup;
+    // a name of the provider's that points at the TV
+    dns.lookup = function (host, o, cb) {
+      if (host !== 'tv.invalid') return lookup.apply(this, arguments);
+      return o && o.all ? cb(null, [{ address: '127.0.0.1', family: 4 }]) : cb(null, '127.0.0.1', 4);
+    };
+    const bad = [];
+    for (const h of ['127.0.0.1', 'localhost', '127.1', '2130706433', 'tv.invalid']) {
+      const u = 'http://' + h + ':' + port + '/' + h;
+      await ask('/api/live/reset', 'POST');
+      await ask('/api/live/settings', 'POST', { playlistUrl: u });
+      if (!(await until(async () => /TV itself/.test((await status()).error)))) bad.push('playlist ' + h);
+      if ((await live.probe(u)).reason !== 'unreachable') bad.push('check ' + h);
+      await ask('/api/live/settings', 'POST', { source: 'stalker', portal: u + '/c/', mac: '00:1A:79:00:00:01' });
+      if (!(await until(async () => /TV itself/.test((await status()).error)))) bad.push('portal ' + h);
+    }
+    ok(!bad.length && !hits.length, 'a playlist, a portal and a channel check at the TV itself send nothing: ' + bad + ' ' + hits);
+    dns.lookup = lookup;
+    own.server.close();
+
+    // a provider elsewhere that points back at the TV: on this computer's network address, which is "elsewhere" while the list of
+    // its own addresses is empty
+    const lan = [].concat(...Object.values(nics())).filter(a => (a.family === 'IPv4' || a.family === 4) && !a.internal)[0];
+    if (lan) {
+      os.networkInterfaces = () => ({});
+      let selfHits = 0;
+      const target = await serve((q, r) => {
+        selfHits++;
+        r.end('#EXTM3U\n#EXTINF:-1,Self\nhttp://h/1.ts\n');
+      });
+      const away = http.createServer((q, r) => {
+        const u = new nc.URL(q.url, 'http://x'),
+          type = u.searchParams.get('action');
+        if (u.pathname === '/hop') {
+          r.writeHead(302, { location: target.url + '/hop' });
+          return r.end();
+        }
+        const js =
+          type === 'handshake'
+            ? { token: 'T' }
+            : type === 'get_all_channels'
+              ? { data: [{ name: 'One', cmd: 'ffrt http://localhost/ch/1.ts' }] }
+              : type === 'create_link' && /good/.test(away.mode)
+                ? { cmd: 'ffrt http://192.0.2.7/stream' }
+                : {};
+        r.end(JSON.stringify({ js }));
+      });
+      await new Promise(r => away.listen(0, lan.address, r));
+      const base = 'http://' + lan.address + ':' + away.address().port;
+      await ask('/api/live/reset', 'POST');
+      await ask('/api/live/settings', 'POST', { playlistUrl: base + '/hop' });
+      const refused = await until(async () => /TV itself/.test((await status()).error));
+      const checked = (await live.probe(base + '/hop')).reason;
+      ok(refused && checked === 'unreachable' && !selfHits, 'a redirect to the TV itself is not followed: ' + checked + ' ' + selfHits);
+
+      // a portal's channel: only its own commands, and never an address of the TV for the player
+      await ask('/api/live/settings', 'POST', { source: 'stalker', portal: base + '/c/', mac: '00:1A:79:00:00:01' });
+      await until(async () => (await status()).channels === 1);
+      const play = async cmd => {
+        const x = fake('/api/live/stalker/play?cmd=' + encodeURIComponent(cmd));
+        await live.handle(x.req, x.res, '/api/live/stalker/play', async () => ({}));
+        return { code: x.res.code, to: (x.res.headers || {}).location };
+      };
+      const own1 = 'ffrt http://localhost/ch/1.ts';
+      const made = await play('ffrt http://192.0.2.7/mine');
+      const self = await play(own1);
+      ok(made.code === 404, 'a stream command that no channel of the portal has is refused: ' + made.code);
+      ok(self.code === 502 && !self.to, "a portal's localhost placeholder is not handed to the player: " + self.code + ' ' + self.to);
+      away.mode = 'good';
+      const good = [await play(own1), await play(own1.replace(/ts$/, 'm3u8'))];
+      ok(
+        good.every(g => g.code === 302 && g.to === 'http://192.0.2.7/stream'),
+        "a channel's command plays, also as the player's .m3u8 try: " + JSON.stringify(good)
+      );
+      away.close();
+      target.server.close();
+      os.networkInterfaces = nics;
+    } else console.log('     (no network address on this computer: the redirect and portal checks were skipped)');
+    process.env.CYTV_LIVE_LOOPBACK = '1';
+    await ask('/api/live/reset', 'POST');
+  }
+
+  // an address that cannot be read is refused at the setup, so it never appears in an error text
+  {
+    const r = live.settingsFrom({ source: 'stalker', portal: 'http://user:secret@[bad/c/', mac: '00:1A:79:00:00:01' });
+    ok(!r.settings && /portal address/.test(r.error) && !/secret/.test(r.error), 'an unreadable portal address is refused: ' + r.error);
+  }
 
   // ---- the Node 8.12 and Chromium 68 rules (AGENTS.md rule 3) for the Live TV add-on (PR 297) ----
   const iptv = path.join(root, 'helper', 'addons-bundled', 'iptv');
