@@ -8,7 +8,8 @@
 // Options: headers, method, body (sent as is, or JSON for an object), idleMs (no data for this long: 'timed out', default 20 s),
 // totalMs (the whole request, default none), connectMs (no connection made this long: 'could not connect', code 'connect';
 // default none), maxBytes, redirects (how many to follow, default 5; never for a POST), allowHttp
-// (default true), insecure (accept any TLS certificate), refuseLocal (refuse addresses of the TV itself), anyStatus (resolve with
+// (default true), insecure (accept any TLS certificate), refuseLocal (refuse addresses of the TV itself, also a name that resolves
+// to one, on every redirect), anyStatus (resolve with
 // any status instead of rejecting what is not 200), statusText(status) for the message of a refused status, unzip: 'header'
 // (default) or 'sniff' (also unpack a body that starts like gzip). Errors carry .code: url, http, local, redirects, status (with
 // .status), lost, timeout, big.
@@ -16,6 +17,8 @@ const http = require('http'),
   https = require('https'),
   zlib = require('zlib'),
   crypto = require('crypto'),
+  dns = require('dns'),
+  os = require('os'),
   fs = require('fs');
 const nc = require('./netcompat'),
   { URL } = nc;
@@ -27,7 +30,57 @@ function fail(message, code, status) {
   if (status) e.status = status;
   return e;
 }
-const LOCAL = /^(localhost|127\.|0\.0\.0\.0|\[?::1\]?$)/i;
+// ---- the TV itself ----
+// the addresses of the TV's own network interfaces
+function ownAddresses() {
+  try {
+    const ifs = os.networkInterfaces();
+    return [].concat(...Object.keys(ifs).map(n => (ifs[n] || []).map(a => String(a.address).toLowerCase().replace(/%.*$/, ''))));
+  } catch (_) {
+    return [];
+  }
+}
+// a host that is the TV: localhost, loopback and the "any" address, also as IPv4 written in IPv6, or an address of its own
+function isSelf(host) {
+  const h = String(host || '')
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/%.*$/, '')
+    .replace(/\.+$/, '')
+    // ::ffff:127.0.0.1, which an address in a URL writes as ::ffff:7f00:1
+    .replace(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/, (_, a, b) => {
+      const n = parseInt(a, 16) * 65536 + parseInt(b, 16);
+      return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+    })
+    .replace(/^::ffff:(?=\d+\.)/, '');
+  if (!h || h === 'localhost' || /\.localhost$/.test(h) || h === '::' || h === '::1') return true;
+  return /^(?:127|0)(?:\.\d+){3}$/.test(h) || ownAddresses().indexOf(h) >= 0;
+}
+// the "lookup" of a request that must not reach the TV: the address that is checked is the one connected to, so a name cannot answer
+// differently in between
+function lookupElsewhere(host, options, cb) {
+  dns.lookup(host, options, (e, address, family) => {
+    if (e) return cb(e);
+    if ([].concat(address).some(a => isSelf(a.address || a))) return cb(fail('the address must not point at the TV itself', 'local'));
+    cb(null, address, family);
+  });
+}
+// request options for a client of its own (probe): no pooled connection, which would skip the lookup
+const elsewhere = () => ({ lookup: lookupElsewhere, agent: false });
+// for an address handed to someone else to open (a redirect for the TV's player): does it stand for the TV, now? A name that does
+// not resolve does not
+function pointsHere(url) {
+  return new Promise(resolve => {
+    let host;
+    try {
+      host = new nc.URL(String(url)).hostname.replace(/^\[|\]$/g, '');
+    } catch (_) {
+      return resolve(true);
+    }
+    if (isSelf(host)) return resolve(true);
+    dns.lookup(host, { all: true }, (e, list) => resolve(!e && [].concat(list || []).some(a => isSelf(a.address))));
+  });
+}
 
 // one request with its redirects; resolves {res, url} once a response with the wanted status has its headers
 function connect(url, o, hops) {
@@ -40,7 +93,8 @@ function connect(url, o, hops) {
     }
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return reject(fail('the address must start with http:// or https://', 'url'));
     if (u.protocol === 'http:' && !allowed(o.allowHttp)) return reject(fail('refusing a download over plain http', 'http'));
-    if (o.refuseLocal && LOCAL.test(u.hostname)) return reject(fail('the address must not point at the TV itself', 'local'));
+    // an address given as a number is never looked up, so it is checked here; a name also at its lookup, below
+    if (o.refuseLocal && isSelf(u.hostname)) return reject(fail('the address must not point at the TV itself', 'local'));
     let data = null;
     if (o.body !== undefined && o.body !== null)
       data = Buffer.isBuffer(o.body) ? o.body : Buffer.from(typeof o.body === 'string' ? o.body : JSON.stringify(o.body));
@@ -52,13 +106,21 @@ function connect(url, o, hops) {
     }
     const opts = { method, headers, timeout: o.idleMs || 20000 };
     if (o.insecure) opts.rejectUnauthorized = false;
+    if (o.refuseLocal) Object.assign(opts, elsewhere());
     diag.note('request', method + ' ' + u.protocol + '//' + u.host + u.pathname);
     const req = nc.request(u.protocol === 'https:' ? https : http, u, opts, res => {
       const st = res.statusCode;
       if (st >= 300 && st < 400 && res.headers.location && method === 'GET' && o.redirects !== 0) {
         res.resume();
         if ((hops || 0) >= (o.redirects === undefined ? 5 : o.redirects)) return reject(fail('too many redirects', 'redirects'));
-        return resolve(connect(new URL(res.headers.location, u).toString(), o, (hops || 0) + 1));
+        let next;
+        try {
+          next = new URL(res.headers.location, u).toString();
+        } catch (_) {
+          // thrown out of this callback it would stop the whole service
+          return reject(fail('not a valid address', 'url'));
+        }
+        return resolve(connect(next, o, (hops || 0) + 1));
       }
       if (st !== 200 && !o.anyStatus) {
         res.resume();
@@ -205,4 +267,4 @@ function toFile(url, file, opts) {
   return within(work, o.totalMs, o.totalText);
 }
 
-module.exports = { read, open, toFile, within, fail };
+module.exports = { read, open, toFile, within, fail, isSelf, elsewhere, pointsHere };
