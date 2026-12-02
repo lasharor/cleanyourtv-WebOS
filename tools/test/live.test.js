@@ -696,6 +696,24 @@ run(async () => {
         (await ask('/api/live/replay/play?key=' + xc[0][6] + '&start=x')).code === 400,
       'Replay: a programme still to come, or a bad time, is refused'
     );
+    {
+      const play = (a, b) => ask('/api/live/replay/play?key=' + xc[0][6] + '&start=' + a + '&end=' + b);
+      const s0 = nowS - 20 * 3600;
+      ok(
+        (await play(s0, s0 + 12 * 3600)).code === 200 && (await play(s0, s0 + 12 * 3600 + 1)).code === 400,
+        'Replay: twelve hours is the longest programme; one second more is refused'
+      );
+      ok(
+        (await play(s0, s0)).code === 400 && (await play(s0 + 60, s0)).code === 400 && (await play(s0, '')).code === 400,
+        'Replay: an end that is not after the start, or no end, is refused'
+      );
+      ok((await play(0, 3600)).code === 400 && (await play(-100, 3600)).code === 400, 'Replay: a start of 0 or below is refused');
+      ok(
+        (await ask('/api/live/replay/play?key=nothing&start=' + s0 + '&end=' + (s0 + 60))).code === 404 &&
+          (await ask('/api/live/replay/play?start=' + s0 + '&end=' + (s0 + 60))).code === 404,
+        'Replay: an unknown channel, or none, has no replay'
+      );
+    }
     ok(
       live.xtStreamId(xs.url + '/live/u/p/10.ts') === '10' &&
         live.xtStreamId('http://h/movie/u/p/10.mp4') === '' &&
@@ -763,6 +781,29 @@ run(async () => {
     await sx.set(-1);
     ok(calls.length === 2 && calls[1][0] === 'setSubtitleEnable' && calls[1][1].enable === false, 'subtitles: -1 hides them');
     ok((await sx.set(99)).error && (await sx.set('1')).error, 'subtitles: a bad track number is refused');
+    calls.length = 0;
+    const edge = [1.5, -2, 32, null, NaN, true, '0', undefined, Infinity];
+    let allBad = true;
+    for (const v of edge) allBad = allBad && !!(await sx.set(v)).error;
+    ok(allBad && calls.length === 0, 'subtitles: only a whole number from -1 to 31 is taken; nothing else reaches the player');
+    ok((await sx.set(31)).ok === true && (await sx.list()).on === 31, 'subtitles: the highest track number, 31, is taken');
+    const refuse = sb.create({
+      luna: async uri =>
+        /getActivePipelines/.test(uri)
+          ? pipes
+          : /selectTrack/.test(uri)
+            ? { returnValue: false, errorText: 'no such track' }
+            : { returnValue: true },
+      run: async () => ({ out: '' }),
+      logFile: logf,
+      sleep: async () => {},
+    });
+    pipes = [{ type: 'media', id: '_A', appId: 'com.webos.app.home' }];
+    r = { j: await refuse.set(5) };
+    ok(
+      r.j.error === 'no such track' && (await refuse.list()).on === -1,
+      "subtitles: the player's refusal is passed on and the track is not shown as chosen"
+    );
     let n = 0;
     const sw = sb.create({
       luna: async () => (++n > 2 ? pipes.concat([{ type: 'media', id: '_C' }]) : pipes),
@@ -818,6 +859,73 @@ run(async () => {
     live.manageSet({ pin: '' });
     live.manageSet({ kind: 'movie', names: ['Action'], locked: false });
     ok((await ask('/api/live/channels')).j.locks === null, 'PIN: removed, nothing is locked');
+    {
+      // the lockout is for the whole TV, counts on, starts again after the wait, and a new PIN does not clear it; the locks outlive the PIN
+      const realNow = Date.now;
+      let skew = 61000; // an earlier check left a lockout running: move past it
+      Date.now = () => realNow() + skew;
+      const pinTry = async p => (await ask('/api/live/pin', 'POST', { pin: p })).j;
+      try {
+        ok((await pinTry('0000')).ok === true, 'PIN: without a PIN every try is let through');
+        live.manageSet({ pin: '1111' });
+        live.manageSet({ kind: 'movie', names: ['Action'], locked: true });
+        let wrong = 0;
+        for (let i = 0; i < 4; i++) wrong += (await pinTry('0000')).error === 'Wrong PIN' ? 1 : 0;
+        ok(wrong === 4 && (await pinTry('1111')).ok === true, 'PIN: four wrong tries do not lock; the right PIN opens');
+        for (let i = 0; i < 4; i++) await pinTry('0000');
+        ok((await pinTry('1111')).ok === true, 'PIN: a right PIN starts the count again (four more wrong tries still do not lock)');
+        const five = [];
+        for (let i = 0; i < 6; i++) five.push(await pinTry('0000'));
+        ok(
+          five[4].error === 'Wrong PIN' && !five[4].wait && five[5].wait > 0 && five[5].wait <= 60,
+          'PIN: the fifth wrong try is answered as wrong; the sixth is told to wait, at most a minute'
+        );
+        ok((await pinTry('1111')).wait > 0, 'PIN: during the wait even the right PIN is refused');
+        skew += 59000;
+        ok((await pinTry('1111')).wait > 0, 'PIN: still 59 seconds later');
+        skew += 2000;
+        ok(
+          (await pinTry('0000')).error === 'Wrong PIN' && (await pinTry('0000')).wait > 0,
+          'PIN: after the wait one more wrong try locks again for a minute'
+        );
+        skew += 61000;
+        ok(
+          (await pinTry('1111')).ok === true && (await pinTry('0000')).error === 'Wrong PIN',
+          'PIN: after the wait the right PIN opens and clears the count'
+        );
+        // changing the PIN: the old one stops working at once; a lockout in force stays
+        for (let i = 0; i < 6; i++) await pinTry('0000');
+        live.manageSet({ pin: '2222' });
+        ok((await pinTry('2222')).wait > 0, 'PIN: a new PIN does not clear a lockout that is running');
+        skew += 61000;
+        ok(
+          (await pinTry('2222')).ok === true && (await pinTry('1111')).error === 'Wrong PIN',
+          'PIN: after a change the old PIN is wrong and the new one opens'
+        );
+        // removing and setting again: the locked categories stay in the list, and lock again with the next PIN
+        live.manageSet({ pin: '' });
+        ok(
+          (await ask('/api/live/channels')).j.locks === null && (await pinTry('9999')).ok === true,
+          'PIN: removed, nothing is locked and every try is let through'
+        );
+        live.manageSet({ pin: '3333' });
+        ok(
+          JSON.stringify((await ask('/api/live/channels')).j.locks.movie) === '["Action"]',
+          'PIN: a category that was locked is locked again with the next PIN (the list is kept)'
+        );
+        // a category is locked by its name: one the provider renamed or dropped stays in the list and locks nothing
+        live.manageSet({ kind: 'movie', names: ['Old name'], locked: true });
+        ok(
+          JSON.stringify((await ask('/api/live/channels')).j.locks.movie) === '["Action","Old name"]',
+          'PIN: the name of a category that the provider no longer lists stays in the locked list'
+        );
+        live.manageSet({ kind: 'movie', names: ['Old name', 'Action'], locked: false });
+        ok((await ask('/api/live/channels')).j.locks.movie.length === 0, 'PIN: unlocking by name takes the names out');
+        live.manageSet({ pin: '' });
+      } finally {
+        Date.now = realNow;
+      }
+    }
     // a film category hidden on the Manage your content page leaves the TV's Movies tab (the page's own requests are tested below)
     ok(
       live.manageSet({ kind: 'movie', names: ['Action'], hidden: true }) === '' &&
@@ -1557,4 +1665,95 @@ run(async () => {
     !gapIn.length,
     'the Live TV page uses no gap property (Chromium before 84 ignores it on flex)' + (gapIn.length ? ': ' + gapIn.join(', ') : '')
   );
+
+  // ---- edge cases of PR 298 (Replay times, the PIN lockout, subtitle tracks) ----
+  {
+    // the server's clock: whole quarter hours, any sign, kept six hours per server, a failure only a minute
+    const realNow = Date.now;
+    let clock = realNow(); // what Date.now() gives while a check moves it
+    const at = ms => (Date.now = () => clock + ms);
+    const offsetOf = async (timeNow, nowSec, extra) => {
+      let asked = 0;
+      const sv = await serve((q, r) => {
+        asked++;
+        if (/Replay-down/.test(extra || '')) return r.writeHead(500), r.end();
+        const si = {};
+        if (timeNow !== null) si.time_now = timeNow;
+        if (nowSec !== null) si.timestamp_now = nowSec;
+        r.end(JSON.stringify({ server_info: si }));
+      });
+      const x = { base: sv.url + '/', user: 'u', pass: 'p' };
+      return { x, sv, asked: () => asked };
+    };
+    const ts = 1767225600; // 2026-01-01 00:00:00 UTC
+    const fmt = off => new Date((ts + off) * 1000).toISOString().replace('T', ' ').slice(0, 19);
+    for (const [label, off, want] of [
+      ['+05:45 (Nepal)', 5 * 3600 + 45 * 60, 5 * 3600 + 45 * 60],
+      ['-03:30 (Newfoundland)', -(3 * 3600 + 30 * 60), -(3 * 3600 + 30 * 60)],
+      ['+01:07 (a server clock a few minutes off) rounds down', 3600 + 7 * 60, 3600],
+      ['+01:08 rounds up', 3600 + 8 * 60, 3600 + 15 * 60],
+      ['0 (UTC)', 0, 0],
+    ]) {
+      const o = await offsetOf(fmt(off), ts);
+      ok((await live.xtOffset(o.x)) === want, 'Replay: the server clock ' + label + ' gives ' + want + ' s');
+      o.sv.server.close();
+    }
+    for (const [label, tn, ns] of [
+      ['has no time_now', null, ts],
+      ['has no timestamp_now', fmt(3600), null],
+      ['has a time_now that is not a time', 'yesterday', ts],
+      ['has a timestamp of 0', fmt(3600), 0],
+    ]) {
+      const o = await offsetOf(tn, ns);
+      ok((await live.xtOffset(o.x)) === 0, 'Replay: a server that ' + label + ' is read as UTC (0)');
+      o.sv.server.close();
+    }
+    // kept six hours for the same server, asked again after that, and asked again for another server
+    let o = await offsetOf(fmt(3600), ts);
+    await live.xtOffset(o.x);
+    await live.xtOffset(o.x);
+    ok(o.asked() === 1, 'Replay: the clock of a server is read once and kept');
+    at(5 * 3600 * 1000);
+    await live.xtOffset(o.x);
+    ok(o.asked() === 1, 'Replay: still kept after five hours');
+    at(6 * 3600 * 1000 + 1000);
+    await live.xtOffset(o.x);
+    ok(o.asked() === 2, 'Replay: read again after six hours');
+    at(0);
+    const o2 = await offsetOf(fmt(7200), ts);
+    ok((await live.xtOffset(o2.x)) === 7200 && o2.asked() === 1, "Replay: another server is read at once, not given the first one's clock");
+    // the failure of one request must not leave a wrong clock for six hours
+    const down = await offsetOf(null, null, 'Replay-down');
+    ok((await live.xtOffset(down.x)) === 0, 'Replay: a server that does not answer is read as UTC');
+    await live.xtOffset(down.x);
+    ok(down.asked() === 1, 'Replay: a failed reading is not repeated at once');
+    at(61 * 1000);
+    await live.xtOffset(down.x);
+    ok(down.asked() === 2, 'Replay: but it is repeated after a minute, not after six hours');
+    at(0);
+    Date.now = realNow;
+    for (const v of [o, o2, down]) v.sv.server.close();
+
+    // the address of a programme: its length in whole minutes (at least one), the server's time across midnight, a negative offset
+    const xx = { base: 'http://h/', user: 'u', pass: 'p' };
+    const base = 1767225600 + 23 * 3600 + 50 * 60; // 23:50 UTC
+    ok(
+      live.xtTimeshift(xx, 7, base, base + 30, 0) === 'http://h/timeshift/u/p/1/2026-01-01:23-50/7.ts',
+      'Replay: 30 seconds is one minute'
+    );
+    ok(live.xtTimeshift(xx, 7, base, base + 61, 0).split('/')[6] === '2', 'Replay: 61 seconds is two minutes');
+    ok(
+      live.xtTimeshift(xx, 7, base, base + 1200, 3600).indexOf('/2026-01-02:00-50/') > 0,
+      "Replay: the server's own time, in the next day when it is an hour ahead"
+    );
+    ok(
+      live.xtTimeshift(xx, 7, base, base + 1200, -(23 * 3600 + 50 * 60 + 60)).indexOf('/2025-12-31:23-59/') > 0,
+      'Replay: a negative offset goes back across the year'
+    );
+    ok(
+      !/[ ]/.test(live.xtTimeshift({ base: 'http://h/', user: 'a b', pass: 'c/d' }, 7, base, base + 60, 0)) &&
+        live.xtTimeshift({ base: 'http://h/', user: 'a b', pass: 'c/d' }, 7, base, base + 60, 0).indexOf('/a%20b/c%2Fd/') > 0,
+      'Replay: the user name and password are encoded in the address'
+    );
+  }
 });
