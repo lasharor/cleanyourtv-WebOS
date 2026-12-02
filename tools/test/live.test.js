@@ -800,7 +800,19 @@ run(async () => {
         (await ask('/api/live/pin', 'POST', { pin: '4321' })).j.ok === true,
       'PIN: a wrong PIN is refused, the right one opens'
     );
+    // the Manage your content page can remove the PIN and unlock every category: with a PIN set it asks for the PIN as well
+    r = await ask('/api/live/manage', 'POST', {});
+    ok(
+      r.code === 403 && /PIN is set/.test(r.j.error) && !r.j.code,
+      'PIN: the manage page does not open without the PIN (the manager app is told to use the TV)'
+    );
+    r = await ask('/api/live/manage', 'POST', { pin: '0000' });
+    ok(r.code === 403 && r.j.error === 'Wrong PIN' && !r.j.code, 'PIN: nor with a wrong PIN');
+    r = await ask('/api/live/manage', 'POST', { pin: '4321' });
+    ok(r.code === 200 && /^\d{6}$/.test(r.j.code) && r.j.mode === 'manage', 'PIN: it opens with the right one');
     for (let i = 0; i < 5; i++) await ask('/api/live/pin', 'POST', { pin: '0000' });
+    r = await ask('/api/live/manage', 'POST', { pin: '4321' });
+    ok(r.code === 403 && r.j.wait > 0, 'PIN: the lockout after five wrong tries also holds for the manage page');
     r = await ask('/api/live/pin', 'POST', { pin: '4321' });
     ok(r.j.error && r.j.wait > 0, 'PIN: after five wrong tries even the right PIN waits a minute');
     live.manageSet({ pin: '' });

@@ -67,6 +67,16 @@ owner-only files in Live TV's folder; **Remove the playlist** deletes them, also
 (loopback only) gives the player the stream addresses, which can hold the user name and password. The assistant's `iptv` tool never
 answers with a stream address.
 
+**The parental PIN is a child lock, not a security boundary.** Four digits are kept as a salted SHA-256 hash in `manage.json`; five wrong
+tries in a row make the service refuse every try for a minute, and each wrong one after that another minute (the count is for the whole
+TV and starts again when the service restarts). The page of the TV does the locking: it asks for the PIN before it opens a locked
+category, plays one of its channels or opens its Replay, and the service keeps no unlock state, so anything that can reach the service
+API on the TV itself (loopback only) can read locked channels, the list of locks and the stream addresses, and the `unlocked=1` flag of
+the film search is only a request from the page. The page that can remove the PIN and unlock categories (**Manage channels and VOD**)
+asks for the PIN when one is set, in the service as well as on the TV; the manager app cannot give it and is told to use the TV. What the
+PIN does not stop: whoever has the manager app or a shell on the TV can still switch Live TV off, remove the playlist (which also deletes
+the PIN) or read the hash, and four digits are found in a moment from the hash.
+
 Everything the service asks a provider for (playlist, guide, Xtream API, portal, the check of a channel that does not play) is
 refused when it stands for the TV itself, whatever name it is written as and also after a redirect. A portal's channel is asked for
 only with a command from its own channel list, and an address of the TV is not passed on to the player.
