@@ -184,6 +184,8 @@ function changeState(b) {
 }
 let status = { state: 'idle', error: '' };
 
+// Nothing the service asks may be the TV itself: a playlist, a portal or a redirect must not reach its own root API
+const refuseSelf = () => process.env.CYTV_LIVE_LOOPBACK !== '1'; // switched off only by the tests, whose stand-ins are on 127.0.0.1
 // ---- fetching: a stream of the playlist or the guide (fetch.js handles redirects, gzip and dropped connections) ----
 // sniff: also unpack a body that starts like gzip (a guide published as .xml.gz)
 const get = (url, sniff) =>
@@ -192,6 +194,7 @@ const get = (url, sniff) =>
     idleMs: 20000,
     statusText: s => 'server answered ' + s,
     unzip: sniff ? 'sniff' : 'header',
+    refuseLocal: refuseSelf(),
   });
 const readAll = s =>
   new Promise((res, rej) => {
@@ -351,6 +354,7 @@ function probe(url) {
     } catch (_) {
       return resolve({ reason: 'unknown' });
     }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return resolve({ reason: 'unknown' });
     const t0 = Date.now();
     let done = false;
     const fin = o => {
@@ -360,17 +364,32 @@ function probe(url) {
         resolve(o);
       }
     };
-    const lib = u.protocol === 'https:' ? https : http;
+    // target is this stream's address or where a redirect points: each hop picks http or https again
     const go = (target, depth) => {
+      const lib = target.protocol === 'https:' ? https : http,
+        guard = refuseSelf();
+      if (guard && fetch.isSelf(target.hostname)) return fin({ reason: 'unreachable' });
       const req = nc.get(
         lib,
         target,
-        { headers: { 'user-agent': 'cleanyourtv-live', range: 'bytes=0-8191', accept: '*/*' }, timeout: 8000, rejectUnauthorized: false },
+        Object.assign(
+          {
+            headers: { 'user-agent': 'cleanyourtv-live', range: 'bytes=0-8191', accept: '*/*' },
+            timeout: 8000,
+            rejectUnauthorized: false,
+          },
+          guard ? fetch.elsewhere() : {}
+        ),
         res => {
           const st = res.statusCode;
           if (st >= 300 && st < 400 && res.headers.location && depth < 5) {
             res.resume();
-            return go(new URL(res.headers.location, target), depth + 1);
+            // a redirect that cannot be followed is an answer too: nothing here may throw out of the callback
+            try {
+              return go(new URL(res.headers.location, target), depth + 1);
+            } catch (_) {
+              return fin({ reason: 'unreachable' });
+            }
           }
           const type = String(res.headers['content-type'] || '')
             .toLowerCase()
@@ -764,7 +783,9 @@ const LIB_MS = 30 * 60 * 1000,
 async function libCached(key, fn) {
   const c = libCache[key];
   if (c && Date.now() - c.at < LIB_MS) return c.v;
-  const v = await fn();
+  const asked = source,
+    v = await fn();
+  if (asked !== source) return v; // the account changed while it answered: not kept
   libCache[key] = { at: Date.now(), v };
   const keys = Object.keys(libCache);
   if (keys.length > 40) delete libCache[keys[0]];
@@ -916,6 +937,13 @@ function stalkerEndpoints(portal) {
   return list.filter((x, i) => list.indexOf(x) === i);
 }
 let stk = { key: '', ep: '', token: '', at: 0 };
+// the stream commands of this portal's channel lists since the setup (a page may still hold the list from before a reload)
+const stkHanded = new Set();
+function handOut(pl) {
+  for (const c of (pl && pl.channels) || [])
+    for (const u of [c.url].concat((c.alt || []).map(a => a.url)))
+      if (String(u).indexOf(STK_PLAY) === 0) stkHanded.add(u.slice(STK_PLAY.length));
+}
 const tzName = () => {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -939,6 +967,7 @@ async function stkGet(st, ep, q, token) {
       idleMs: 20000,
       statusText: s => 'the portal answered ' + s,
       unzip: 'header',
+      refuseLocal: refuseSelf(),
     })
   );
   try {
@@ -1020,7 +1049,8 @@ async function stkLink(st, cmd) {
   if (!/https?:\/\//i.test(link)) link = await ask(true).catch(() => ''); // an expired session: a new one, once
   if (!/https?:\/\//i.test(link)) link = cmd; // some portals put the address itself in cmd
   const m = link.match(/https?:\/\/\S+/i);
-  if (!m) throw new Error('the portal gave no stream address');
+  // the player follows this address: one that stands for the TV (a portal's "http://localhost/…" placeholder too) is no stream
+  if (!m || (refuseSelf() && (await fetch.pointsHere(m[0])))) throw new Error('the portal gave no stream address');
   return m[0];
 }
 const stalkerOn = () => !!(settings.stalker && settings.stalker.portal && settings.stalker.mac);
@@ -1042,6 +1072,13 @@ function tvMacs() {
 // ---- the three kinds of access a provider gives: Xtream Codes, an M3U address, a MAC address portal ----
 // From the setup page or POST /api/live/settings. An Xtream account is stored as its get.php address (read as above); a portal as
 // {portal, mac}, with the portal's address as playlistUrl so that "configured" means the same for all three.
+const readable = a => {
+  try {
+    return !!new URL(a);
+  } catch (_) {
+    return false;
+  }
+};
 function settingsFrom(f) {
   const v = k => String(f[k] || '').trim(),
     src = v('source') || (v('portal') || v('mac') ? 'stalker' : v('server') ? 'xtream' : 'm3u'),
@@ -1069,7 +1106,9 @@ function settingsFrom(f) {
   if (src === 'stalker') {
     const portal = v('portal'),
       mac = macOf(v('mac'));
-    if (!/^https?:\/\/[^/\s]+/i.test(portal)) return { error: 'The portal address must start with http:// or https://' };
+    // an address that cannot be read would end up whole in the error text of the status
+    if (!/^https?:\/\/[^/\s]+/i.test(portal) || !readable(portal))
+      return { error: 'The portal address must start with http:// or https://' };
     if (!mac) return { error: 'The MAC address is six pairs of letters and digits, like 00:1A:79:12:34:56.' };
     return { settings: { source: 'stalker', playlistUrl: portal, stalker: { portal, mac }, epgUrl } };
   }
@@ -1082,10 +1121,22 @@ const clearLib = () => {
   for (const k of Object.keys(libCache)) delete libCache[k];
 };
 
-let refreshing = false;
+// source counts the changes of what the provider gave (setup, removal): whatever was asked with the old one and answers afterwards
+// is dropped, so a removed account does not come back to the disk or to the cache
+let source = 0,
+  loading = -1; // the source being loaded
+function newSource() {
+  source++;
+  stkHanded.clear();
+  clearLib();
+  playlist = null;
+  epg = null;
+  status = { state: 'idle', error: '' };
+}
 async function refresh(force) {
-  if (refreshing || !settings.playlistUrl) return;
-  refreshing = true;
+  if (loading === source || !settings.playlistUrl) return;
+  const mine = (loading = source),
+    old = () => mine !== source;
   status = { state: 'loading playlist', error: '' };
   try {
     if (force || !playlist || playlist.v !== 2 || Date.now() - playlist.fetchedAt > REFRESH_MS) {
@@ -1100,7 +1151,11 @@ async function refresh(force) {
         } catch (_) {
           pl = null; // the API does not answer: the M3U below
         }
-      playlist = pl || parseM3U(await readAll(await get(settings.playlistUrl)));
+      if (old()) return;
+      pl = pl || parseM3U(await readAll(await get(settings.playlistUrl)));
+      if (old()) return;
+      playlist = pl;
+      handOut(playlist);
       if (!playlist.channels.length) throw new Error('no channels found in that playlist');
       writeJson(PLAYLIST, playlist);
     }
@@ -1109,17 +1164,21 @@ async function refresh(force) {
     if (epgUrl && (force || !epg || epg.v !== 5 || Date.now() - epg.fetchedAt > REFRESH_MS)) {
       status = { state: 'loading guide', error: '' };
       try {
-        epg = await loadEpg(epgUrl, playlist.channels);
+        const guide = await loadEpg(epgUrl, playlist.channels);
+        if (old()) return;
+        epg = guide;
         writeJson(EPG, epg);
       } catch (e) {
+        if (old()) return;
         status = { state: 'idle', error: 'guide: ' + e.message };
       }
     }
     if (status.state !== 'idle') status = { state: 'idle', error: status.error };
   } catch (e) {
-    status = { state: 'idle', error: e.message };
+    if (!old()) status = { state: 'idle', error: e.message };
+  } finally {
+    if (loading === mine) loading = -1;
   }
-  refreshing = false;
 }
 
 // ---- pairing page (LAN, short-lived, needs the code shown on the TV) ----
@@ -1185,16 +1244,22 @@ function startPairing(mode) {
       });
       req.on('end', () => cb(b));
     };
+    // open: this page is still the TV's one and has tries left. Asked again once a body has arrived: a request begun before the page
+    // closed can finish long after it
+    const open = () => !!pair && pair.srv === srv && bad < 5;
+    const closed = () => send(410, 'closed', 'text/plain');
     const wrongCode = () => {
-      if (++bad >= 5) setTimeout(stopPairing, 100);
+      // the answer goes out first; only this page is closed, not one started since
+      if (++bad >= 5) setTimeout(() => pair && pair.srv === srv && stopPairing(), 100);
     };
-    if (!pair || pair.srv !== srv) return send(410, 'closed', 'text/plain');
+    if (!open()) return closed();
     if (req.method === 'GET' && path === '/') {
       if (pair.mode === 'setup') return send(200, page('', false, lg));
       return authed ? send(200, manageUi.page(T, lg)) : send(200, manageUi.login(T, lg, ''));
     }
     if (req.method === 'POST' && path === '/login')
       return readBody(b => {
+        if (!open()) return closed();
         if (new URLSearchParams(b).get('code') !== code) {
           wrongCode();
           return send(403, manageUi.login(T, lg, 'Wrong code.'));
@@ -1203,6 +1268,7 @@ function startPairing(mode) {
       });
     if (req.method === 'POST' && path === '/set' && pair.mode === 'setup')
       return readBody(b => {
+        if (!open() || pair.mode !== 'setup') return closed();
         const f = new URLSearchParams(b);
         if (f.get('code') !== code) {
           wrongCode();
@@ -1221,9 +1287,7 @@ function startPairing(mode) {
         if (r.error) return send(400, page(r.error, false, lg));
         settings = r.settings;
         writeJson(SETTINGS, settings);
-        clearLib();
-        playlist = null;
-        epg = null;
+        newSource();
         refresh(true);
         // the same session goes on to managing what shows, with the code already given
         pair.mode = 'manage';
@@ -1243,6 +1307,7 @@ function startPairing(mode) {
       if (req.method === 'GET' && path === '/m/group') return ok(manageGroup(new URL(req.url, 'http://x').searchParams.get('name') || ''));
       if (req.method === 'POST' && path === '/m/set')
         return readBody(b => {
+          if (!open()) return closed();
           let o = null;
           try {
             o = JSON.parse(b);
@@ -1531,6 +1596,11 @@ async function handle(req, res, u, body) {
   if (u === '/api/live/stalker/play') {
     const cmd = q.get('cmd') || '';
     if (!stalkerOn() || !cmd) return json({ error: 'no portal' }, 404);
+    // only a command of a channel in the portal's list is passed on, never one made up by the caller
+    // (the player also tries a command ending in .ts as .m3u8, see variantsFor in src/js/live.js)
+    handOut(playlist);
+    if (![cmd, cmd.replace(/\.m3u8$/, '.ts')].some(c => stkHanded.has(encodeURIComponent(c))))
+      return json({ error: 'no such stream' }, 404);
     try {
       const to = await stkLink(settings.stalker, cmd);
       res.writeHead(302, { location: to, 'cache-control': 'no-store' });
@@ -1571,17 +1641,14 @@ async function handle(req, res, u, body) {
     settings = r.settings;
     if (b.xtream === false) settings.xtream = false; // read the M3U even for an Xtream address (no films, series or API)
     writeJson(SETTINGS, settings);
-    clearLib();
-    playlist = null;
-    epg = null;
+    newSource();
     refresh(true);
     return json({ returnValue: true });
   }
   if (u === '/api/live/reset' && req.method === 'POST') {
     settings = {};
-    clearLib();
-    playlist = null;
-    epg = null;
+    newSource();
+    stk = { key: '', ep: '', token: '', at: 0 };
     for (const f of [SETTINGS, PLAYLIST, EPG, STATE, MANAGE])
       try {
         fs.unlinkSync(f);
