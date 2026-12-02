@@ -1472,7 +1472,8 @@ run(async () => {
       });
   ok(
     !badNode.length,
-    'Live TV (every .js file of the add-on: service.js, manage.js, subtitles.js) needs nothing newer than Node 8.12' + (badNode.length ? ':\n  ' + badNode.join('\n  ') : '')
+    'Live TV (every .js file of the add-on: service.js, manage.js, subtitles.js) needs nothing newer than Node 8.12' +
+      (badNode.length ? ':\n  ' + badNode.join('\n  ') : '')
   );
 
   // Node 8 has no global URL and URLSearchParams, no crypto.randomInt, no mkdirSync({recursive}) and no http(s).get(url, options, cb):
