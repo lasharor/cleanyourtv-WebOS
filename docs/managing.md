@@ -49,7 +49,7 @@ Switching restarts the TV (about a minute).
 | Use LG's Home | **CleanYourTV as Home** off in the manager app. |
 | Use the launcher again | **CleanYourTV as Home** on, from LG's app list. |
 | Over SSH | `touch /media/developer/cleanyourtv/DISABLE; reboot` for LG's Home, `rm /media/developer/cleanyourtv/DISABLE; reboot` for ours. |
-| Failed boot | The Homebrew Channel's failsafe mode skips all boot scripts; reboot again. |
+| Failed boot | The Homebrew Channel's failsafe mode skips all boot scripts; reboot again. A boot that went down while the takeover ran shows LG's Home once (the service still runs); the next boot takes over again. |
 
 While LG's Home is selected the service still runs, so the manager app and the Input key keep working.
 
