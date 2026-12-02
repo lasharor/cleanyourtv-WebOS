@@ -712,16 +712,23 @@ async function xtLive(x) {
 // The server names a programme by its start in its own local time: the difference to UTC is read from its clock (server_info) once in
 // a while, rounded to a quarter of an hour.
 let xtClock = null;
+const XT_CLOCK_MS = 6 * 3600 * 1000,
+  XT_CLOCK_RETRY_MS = 60 * 1000;
 async function xtOffset(x) {
-  if (xtClock && xtClock.base === x.base && Date.now() - xtClock.at < 6 * 3600 * 1000) return xtClock.off;
-  let off = 0;
+  if (xtClock && xtClock.base === x.base && Date.now() - xtClock.at < xtClock.keep) return xtClock.off;
+  let off = 0,
+    read = false;
   try {
     const si = ((await xtApi(x, '')) || {}).server_info || {},
       m = String(si.time_now || '').match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)/),
       ts = +si.timestamp_now;
-    if (m && ts > 0) off = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000 - ts) / 900) * 900;
+    if (m && ts > 0) {
+      off = Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000 - ts) / 900) * 900;
+      read = true;
+    }
   } catch (_) {}
-  xtClock = { base: x.base, at: Date.now(), off };
+  // a clock that could not be read (the server did not answer) is tried again in a minute, not kept for six hours
+  xtClock = { base: x.base, at: Date.now(), keep: read ? XT_CLOCK_MS : XT_CLOCK_RETRY_MS, off };
   return off;
 }
 const p2 = n => ('0' + n).slice(-2);
@@ -1416,6 +1423,11 @@ function manageSet(o) {
   const strs = a => Array.isArray(a) && a.every(x => typeof x === 'string' && x.length <= 300);
   if (typeof o.startFav === 'boolean') manage.startFav = o.startFav;
   else if (typeof o.pin === 'string') {
+    // the count of wrong tries belongs to a PIN: it starts again when there was none (a count left from before must not lock the next one)
+    if (o.pin === '' || !manage.pin) {
+      pinTries.bad = 0;
+      pinTries.until = 0;
+    }
     if (o.pin === '') manage.pin = null;
     else if (/^\d{4}$/.test(o.pin)) {
       const salt = crypto.randomBytes(8).toString('hex');
@@ -1844,6 +1856,7 @@ module.exports = {
   settingsFrom,
   stalkerEndpoints,
   xtTimeshift,
+  xtOffset,
   xtStreamId,
   manageSet,
 };
