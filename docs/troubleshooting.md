@@ -47,6 +47,16 @@
   in scripts that must wake the TV again.
 - **Back to LG's Home right now.** In the manager, **CleanYourTV as Home** off, or `sh /media/developer/cleanyourtv/undo-home.sh`
   over SSH.
+- **Switching the TV off with the remote reboots it instead of suspending it (webOS 25; one report, cause not known).** Reported once
+  (issue 302), on an OLED55B23LA with webOS 25, where LG's Home is a Flutter app and CleanYourTV takes Home with a mount over it:
+  after the remote's power-off the TV's power log ended in `Active -> Reboot (rebootByFault)`, so every power-on was a cold boot.
+  With **CleanYourTV as Home** off (LG's Home selected) standby worked again; with only the debloat off it still rebooted. No other
+  TV has reported it, and nothing here was tried on a TV. The code shows that the mount over LG's Home app is also seen inside LG's
+  app jails, which could upset the suspend on a TV with CRIU, but that is a guess that nobody has confirmed. If it happens to you,
+  switch **CleanYourTV as Home** off in the manager (or `sh /media/developer/cleanyourtv/undo-home.sh` over SSH: it also keeps LG's Home
+  after a reboot until you remove the file `/media/developer/cleanyourtv/DISABLE`; `undo-home.sh temp` only until the next reboot) and
+  turn it on again from LG's app list when you want it back. Please add **Share log** to the issue: its *Power-off* section shows the
+  last power state changes, how many jails carry the Home mount and whether the kernel runs with CRIU.
 
 ## App icons remain text labels after boot
 
