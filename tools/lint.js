@@ -22,7 +22,13 @@ const step = (name, cmd, args) => {
   if (r.status !== 0) failed++;
 };
 step('types of the service (tsc)', bin('tsc'), ['-p', 'tsconfig.json']);
-step('lint of the service, scripts and tools (eslint)', bin('eslint'), ['helper', 'scripts/jtool.js', 'tools']);
+step('lint of the service, scripts and tools (eslint)', bin('eslint'), [
+  'helper',
+  'addons/catalog/*/*.js',
+  'addons/template',
+  'scripts/jtool.js',
+  'tools',
+]);
 // the page scripts, as the TV gets them
 // (written to .lint-pages, inside the project so ESLint's config applies; git ignores it)
 const tmp = path.join(root, '.lint-pages');

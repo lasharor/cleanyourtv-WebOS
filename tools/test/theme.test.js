@@ -225,7 +225,7 @@ run(async () => {
   );
   // custom scenes: a theme brings its own landscape images; files are validated on disk, bad entries are dropped
   const sceneDir = path.join(tmp, 'scene-theme');
-  fs.mkdirSync(sceneDir, { recursive: true });
+  require('../../helper/netcompat').mkdirp(sceneDir);
   const appDir = path.join(root, 'app');
   fs.writeFileSync(path.join(sceneDir, 'theme.json'), JSON.stringify({ name: 'S', effects: { scenes: 'custom' } }));
   fs.copyFileSync(path.join(appDir, 'scene-night.jpg'), path.join(sceneDir, 'night.jpg'));
