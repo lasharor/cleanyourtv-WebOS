@@ -1445,7 +1445,7 @@ run(async () => {
 
   // ---- the Node 8.12 and Chromium 68 rules (AGENTS.md rule 3) for the Live TV add-on (PR 297) ----
   const iptv = path.join(root, 'helper', 'addons-bundled', 'iptv');
-  // service.test.js scans service.js only; manage.js is require()d by the service, so it runs on the TV's Node as well
+  // service.test.js scans service.js only; the other files are require()d by the service, so they run on the TV's Node as well
   const node8 = [
     [/\?\?|\?\.[A-Za-z_\[(]/, 'optional chaining or ??'],
     [/\bfs\.(rmSync|cpSync)\b|\bfs\.promises\b|\bfs\/promises\b/, 'an fs function newer than Node 8'],
@@ -1462,7 +1462,8 @@ run(async () => {
     [/\(\?<[=!a-zA-Z]|\\[pP]\{/, 'a regular expression feature newer than Node 8 (lookbehind, named group, property escape)'],
   ];
   const badNode = [];
-  for (const f of ['service.js', 'manage.js'])
+  // every .js file of the add-on's folder runs in the service (service.js, manage.js, subtitles.js from PR 298, and whatever comes next)
+  for (const f of fs.readdirSync(iptv).filter(n => /\.js$/.test(n)))
     fs.readFileSync(path.join(iptv, f), 'utf8')
       .split('\n')
       .forEach((line, i) => {
@@ -1471,7 +1472,7 @@ run(async () => {
       });
   ok(
     !badNode.length,
-    'Live TV (service.js and manage.js) needs nothing newer than Node 8.12' + (badNode.length ? ':\n  ' + badNode.join('\n  ') : '')
+    'Live TV (every .js file of the add-on: service.js, manage.js, subtitles.js) needs nothing newer than Node 8.12' + (badNode.length ? ':\n  ' + badNode.join('\n  ') : '')
   );
 
   // Node 8 has no global URL and URLSearchParams, no crypto.randomInt, no mkdirSync({recursive}) and no http(s).get(url, options, cb):
