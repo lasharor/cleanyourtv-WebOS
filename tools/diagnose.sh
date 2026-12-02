@@ -26,6 +26,20 @@ echo; echo "===== Running apps (ids) ====="
 luna-send -n 1 -w 3000 -f luna://com.webos.applicationManager/running '{}' </dev/null 2>&1 | grep -E '"id"' | head -40
 echo; echo "===== Media pipelines (a managed one that is not foreground can mean black video; a reboot clears it) ====="
 luna-send -n 1 -w 4000 -f luna://com.webos.media/getActivePipelines '{}' </dev/null 2>&1 | grep -E '"type"|"sub_type"|"is_foreground"|"is_managed"|"app_id"|"resource"' | head -80
+echo; echo "===== Power-off (issue 302): tvpowerd's last power state changes, the power state now, jails with the Home mount, criu ====="
+grep tvpowerd /var/log/messages 2>/dev/null | grep -E 'NL_POWER_STATE|PowerOffReason|rebootByFault' | tail -8
+luna-send -n 1 -w 3000 -f luna://com.webos.service.tvpower/power/getPowerState '{}' </dev/null 2>&1 | grep -E '"state"|"processing"'
+host=$(readlink /proc/1/ns/mnt 2>/dev/null); seen=" "; n=0; names=""
+for f in /proc/[0-9]*/mountinfo; do
+  p=${f#/proc/}; p=${p%/mountinfo}
+  ns=$(readlink /proc/$p/ns/mnt 2>/dev/null) || continue
+  [ "$ns" = "$host" ] && continue
+  case "$seen" in *" $ns "*) continue;; esac
+  seen="$seen$ns "
+  awk '$5 ~ /com\.webos\.app\.home$/ && $4 ~ /cleanyourtv/ {f=1} END{exit !f}' $f 2>/dev/null && { n=$((n+1)); names="$names $(cat /proc/$p/comm 2>/dev/null)"; }
+done
+echo "jails with the Home mount: $n"; [ $n -gt 0 ] && echo "named by a process in each:$names"
+echo "criu: $(grep -o '"criu": *[a-z]*' $D/tv.json 2>/dev/null || echo unknown)"
 echo; echo "===== Processes ====="
 ps 2>/dev/null | grep -E 'helper\.js|picker|hyperhdr|voiceconductor|node ' | grep -v grep
 echo; echo "===== The service: version, Node.js, which parts run (/api/service) and the TV profile (/api/tv) ====="
