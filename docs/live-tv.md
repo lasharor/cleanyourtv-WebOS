@@ -59,7 +59,7 @@ computer instead of the remote:
 - **Parental PIN** (under **Options**): set four digits, then the lock button next to a category of **Channels**, **Movies** or **Series**
   locks it. On the TV a locked category shows a lock; opening it, playing one of its channels or opening its Replay asks for the PIN
   on a keypad (the arrows and OK, or the remote's digits). Once given, the PIN holds until Live TV closes. Up/Down and the channel Live TV
-  starts on skip locked channels, and the search leaves locked films and series out. Five wrong PINs in a row make the TV wait a minute.
+  starts on skip locked channels, and the search leaves locked films and series out. Five wrong PINs in a row make the TV wait a minute, and each further wrong one another minute.
   Only a salted hash of the PIN is stored. It is a lock for children, not a security boundary: whoever has a shell on the TV, or the
   manager app, can remove it.
 
@@ -100,7 +100,7 @@ counts as seen and leaves it).
 10-second countdown: **OK** starts it at once, **Back** stops and goes back to the list.
 
 **Replay.** When the provider keeps past programmes of a channel (`tv_archive` in the Xtream account; the guide shows a **Replay** badge),
-**Blue** on that channel in the guide lists them, newest first, for as many days as the server keeps. **OK** plays one like a film (pause,
+**Blue** on that channel in the guide lists them, newest first, for as many days as the server keeps (at most 400 programmes). **OK** plays one like a film (pause,
 seek where the server allows it); **Back** returns to the list, then to the channels. The programmes come from the server
 (`get_simple_data_table`), not from the XMLTV guide, and the address asked for is the server's `timeshift` one, in the server's own time.
 The TV plays films in the formats its own player knows (MP4 almost always, MKV on most models).
@@ -131,7 +131,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | OK | Open the guide | Play the channel |
 | Guide | Open the guide | Close the guide |
 | Green | Add / remove favourite | Add / remove favourite |
-| Yellow | Player menu (favourite, audio language, subtitles, stream, statistics) | Filters |
+| Yellow | Player menu (the rows that apply, in this order: favourite, audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | Filters |
 | Blue | Statistics | Replay of the channel, when its server keeps one |
 | Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
 | Back | Return to the launcher | Clear filters and search, then close the guide |
@@ -140,7 +140,7 @@ The colour keys that do something are shown at the bottom of the guide and in th
 On **Movies** and **Series** the guide shows only Red, since Green and Yellow do nothing there.
 
 **Sleep timer.** The Yellow menu also has **Sleep timer** (15, 30, 60, 90 or 120 minutes, then off). A minute before
-the end a message counts down, and any key keeps the TV on; at the end the TV turns off (a full power-off, as the manager's power button).
+the end a message counts down, and any key switches the timer off (the TV stays on); at the end the TV turns off (a full power-off, as the manager's power button).
 Closing Live TV stops the timer.
 
 **Audio language and subtitles.** When a channel, film or episode carries more than one audio language, or subtitles, the Yellow menu shows
@@ -194,7 +194,7 @@ The Magic Remote's pointer works on every Live TV screen, with the same actions 
 - Stepping through channels with Up/Down starts the new channel only when the keys have paused for 180 ms. Channels you skip
   are never requested from your provider, which matters for accounts that allow one connection.
 - The player uses one video element for the whole session instead of creating one per channel.
-- The guide (XMLTV) is refreshed twice a day and keeps 36 hours.
+- The guide (XMLTV) is refreshed every six hours (and checked shortly after the service starts), and keeps 36 hours.
 - The guide address can be an `.xml` or `.xml.gz` file. When the field is empty, the address in the playlist (`url-tvg` or
   `x-tvg-url`) is used; for an Xtream playlist (`…/get.php?username=…&password=…`) it is the provider's `xmltv.php` on the same server.
 - A playlist channel gets its programmes from the guide channel with the same `tvg-id`. When there is none, the channel's name is
