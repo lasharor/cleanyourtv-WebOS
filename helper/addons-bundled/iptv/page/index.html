@@ -2767,6 +2767,7 @@ var LIVE = (function () {
         if (!PN.open) return;
         if (r && r.ok) {
           LK.open = true;
+          LK.pin = PN.v; /* kept in memory until Live TV closes: the Manage page asks the service for it again */
           var fn = PN.fn;
           closePin();
           if (L.open) drawList();
@@ -3135,7 +3136,9 @@ var LIVE = (function () {
 
   /* Manage your content: a code and a QR code for the phone page; the TV reads its channels again once the page changed them */
   function openManage() {
-    api(LIVE_API + '/manage', {}).then(function (p) {
+    /* with a PIN set, the page that can remove it asks for it first */
+    if (LK.locks && !LK.pin) return askPin(openManage);
+    api(LIVE_API + '/manage', LK.pin ? { pin: LK.pin } : {}).then(function (p) {
       if (!p || !p.url) {
         toastL(t((p && p.error) || 'The helper is not reachable.'));
         return;

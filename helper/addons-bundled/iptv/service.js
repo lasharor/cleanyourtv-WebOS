@@ -1628,6 +1628,15 @@ async function handle(req, res, u, body) {
   // the phone page that manages what shows (needs a playlist)
   if (u === '/api/live/manage' && req.method === 'POST') {
     if (!settings.playlistUrl) return json({ error: 'Live TV is not set up' }, 409);
+    // with a PIN set, the page that can remove the PIN and unlock categories asks for it too: the TV's keypad sends it along
+    // (the manager app does not, and is told to use the TV)
+    if (manage.pin) {
+      const b = await body(req);
+      if (!b || b.pin === undefined)
+        return json({ error: 'A PIN is set: open this from Live TV on the TV (Yellow, Manage channels and VOD).' }, 403);
+      const p = pinCheck(b.pin);
+      if (!p.ok) return json(p, 403);
+    }
     return json(startPairing('manage'));
   }
   if (u === '/api/live/refresh' && req.method === 'POST') {

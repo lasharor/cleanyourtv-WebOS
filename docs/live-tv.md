@@ -60,8 +60,11 @@ computer instead of the remote:
   locks it. On the TV a locked category shows a lock; opening it, playing one of its channels or opening its Replay asks for the PIN
   on a keypad (the arrows and OK, or the remote's digits). Once given, the PIN holds until Live TV closes. Up/Down and the channel Live TV
   starts on skip locked channels, and the search leaves locked films and series out. Five wrong PINs in a row make the TV wait a minute, and each further wrong one another minute.
-  Only a salted hash of the PIN is stored. It is a lock for children, not a security boundary: whoever has a shell on the TV, or the
-  manager app, can remove it.
+  Only a salted hash of the PIN is stored. **Manage channels and VOD**, which can remove the PIN and unlock categories, asks for the PIN
+  too (from Live TV on the TV; the manager app's entry for it says so and does not open). It is a lock for children, not a security
+  boundary: whoever has a shell on the TV, or the manager app, can still switch Live TV off or **Remove the playlist** (which deletes the
+  PIN), and the page of the TV does the locking, so other software on the TV can still read locked channels
+  ([Security](security.md#live-tv)).
 
 The page answers only on your network, after the code, for **15 minutes**; three minutes before the end it offers
 **Add 5 minutes** (as often as needed, up to two hours ahead). Five wrong codes close it. Closing the code screen on the TV does
