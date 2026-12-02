@@ -23,6 +23,7 @@ TAKEOVER=$L/home-takeover   # "<method> <LG's Home program>", worked out at an e
 # the launcher is staged as it is (no launcher file newer than home-overlay.staged: after an update the slow way stages it first), the
 # stand-in is mounted first, before the service starts; the rest follows as before.
 FAST=""
+FASTMOUNT=""
 if [ ! -e $L/DISABLE ] && [ -f $TAKEOVER ] && [ -f $L/wam-launch.json ] && [ -f $L/home-overlay/index.html ] && [ -f $L/home-overlay.staged ] && ! replaced \
   && [ $TAKEOVER -nt $L/backup/home-appinfo.orig.json ] && [ $TAKEOVER -nt $L/tvprofile.js ] \
   && { [ ! -f $L/home-method ] || [ $TAKEOVER -nt $L/home-method ]; } \
@@ -36,6 +37,11 @@ if [ ! -e $L/DISABLE ] && [ -f $TAKEOVER ] && [ -f $L/wam-launch.json ] && [ -f 
       FAST=1
       echo "$(up) home: LG's Home is the program $EXE (known from an earlier boot); the stand-in is mounted over it first" >> $LOG
     fi
+  elif [ "$method" = mount ] && [ -f $L/home-overlay/appinfo.json ]; then
+    # The mount way (flutter and web Home) the same: the launcher is staged as it is and the way is known, so stage-home.sh (it
+    # compares every launcher file, several MB, and starts Node.js twice) and tvprofile.js are skipped; the mount comes at once.
+    FASTMOUNT=1
+    echo "$(up) home: the mount way (known from an earlier boot) and the launcher is staged as it is; mounting without staging" >> $LOG
   fi
 fi
 pgrep -f cleanyourtv/helper.js >/dev/null || (nohup node $L/helper.js >/tmp/cleanyourtv-helper.log 2>&1 </dev/null &)
@@ -46,7 +52,7 @@ pgrep -f "[c]leanyourtv/watchdog.sh" >/dev/null || (sh $L/watchdog.sh </dev/null
 # a UI language that rescan-home.sh changed for a moment and could not put back (the TV lost power in between)
 [ -s $L/locale-ui.restore ] && sh $L/rescan-home.sh restore </dev/null
 [ -e $L/DISABLE ] && exit 0   # LG's Home is selected: only the service runs (manager, Input key picker)
-sh $L/stage-home.sh
+[ -n "$FASTMOUNT" ] || sh $L/stage-home.sh
 if [ -z "$FAST" ] && replaced; then
   # already replaced (an update): the served files were refreshed in place; reload Home unless asked not to ($1 = keep)
   [ "$1" = keep ] && exit 0
@@ -54,8 +60,8 @@ if [ -z "$FAST" ] && replaced; then
   exit 0
 fi
 
-[ -n "$FAST" ] || method=$(node $L/tvprofile.js get homeTakeover --home "$(node $L/jtool.js kind $L/backup/home-appinfo.orig.json 2>/dev/null)" 2>/dev/null)
-if [ -z "$FAST" ]; then
+[ -n "$FAST$FASTMOUNT" ] || method=$(node $L/tvprofile.js get homeTakeover --home "$(node $L/jtool.js kind $L/backup/home-appinfo.orig.json 2>/dev/null)" 2>/dev/null)
+if [ -z "$FAST$FASTMOUNT" ]; then
   [ "$(cat $L/home-method 2>/dev/null)" = mount ] && method=mount
   EXE=""
   [ "$method" = standin ] && EXE=$(node $L/jtool.js exe $L/backup/home-appinfo.orig.json 2>/dev/null)
