@@ -175,10 +175,17 @@ function run(bin, url, extra, budget) {
     '--timeout=' + (budget || 3000),
   ];
   return new Promise(resolve => {
-    cp.execFile(bin, argv.concat(extra, [url]), { encoding: 'utf8', timeout: 45000, maxBuffer: 32 << 20 }, (e, stdout, stderr) => {
+    // our own time limit: the timeout option of an asynchronous child process is avoided on Node 8 (AGENTS.md rule 3)
+    let timedOut = false;
+    const child = cp.execFile(bin, argv.concat(extra, [url]), { encoding: 'utf8', maxBuffer: 32 << 20 }, (e, stdout, stderr) => {
+      clearTimeout(timer);
       cp.spawnSync('rm', ['-rf', dir]);
-      resolve({ status: e ? e.code || 1 : 0, error: e && e.killed ? 'timed out' : '', stdout: stdout || '', stderr: stderr || '' });
+      resolve({ status: e ? e.code || 1 : 0, error: timedOut ? 'timed out' : '', stdout: stdout || '', stderr: stderr || '' });
     });
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGKILL');
+    }, 45000);
   });
 }
 

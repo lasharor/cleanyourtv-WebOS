@@ -90,10 +90,6 @@ function thin(a, n) {
   out.push(sig(v[v.length - 1]));
   return out;
 }
-function lastOf(a) {
-  const v = (Array.isArray(a) ? a : []).filter(fin);
-  return v.length ? v[v.length - 1] : null;
-}
 
 function read(fetch, url) {
   return fetch

@@ -582,4 +582,176 @@ run(async () => {
       'release.sh: the notes are written to RUNNER_TEMP, which the test points into its own folder'
     );
   }
+  // ---- the rules of AGENTS.md rule 3 for Node 8.12 and Chromium 68, checked by tools/lint.js (ESLint, eslint.config.js) and below ----
+  // 1. Node 8: ESLint runs on a sample as the file it would be in the repository (--stdin-filename), so the files the rules apply to are
+  //    tested as well as the rules. Needs `npm install` and a Node that runs ESLint 9; without them the samples are skipped (tools/lint.js
+  //    says so too).
+  const eslintJs = path.join(root, 'node_modules', 'eslint', 'bin', 'eslint.js');
+  // all samples in one ESLint process (lintText with the file name each would have): a process per sample takes a second each
+  const lintAll = samples => {
+    const runner =
+      'const { ESLint } = require(' +
+      JSON.stringify(path.join(root, 'node_modules', 'eslint')) +
+      ');\n' +
+      "let s = '';\nprocess.stdin.on('data', d => (s += d)).on('end', async () => {\n" +
+      '  const eslint = new ESLint({ cwd: ' +
+      JSON.stringify(root) +
+      ' }), out = [];\n' +
+      '  for (const x of JSON.parse(s)) {\n' +
+      '    const r = await eslint.lintText(x.code, { filePath: x.file });\n' +
+      "    out.push(r[0].messages.filter(m => m.severity === 2).map(m => m.message).join('\\n'));\n" +
+      '  }\n  console.log(JSON.stringify(out));\n});\n';
+    const r = cp.spawnSync(process.execPath, ['-e', runner], { cwd: root, input: JSON.stringify(samples), encoding: 'utf8' });
+    try {
+      return JSON.parse(r.stdout);
+    } catch (_) {
+      return samples.map(() => 'ESLint did not run: ' + (r.stderr || '').slice(0, 300));
+    }
+  };
+  if (!fs.existsSync(eslintJs) || parseInt(process.versions.node, 10) < 18) {
+    ok(true, 'the Node 8 lint rules are checked where ESLint runs (npm install, Node 18 or newer): skipped here');
+  } else {
+    const forbidden = [
+      ['optional chaining', 'const a = b?.c;\nmodule.exports = a;\n', /Parsing error/],
+      ['??', 'const a = b ?? 1;\nmodule.exports = a;\n', /Parsing error/],
+      ['fs.rmSync', "const fs = require('fs');\nfs.rmSync('x');\n", /fs\.rmSync/],
+      ['fs.cpSync', "const fs = require('fs');\nfs.cpSync('x', 'y');\n", /fs\.cpSync/],
+      ['fs.promises', "const fs = require('fs');\nfs.promises.readFile('x');\n", /fs\.promises/],
+      ['rmSync taken out of fs', "const { rmSync } = require('fs');\nrmSync('x');\n", /That fs function/],
+      ['fs/promises', "require('fs/promises');\n", /fs\/promises/],
+      ['mkdirSync({recursive})', "const fs = require('fs');\nfs.mkdirSync('x', { recursive: true });\n", /mkdir\(\{recursive\}\)/],
+      ['crypto.randomInt', "const crypto = require('crypto');\ncrypto.randomInt(5);\n", /crypto\.randomInt/],
+      ['the global URL', "module.exports = new URL('http://x');\n", /global URL/],
+      [
+        'the timeout option of an asynchronous child process, on a line of its own',
+        "const cp = require('child_process');\ncp.execFile('x', [], {\n  encoding: 'utf8',\n  timeout: 1000,\n}, () => {});\n",
+        /timeout option/,
+      ],
+      [
+        'http.get(url, options, cb)',
+        "const http = require('http');\nhttp.get('http://x', { headers: {} }, () => {});\n",
+        /http\(s\)\.get\(url, options\)/,
+      ],
+      [
+        'https.request(url, options, cb)',
+        "const https = require('https');\nhttps.request('https://x', { method: 'POST' }, () => {});\n",
+        /http\(s\)\.get\(url, options\)/,
+      ],
+    ];
+    // each is refused in the service, in a bundled and a catalog add-on's service and in the tools (which run on Node 8 in CI)
+    const samples = [];
+    for (const where of [
+      'helper/sample.js',
+      'helper/addons-bundled/x/service.js',
+      'addons/catalog/x/service.js',
+      'tools/test/sample.test.js',
+    ])
+      for (const f of forbidden) samples.push({ file: where, code: f[1], name: 'lint refuses ' + f[0] + ' in ' + where, re: f[2] });
+    // and accepts what Node 8 has, so the rules do not cry wolf
+    const allowed = [
+      ['the URL of netcompat', "const { URL } = require('./netcompat');\nmodule.exports = new URL('http://x');\n"],
+      ['spawnSync with a timeout', "const cp = require('child_process');\ncp.spawnSync('x', [], { timeout: 1000 });\n"],
+      ['a wrapper with a timeout', "const diag = require('./diag');\ndiag.execFile('x', [], { timeout: 1000 }, () => {});\n"],
+      [
+        'http.get(url, callback) and http.get(options, callback)',
+        "const http = require('http');\nhttp.get('http://x', () => {});\nhttp.get({ host: 'x' }, () => {});\n",
+      ],
+      ['mkdirSync without an option', "const fs = require('fs');\nfs.mkdirSync('x');\n"],
+    ];
+    for (const f of allowed) samples.push({ file: 'helper/sample.js', code: f[1], name: 'lint accepts ' + f[0], re: null });
+    samples.push({
+      file: 'helper/netcompat.js',
+      code: "const crypto = require('crypto');\nmodule.exports = crypto.randomInt;\n",
+      name: 'netcompat.js, which provides the replacements, may name what Node 8 lacks',
+      re: null,
+    });
+    samples.push({
+      file: 'addons/catalog/x/src/js/page.js',
+      code: 'var a = typeof document;\nwindow.a = a;\n',
+      name: 'a page script in an add-on is not linted as a Node file',
+      re: null,
+    });
+    const found = lintAll(samples);
+    samples.forEach((x, i) => ok(x.re ? x.re.test(found[i]) : !found[i], x.name + (x.re || !found[i] ? '' : ': ' + found[i])));
+  }
+
+  // 2. Chromium 68: the page styles and scripts. git lists the files, so nothing a build leaves behind is read.
+  const tracked = ext =>
+    cp
+      .spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 })
+      .stdout.split('\n')
+      .filter(f => ext.test(f) && !/^(site|docs|node_modules|third-party)\//.test(f));
+  // the page sources that tools/build-pages.js builds into one file: the built file only repeats them
+  const built = require(path.join(root, 'tools', 'build-pages.js'))
+    .PAGES.filter(p => p[0] !== p[1])
+    .map(p => p[1]);
+  const styles = f => {
+    const t = fs.readFileSync(path.join(root, f), 'utf8');
+    return (/\.html$/.test(f) ? (t.match(/<style[^>]*>[\s\S]*?<\/style>/g) || []).join('\n') : t).replace(/\/\*[\s\S]*?\*\//g, '');
+  };
+  const cssFiles = tracked(/\.(css|html)$/).filter(f => built.indexOf(f) < 0 && !/preview|\.min\./.test(f));
+  // flex "gap" is ignored before Chromium 84: in every stylesheet, card and add-on page, not only the launcher's and the manager's
+  const gaps = [];
+  for (const f of cssFiles) {
+    const css = styles(f),
+      re = /([^{}]+)\{([^{}]*)\}/g;
+    let m;
+    while ((m = re.exec(css)))
+      if (/display:\s*(inline-)?flex/.test(m[2]) && /(^|[;\s])(row-|column-)?gap\s*:/.test(m[2]))
+        gaps.push(f + ': ' + m[1].trim().split('\n').pop());
+  }
+  ok(!gaps.length, 'no flex container in any stylesheet uses gap' + (gaps.length ? ':\n  ' + gaps.join('\n  ') : ''));
+  // only transform and opacity animate (the GPU is weak): a transition or keyframes that names another property is a violation. The
+  // ones below were there when this check was written; each is a place to fix, and the check fails when one is gone, so the list
+  // only gets shorter.
+  const KNOWN = [
+    'app/src/css/home.css: transition background-color',
+    'app/src/css/home.css: transition background-color',
+    'manager/src/css/manager.css: transition background',
+    'notify/app/index.html: transition color',
+    'notify/app/index.html: transition color',
+    'notify/app/index.html: transition height',
+    'notify/app/index.html: transition stroke-dashoffset',
+    'notify/app/index.html: transition width',
+  ];
+  const animated = [];
+  for (const f of cssFiles) {
+    const css = styles(f);
+    let m;
+    const tr = /(?:^|[;{\s])transition(?:-property)?\s*:\s*([^;}]+)/g;
+    while ((m = tr.exec(css)))
+      m[1]
+        .split(/,(?![^(]*\))/)
+        .map(x => x.trim().split(/\s+/)[0])
+        .filter(p => p && !/^(transform|-webkit-transform|opacity|none|inherit|initial|unset|all-none|[\d.]+m?s|ease|linear)/.test(p))
+        .forEach(p => animated.push(f + ': transition ' + p));
+    const kf = /@(?:-webkit-)?keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}/g;
+    while ((m = kf.exec(css))) {
+      const props = {};
+      m[2].replace(/\{([^{}]*)\}/g, (_, b) => b.split(';').forEach(d => (props[d.split(':')[0].trim()] = 1)));
+      for (const p of Object.keys(props))
+        if (p && !/^(-webkit-)?transform$|^opacity$/.test(p)) animated.push(f + ': keyframes ' + m[1] + ' ' + p);
+    }
+  }
+  const news = animated.filter(a => KNOWN.indexOf(a) < 0),
+    gone = KNOWN.filter(a => animated.filter(x => x === a).length < KNOWN.filter(x => x === a).length);
+  ok(!news.length, 'only transform and opacity animate, nothing new' + (news.length ? ':\n  ' + news.join('\n  ') : ''));
+  ok(
+    !gone.length,
+    'every known exception to that is still there (remove a fixed one from the list)' + (gone.length ? ':\n  ' + gone.join('\n  ') : '')
+  );
+  // ES5 in every script a page loads on its own: the built pages are parsed by pages.test.js, but a card's or a drawer's script is
+  // not part of one
+  const acorn = require(path.join(root, 'tools', 'vendor', 'acorn.js'));
+  const standalone = tracked(/\.js$/).filter(f => /(^|\/)(src\/js|cards)\//.test(f) || /^(notify|screensaver)\//.test(f));
+  ok(standalone.length > 20, 'the browser scripts are found (' + standalone.length + ')');
+  for (const f of standalone) {
+    let err = '';
+    try {
+      acorn.parse(fs.readFileSync(path.join(root, f), 'utf8'), { ecmaVersion: 5 });
+    } catch (e) {
+      err = e.message;
+    }
+    ok(!err, 'the browser script ' + f + ' is ES5' + (err ? ': ' + err : ''));
+  }
 });
