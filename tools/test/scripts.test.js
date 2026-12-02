@@ -280,6 +280,20 @@ run(async () => {
     'the boot script mounts the stand-in first when an earlier boot found the way, before the service and any Node.js step, ' +
       'and not after an update of the launcher (then the slow way stages it first)'
   );
+  // the same fast start on the mount way (flutter and web Home): under the same conditions stage-home.sh and tvprofile.js are
+  // skipped, and the slow way still runs them and writes home-takeover again
+  const fastMountWay = bootSh.indexOf('FASTMOUNT=1');
+  ok(
+    fastMountWay > fastMount &&
+      fastMountWay < bootSh.indexOf('nohup node $L/helper.js') &&
+      bootSh.slice(0, fastMountWay).indexOf('node ') < 0 &&
+      /elif \[ "\$method" = mount \] && \[ -f \$L\/home-overlay\/appinfo\.json \]/.test(bootSh) &&
+      /\[ -n "\$FASTMOUNT" \] \|\| sh \$L\/stage-home\.sh/.test(bootSh) &&
+      /\[ -n "\$FAST\$FASTMOUNT" \] \|\| method=\$\(node \$L\/tvprofile\.js get homeTakeover/.test(bootSh) &&
+      /if \[ -z "\$FAST\$FASTMOUNT" \]; then\n(.*\n){1,6}.*echo "\$method \$EXE" > \$TAKEOVER/.test(bootSh),
+    'on the mount way the boot script skips staging and tvprofile.js when an earlier boot found the way and the launcher is staged ' +
+      'as it is; otherwise the slow way stages it and writes home-takeover'
+  );
   // the mount way without a sam restart also stops a native Home's own program (/usr/bin/com.webos.app.home {...} on webOS 5),
   // which the "-i" pattern misses: left running it takes Home launches and the launcher does not open
   const rescanPart = bootSh.slice(bootSh.indexOf('sh $L/rescan-home.sh; then'), bootSh.indexOf('restarting sam so it reads'));
