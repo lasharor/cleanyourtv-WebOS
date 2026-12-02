@@ -41,6 +41,42 @@ function redact(t) {
     .replace(/("(?:token|key|password|pass|secret|apikey)"\s*:\s*")[^"]*"/gi, '$1…"');
 }
 
+// ---- power-off diagnostics (issue 302) ----
+// With CleanYourTV as Home, a remote power-off ended in "tvpowerd: Active -> Reboot (rebootByFault)" on one TV instead of Suspend.
+// These lines show what tvpowerd logged, what the TV says now, how many LG jails carry the Home mount, and the criu flag. Read-only.
+// Where a jail's name is shown, it is the name of one of its processes (/proc/<pid>/comm), never a path or a user's data.
+// The mount-namespace layout was not checked on a real TV: the section says "(none found)" rather than guess.
+const JAILS_SH =
+  'host=$(readlink /proc/1/ns/mnt 2>/dev/null); seen=" "; n=0; names=""; ' +
+  'for f in /proc/[0-9]*/mountinfo; do p=${f#/proc/}; p=${p%/mountinfo}; ns=$(readlink /proc/$p/ns/mnt 2>/dev/null) || continue; ' +
+  '[ "$ns" = "$host" ] && continue; case "$seen" in *" $ns "*) continue;; esac; seen="$seen$ns "; ' +
+  "awk '$5 ~ /com\\.webos\\.app\\.home$/ && $4 ~ /cleanyourtv/ {f=1} END{exit !f}' $f 2>/dev/null && " +
+  '{ n=$((n+1)); names="$names $(cat /proc/$p/comm 2>/dev/null)"; }; done; echo "jails with the Home mount: $n"; ' +
+  'if [ $n -gt 0 ]; then echo "named by a process in each:$names"; fi';
+
+function powerOff(deps) {
+  const d = Object.assign({ sh, read, luna: luna.sync, syslog: P.SYSLOG, tvJson: P.TV }, deps);
+  const o = [];
+  // tvpowerd's own words: the last state changes with the reason
+  const log = d
+    .read(d.syslog)
+    .split('\n')
+    .filter(l => /tvpowerd/.test(l) && /NL_POWER_STATE|PowerOffReason|rebootByFault/.test(l));
+  o.push('tvpowerd, last power state changes (old, new, PowerOffReason):');
+  o.push(log.length ? log.slice(-8).join('\n') : '(none found in the system log)');
+  const ps = String(d.luna('luna://com.webos.service.tvpower/power/getPowerState', {}, { wait: 4000 }) || '');
+  const st = /"state"\s*:\s*"([^"]*)"/.exec(ps),
+    why = /"processing"\s*:\s*"([^"]*)"/.exec(ps);
+  o.push('power state now: ' + (st ? st[1] + (why ? ' (' + why[1] + ')' : '') : '(no answer)'));
+  o.push(String(d.sh(JAILS_SH, 15000) || '').trim() || 'jails with the Home mount: (could not be read)');
+  let criu = '(unknown)';
+  try {
+    criu = String(!!JSON.parse(d.read(d.tvJson)).criu);
+  } catch (_) {}
+  o.push('criu (tvprofile): ' + criu);
+  return o.join('\n');
+}
+
 function report() {
   const o = [];
   const sec = (title, body) => o.push('\n===== ' + title + ' =====\n' + String(body).trim());
@@ -121,6 +157,7 @@ function report() {
         .slice(0, 8)
         .join('\n')
   );
+  sec('Power-off (issue 302: remote power off ends in a reboot)', powerOff());
   sec('Service status', sh('curl -s -m 3 http://127.0.0.1:8765/api/manager/status 2>&1').slice(0, 2500) || '(service not answering)');
   sec('Setup log (' + SETUPLOG + ')', read(SETUPLOG, 150));
   sec('Service log saved at the last rollback', read(SETUPLOG + '.service', 80));
@@ -228,4 +265,4 @@ if (require.main === module) {
   if (process.argv[2] === '--print') process.stdout.write(report());
   else main();
 }
-module.exports = { report, redact };
+module.exports = { report, redact, powerOff, JAILS_SH };
