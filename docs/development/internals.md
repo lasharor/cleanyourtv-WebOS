@@ -84,7 +84,10 @@ card are small and stay single files.
       file is newer than LG's Home as it came, `tvprofile.js` and `home-method` and the launcher is staged as it is (no file in `app/`
       newer than `home-overlay.staged`, which `stage-home.sh` touches, so after an update of the launcher the slow way stages it first), the stand-in is mounted
       as the first step, before the service and the five Node.js starts of the steps above, so the Home key opens LG's Home for a
-      shorter time after a boot (issue 125); the rest follows as before. `stage-home.sh` copies only the launcher files that
+      shorter time after a boot (issue 125); the rest follows as before. The mount way does the same with `home-takeover` holding
+      `mount`: under the same conditions (and with `home-overlay/appinfo.json` in place) `stage-home.sh` and `tvprofile.js` are
+      skipped and the launcher is mounted and read at once, about 2 seconds sooner on the tested TV; the boot log says `mounting
+      without staging` then. `stage-home.sh` copies only the launcher files that
       changed, so a boot does not write the launcher (with the photos of the seasons, several MB) again while the TV is still busy. The boot log says `known from an earlier boot` then, and its
       first line `boot script started` shows when the Homebrew Channel ran the script.
       LG's app manager restarts when the TV goes to standby (the remote's power key with Quick Start on). The new one does not know
