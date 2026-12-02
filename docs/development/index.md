@@ -80,3 +80,4 @@ welcome too: `firmware`, optionally `sdk`, `homeType`, `status` and a `note`.
 
 Every push to `dev` publishes the [dev build](../managing.md#dev-builds) that people can install from the manager app.
 See [Testing and CI](testing.md).
+Before a release that changes Live TV, a person with a TV works through the [real-TV checklist for Live TV](live-tv-real-tv-checklist.md).
