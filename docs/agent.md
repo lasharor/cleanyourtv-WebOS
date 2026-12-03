@@ -111,7 +111,8 @@ curl -X POST localhost:8765/api/mcp \
 ```
 
 `tools/list` answers `{tools: [{name, description, inputSchema}]}`; a destructive tool also has `annotations: {destructiveHint: true}`.
-`tools/call` answers `{content: [{type: "text", text}], isError}`. The arguments are checked against the tool's `inputSchema` first, and keys it does not declare are dropped before the tool runs. A
+`tools/call` answers `{content: [{type: "text", text}], isError}`. The arguments are checked against the tool's `inputSchema` first, and keys it does not declare are dropped before the tool runs;
+an `integer` must be a whole number, and a key named `__proto__`, `constructor` or `prototype` is refused, since those name no argument. A
 destructive tool is refused here (`isError: true`): only the voice assistant runs it, after you said yes on the TV.
 
 Like the rest of the service API, the endpoint answers on `127.0.0.1` only: programs on the TV can use it. For an agent on another
@@ -178,8 +179,10 @@ so.
 - It speaks MCP over HTTP (Streamable HTTP, every reply is JSON, no event stream).
 - Tools that turn something off or delete something are never run from the network; only your spoken yes on the TV runs them.
 - A request from a web page (it carries an `Origin`) is refused. Ten wrong codes or tokens lock an address out for ten minutes; a code may be
-  tried five times a minute per address, and eight wrong codes take it off. At most 60 requests a minute. It is plain HTTP, so use it on
-  a network you trust. See [Security](security.md#mcp-on-the-network).
+  tried five times a minute per address, and eight wrong codes take it off. At most 60 requests a minute, counted per address: agents
+  behind the same address share the 60. The service log notes each agent that pairs, is refused or disconnects, with its name and
+  address (never a token, a hash or a code). It is plain HTTP, so use it on a network you trust. See
+  [Security](security.md#mcp-on-the-network).
 
 ## Signing tools: the agent add-on
 

@@ -418,6 +418,36 @@ run(async () => {
   ls = JSON.parse((await mod.tools.call('agent', { action: 'list_sources' })).content[0].text);
   ok(ls.filter(x => x.source === 'app:com.example.demo')[0].approved === false, 'and list_sources says it is not approved now');
 
+  // ---- the argument filter of the MCP surface (helper/toolhub.js): a tool only ever gets what its inputSchema declares ----
+  // checkArgs and declaredArgs are the filter both callers use (toolhub.call for /api/mcp and the network port, answers.js for the
+  // voice assistant), so a key that got past them reached every tool.
+  {
+    const th = req('toolhub');
+    const schema = { type: 'object', properties: { action: { type: 'string', enum: ['on'] }, count: { type: 'integer' } } };
+    const smuggled = JSON.parse('{"count":2,"__proto__":{"evil":"yes"}}');
+    const kept = th.declaredArgs(schema, smuggled);
+    ok(
+      Object.keys(kept).join() === 'count' && kept.evil === undefined && Object.getPrototypeOf(kept) === Object.prototype,
+      'an undeclared key is dropped, also when it is "__proto__"'
+    );
+    // the only way a "__proto__" key got through was a schema that declares one (an add-on may write any name of letters, digits and _),
+    // and the copy then replaced the arguments' prototype instead of setting an argument
+    const declaresProto = { type: 'object', properties: { ['__proto__']: { type: 'object' }, count: { type: 'integer' } } };
+    const proto = th.declaredArgs(declaresProto, JSON.parse('{"count":1,"__proto__":{"evil":"yes"}}'));
+    ok(
+      proto.evil === undefined && Object.getPrototypeOf(proto) === Object.prototype,
+      'a schema that declares "__proto__" cannot replace the arguments\' prototype (no tool sees a property no schema declared)'
+    );
+    ok(
+      /whole number/.test(th.checkArgs(schema, { count: 2.5 })) && th.checkArgs(schema, { count: 2 }) === '',
+      'an integer argument must be a whole number'
+    );
+    ok(
+      /not an argument name/.test(th.checkArgs(declaresProto, JSON.parse('{"__proto__":{"evil":"yes"}}'))),
+      'and such a key is refused outright, not read through the prototype'
+    );
+  }
+
   // ---- the manifest ----
   const addons = req('addons');
   const man = JSON.parse(fs.readFileSync(path.join(root, 'addons', 'catalog', 'agent', 'addon.json'), 'utf8'));
