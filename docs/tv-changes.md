@@ -54,13 +54,15 @@ uninstall. Optional features contact other services only when you switch them on
       setup tries the first way once and writes `home-method` itself, so the next boots use it too; only when that fails as well is
       everything rolled back. TVs where the stand-in works are not touched.
 
-   **TVs with CRIU** (`criu_enabled` in `/proc/cmdline`, `hideHomeFromJails` in `tvprofile.js`) on the mount way: the mount over LG's
-   Home also shows up inside LG's app jails (other mount namespaces), so right after the mount, after the rescan and after a restart of
-   `sam`, `10-cleanyourtv-home` unmounts those copies from inside each jail with `nsenter` (only copies that come from the launcher's
-   folder; a missing `nsenter` is only logged). The file `home-hide-jails` in the service folder remembers the decision for the fast
-   start. `undo-home.sh` unmounts the mount in the TV's own namespace as before and any copy left in a jail, and removes that file.
-   Other TVs are not touched. This is the attempt to fix the reboot at power-off of issue 302; it was **not checked on a real TV**, and
-   whether the jails are the cause is not known.
+   **Power-off with the mount way (issue 302).** `rescan-home.sh` sets the UI language to the bare language for a moment, and LG's AirPlay
+   service (`/usr/palm/applications/airplay/LunaExecutable`) aborts on that change on some TVs (seen on an OLED65G26LA, webOS 25). LG's fault
+   manager keeps the abort as a crash report in `/tmp/var/log/reports/librdx`, and at the next power-off `tvpowerd` runs the recovery of
+   that report, `rebootToSuspend`: the TV reboots (`PowerOffReason: rebootByFault`) instead of suspending, so a power-on after more than
+   about ten seconds in standby is a cold boot (a shorter standby never reaches the suspend). `10-cleanyourtv-home` therefore removes
+   the AirPlay crash report that the rescan caused: only a report of that executable that is newer than the start of the rescan
+   (`/tmp/cleanyourtv-rescan.stamp`), shortly after the rescan, and it writes that to `/tmp/cleanyourtv-boot.log`. Any other crash report
+   stays, so LG's own recovery still works. The Home mount itself, also inside LG's jails, was not the cause: on that TV the standby
+   worked with the mount in place once the report was gone.
 
    When switched on in the manager (off by default: the file `SCREENSAVER-ON`), LG's **screen saver** is replaced as well: in the
    first way, `10-cleanyourtv-home` has `20-cleanyourtv-screensaver` mount the page's folder over

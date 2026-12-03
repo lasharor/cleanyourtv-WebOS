@@ -59,16 +59,6 @@ run(async () => {
     "LG's native Home is taken over by a stand-in for its program (no app manager restart); flutter, web and unknown by the mount"
   );
   ok(
-    tv.decide({ cmdline: 'console=ttyS0 criu_enabled root=/dev/mmcblk0p9' }).hideHomeFromJails === true &&
-      tv.decide({ cmdline: 'console=ttyS0 root=/dev/mmcblk0p9' }).hideHomeFromJails === false &&
-      tv.decide({}).hideHomeFromJails === false &&
-      cp
-        .spawnSync('node', [path.join(helper, 'tvprofile.js'), 'get', 'hideHomeFromJails', '--cmdline', 'a criu_enabled b'])
-        .stdout.toString()
-        .trim() === '1',
-    "the Home mount is taken out of the jails only where the kernel has CRIU (issue 302); other TVs keep today's behaviour"
-  );
-  ok(
     tv.decide({ cmdline: 'console=ttyS0 criu_enabled root=/dev/mmcblk0p9' }).criu === true &&
       tv.decide({ cmdline: 'criu_enabled' }).criu === true &&
       tv.decide({ cmdline: 'console=ttyS0 root=/dev/mmcblk0p9' }).criu === false &&

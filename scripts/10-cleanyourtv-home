@@ -14,24 +14,19 @@ H=/usr/palm/applications/com.webos.app.home
 STANDIN=/tmp/cleanyourtv-home-standin   # holds the path of LG's Home program while the stand-in is mounted over it
 LOG=/tmp/cleanyourtv-boot.log
 up() { cut -d' ' -f1 /proc/uptime; }
-# Issue 302: on a TV where tvprofile.js says hideHomeFromJails (the mount way on a kernel with CRIU) the Home mount must not stay visible
-# inside LG's jails (other mount namespaces). The mount reaches them when it is made, so each copy is unmounted from inside its namespace
-# with nsenter. Read-only for everything else; a missing nsenter or a failed umount is only logged. undo-home.sh does the same on the way back.
-HIDE=$L/home-hide-jails   # present while the profile asked for it (kept for the fast start, which skips tvprofile.js)
-unjail() {
-  [ -f $HIDE ] || return 0
-  command -v nsenter >/dev/null 2>&1 || { echo "$(up) home: nsenter is missing; the jails keep the Home mount" >> $LOG; return 0; }
-  me=$(readlink /proc/$$/ns/mnt 2>/dev/null); seen=" "; n=0
-  for f in /proc/[0-9]*/mountinfo; do
-    p=${f#/proc/}; p=${p%/mountinfo}
-    ns=$(readlink /proc/$p/ns/mnt 2>/dev/null) || continue
-    [ "$ns" = "$me" ] && continue
-    case "$seen" in *" $ns "*) continue ;; esac
-    seen="$seen$ns "
-    awk -v h="$H" '$5 == h && $4 ~ /cleanyourtv/ {f=1} END{exit !f}' $f 2>/dev/null || continue
-    nsenter -t $p -m umount $H 2>/dev/null && n=$((n+1))
-  done
-  [ $n -eq 0 ] || echo "$(up) home: the Home mount removed from $n jail(s)" >> $LOG
+# Issue 302: rescan-home.sh sets the UI language for a moment, and LG's AirPlay service (/usr/palm/applications/airplay/LunaExecutable)
+# aborts on that change (SIGABRT in webOSInfo::onGetSystemSettings, seen on an OLED65G26LA, webOS 25). LG's fault manager keeps the
+# abort as a crash report in /tmp/var/log/reports/librdx, and at the next power-off tvpowerd runs that report's recovery, "rebootToSuspend":
+# it reboots (PowerOffReason rebootByFault) instead of suspending, so every power-on is a cold boot. A takeover without the rescan, or with
+# that report removed, suspends and wakes normally. Only a report that is newer than the stamp (made after the rescan began) and comes from
+# the AirPlay executable is removed; any other crash stays for LG's recovery.
+RDX=/tmp/var/log/reports/librdx
+STAMP=/tmp/cleanyourtv-rescan.stamp
+drop_airplay_crash() {
+  [ -f $STAMP ] && [ -d $RDX ] || return 0
+  find $RDX -type f -newer $STAMP -name 'RDXDErr2_LunaExecutable*' -exec sh -c '
+    zcat "$1" 2>/dev/null | grep -q "^Cmdline: /usr/palm/applications/airplay/LunaExecutable" && rm -f "$1" && echo "$(cut -d" " -f1 /proc/uptime) home: the AirPlay crash report that the language change caused was removed, so power-off suspends" >> "$2"
+  ' _ {} "$LOG" \;
 }
 replaced() { grep -q " $H " /proc/mounts || { [ -f $STANDIN ] && grep -q " $(cat $STANDIN) " /proc/mounts; }; }
 # At boot the Homebrew Channel runs init.d one script after another and clears its failsafe flag only once all of them have ended
@@ -112,11 +107,6 @@ if [ -z "$FAST$FASTMOUNT" ]; then
   [ "$method" = standin ] && [ -z "$EXE" ] && { echo "$(up) home: LG's Home program not found; using the mount and a sam restart" >> $LOG; method=mount; }
   # for the fast start of the next boot
   [ -n "$method" ] && echo "$method $EXE" > $TAKEOVER
-  if [ "$method" = mount ] && [ "$(node $L/tvprofile.js get hideHomeFromJails --cmdline "$(cat /proc/cmdline 2>/dev/null)" 2>/dev/null)" = 1 ]; then
-    : > $HIDE
-  else
-    rm -f $HIDE
-  fi
 fi
 
 if [ "$method" = standin ]; then
@@ -170,9 +160,9 @@ else
   # the screen saver, when switched on in the manager (off by default): its folder too, so the one rescan or restart reads both
   [ -e $L/SCREENSAVER-ON ] && sh $L/20-cleanyourtv-screensaver prepare </dev/null
   mount --bind $L/home-overlay $H || { echo "$(up) home: the mount over $H failed" >> $LOG; exit 1; }
-  unjail
   # First without a restart: rescan-home.sh has sam read the app folders again (a moment of another UI language). The picture of an
   # HDMI input stays, so this also runs when the TV started on an input. A file home-rescan-off in the service folder skips it.
+  : > $STAMP
   if [ ! -e $L/home-rescan-off ] && sh $L/rescan-home.sh; then
     echo "$(up) home: the launcher is mounted over LG's Home and the app manager read it without a restart" >> $LOG
     (
@@ -193,7 +183,7 @@ else
         *'"appId": ""'*|*com.webos.app.home*|"") luna_send -n 1 -w 10000 -f luna://com.webos.applicationManager/launch '{"id":"com.webos.app.home"}' ;;
       esac
       # from here on only LG's own Home program: the launcher runs in webapp-mgr now
-      for i in 1 2 3; do sleep 5; stop_lg_home; unjail; done
+      for i in 1 2 3; do sleep 5; stop_lg_home; drop_airplay_crash; done
     ) </dev/null >/dev/null 2>&1 &
     exit 0
   fi
@@ -201,7 +191,6 @@ else
   (sleep 3; pkill -9 -f /usr/palm/applications/airplay/LunaExecutable) </dev/null >/dev/null 2>&1 &
   systemctl restart sam
   echo "$(up) home: sam restarted" >> $LOG
-  unjail
   # After the sam restart nothing is in the foreground (black screen). Once sam is back, start Home again
   # unless the user already went somewhere else (e.g. an HDMI input).
   (
