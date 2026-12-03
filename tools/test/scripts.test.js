@@ -313,6 +313,39 @@ run(async () => {
     'from init.d the boot script runs in the background and ends at once; a boot that went down during the takeover leaves ' +
       'boot-unfinished, and the next boot starts only the service and keeps LG Home once'
   );
+  // the guard itself, run as the boot script runs it from init.d ($0 is the init.d path): a normal boot writes boot-unfinished and
+  // removes it when the script ends; a boot that finds it removes it and skips the takeover once; a hang-up removes it too
+  const gStart = bootSh.indexOf('GUARD=$L/boot-unfinished'),
+    gEnd = bootSh.indexOf('esac', gStart) + 4;
+  ok(gStart > 0 && gEnd > gStart, 'the boot guard block is found in the boot script');
+  const guardL = fs.mkdtempSync(path.join(tmp, 'guard-')),
+    guardState = path.join(guardL, 'boot-unfinished'),
+    guardRun = tail =>
+      cp.spawnSync(
+        'sh',
+        [
+          '-c',
+          'L=' + guardL + '; LOG=' + guardL + '/log; up() { echo 1; }; ' + bootSh.slice(gStart, gEnd) + '\n' + tail,
+          '/var/lib/webosbrew/init.d/10-cleanyourtv-home',
+        ],
+        { encoding: 'utf8', env: Object.assign({}, process.env, { CYTV_BOOT_BG: '1' }) }
+      );
+  const guardShow = 'echo "skip=$SKIP guard=$([ -e $GUARD ] && echo yes || echo no)"';
+  let g = guardRun(guardShow);
+  ok(
+    /skip= guard=yes/.test(g.stdout) && !fs.existsSync(guardState),
+    'a normal boot writes boot-unfinished and removes it when the script ends'
+  );
+  fs.writeFileSync(guardState, '');
+  g = guardRun(guardShow);
+  ok(
+    /skip=1 guard=no/.test(g.stdout) &&
+      /LG's Home this time/.test(fs.readFileSync(path.join(guardL, 'log'), 'utf8')) &&
+      !fs.existsSync(guardState),
+    'a boot that finds boot-unfinished removes it and skips the takeover once'
+  );
+  guardRun('kill -HUP $$; sleep 1');
+  ok(!fs.existsSync(guardState), 'a hang-up while the script runs removes boot-unfinished');
   // the mount way without a sam restart also stops a native Home's own program (/usr/bin/com.webos.app.home {...} on webOS 5),
   // which the "-i" pattern misses: left running it takes Home launches and the launcher does not open
   const rescanPart = bootSh.slice(bootSh.indexOf('sh $L/rescan-home.sh; then'), bootSh.indexOf('restarting sam so it reads'));
