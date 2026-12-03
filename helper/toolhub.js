@@ -22,6 +22,9 @@ const MAX_BODY = 64 * 1024,
   PER_MINUTE = 60;
 const PAGE_MS = 10 * 60 * 1000; // how long the page behind the QR code works
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+// a key that would replace the arguments object's prototype instead of adding an argument: JSON.parse makes it an own key, so copying it
+// with obj[key] = value would give the arguments a whole new set of properties that no schema declared (and that checkArgs cannot see)
+const PROTOTYPE_KEYS = ['__proto__', 'constructor', 'prototype'];
 const OFF_TEXT = ' is turned off on the TV (CleanYourTV manager: Features > AI agents (MCP) > Tools). Tell the user if they want it.';
 
 // only the arguments a tool's inputSchema declares (an extra key a model or an agent sends is dropped, so no tool gets what it did not
@@ -30,8 +33,12 @@ function declaredArgs(schema, args) {
   const props = schema && schema.properties;
   if (!args || typeof args !== 'object' || Array.isArray(args)) return args;
   if (!props || typeof props !== 'object' || schema.additionalProperties === true) return args;
+  /** @type {Record<string, any>} */
   const out = {};
-  for (const k of Object.keys(args)) if (Object.prototype.hasOwnProperty.call(props, k)) out[k] = args[k];
+  for (const k of Object.keys(args)) {
+    if (PROTOTYPE_KEYS.indexOf(k) >= 0) continue;
+    if (Object.prototype.hasOwnProperty.call(props, k)) out[k] = args[k];
+  }
   return out;
 }
 
@@ -42,11 +49,16 @@ function checkArgs(schema, args) {
     req = (schema && Array.isArray(schema.required) && schema.required) || [];
   for (const k of req) if (args[k] === undefined || args[k] === null) return k + ' is required';
   for (const k of Object.keys(args)) {
+    if (PROTOTYPE_KEYS.indexOf(k) >= 0) return k + ' is not an argument name';
     const p = props[k],
       v = args[k];
     if (!p || typeof p !== 'object') continue;
     if (p.type === 'string' && typeof v !== 'string') return k + ' must be text';
-    if ((p.type === 'number' || p.type === 'integer') && (typeof v !== 'number' || !isFinite(v))) return k + ' must be a number';
+    if (p.type === 'number' && (typeof v !== 'number' || !isFinite(v))) return k + ' must be a number';
+    if (p.type === 'integer') {
+      if (typeof v !== 'number' || !isFinite(v)) return k + ' must be a number';
+      if (Math.floor(v) !== v) return k + ' must be a whole number';
+    }
     if (p.type === 'boolean' && typeof v !== 'boolean') return k + ' must be true or false';
     if (Array.isArray(p.enum) && p.enum.indexOf(v) < 0) return k + ' must be one of ' + p.enum.join(', ');
   }
