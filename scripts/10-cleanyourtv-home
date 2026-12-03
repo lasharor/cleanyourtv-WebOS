@@ -15,6 +15,30 @@ STANDIN=/tmp/cleanyourtv-home-standin   # holds the path of LG's Home program wh
 LOG=/tmp/cleanyourtv-boot.log
 up() { cut -d' ' -f1 /proc/uptime; }
 replaced() { grep -q " $H " /proc/mounts || { [ -f $STANDIN ] && grep -q " $(cat $STANDIN) " /proc/mounts; }; }
+# At boot the Homebrew Channel runs init.d one script after another and clears its failsafe flag only once all of them have ended
+# (and 10 s more); a TV that goes off while that flag is set starts the next time in failsafe mode (no boot scripts, a prompt to
+# reboot). The takeover takes seconds, and after LG's maintenance reboot in standby (PowerOnReason rebootByARRegular) the TV goes
+# back to standby about 60 s after it started, sometimes fully off. So, run from init.d, this script starts itself again in the
+# background and ends at once. boot-unfinished then stands in for the failsafe for the takeover: it is there while a boot runs the
+# script and removed when the script ends, so a boot that went down in the middle of it gives LG's Home once (the service still runs).
+GUARD=$L/boot-unfinished
+SKIP=""
+case "$0" in
+  /var/lib/webosbrew/init.d/*)
+    if [ -z "$CYTV_BOOT_BG" ]; then
+      (CYTV_BOOT_BG=1 sh "$0" "$@" </dev/null >/dev/null 2>&1 &)
+      exit 0
+    fi
+    if [ -e $GUARD ]; then
+      rm -f $GUARD
+      SKIP=1
+      echo "$(up) home: the last boot ended before this script did; LG's Home this time, the next boot takes over again" >> $LOG
+    else
+      : > $GUARD
+      trap 'rm -f $GUARD' EXIT
+      trap 'rm -f $GUARD; exit 1' TERM INT
+    fi ;;
+esac
 echo "$(up) home: boot script started${1:+ ($1)}" >> $LOG
 TAKEOVER=$L/home-takeover   # "<method> <LG's Home program>", worked out at an earlier boot (below)
 # Fast start on the native Home (issue 125): until the stand-in is mounted, the Home key opens LG's Home, and the steps before the
@@ -24,7 +48,7 @@ TAKEOVER=$L/home-takeover   # "<method> <LG's Home program>", worked out at an e
 # stand-in is mounted first, before the service starts; the rest follows as before.
 FAST=""
 FASTMOUNT=""
-if [ ! -e $L/DISABLE ] && [ -f $TAKEOVER ] && [ -f $L/wam-launch.json ] && [ -f $L/home-overlay/index.html ] && [ -f $L/home-overlay.staged ] && ! replaced \
+if [ -z "$SKIP" ] && [ ! -e $L/DISABLE ] && [ -f $TAKEOVER ] && [ -f $L/wam-launch.json ] && [ -f $L/home-overlay/index.html ] && [ -f $L/home-overlay.staged ] && ! replaced \
   && [ $TAKEOVER -nt $L/backup/home-appinfo.orig.json ] && [ $TAKEOVER -nt $L/tvprofile.js ] \
   && { [ ! -f $L/home-method ] || [ $TAKEOVER -nt $L/home-method ]; } \
   && [ -z "$(find $L/app -newer $L/home-overlay.staged 2>/dev/null | head -n 1)" ]; then
@@ -52,6 +76,7 @@ pgrep -f "[c]leanyourtv/watchdog.sh" >/dev/null || (sh $L/watchdog.sh </dev/null
 # a UI language that rescan-home.sh changed for a moment and could not put back (the TV lost power in between)
 [ -s $L/locale-ui.restore ] && sh $L/rescan-home.sh restore </dev/null
 [ -e $L/DISABLE ] && exit 0   # LG's Home is selected: only the service runs (manager, Input key picker)
+[ -n "$SKIP" ] && exit 0      # the last boot went down during the takeover (above): LG's Home until the next boot
 [ -n "$FASTMOUNT" ] || sh $L/stage-home.sh
 if [ -z "$FAST" ] && replaced; then
   # already replaced (an update): the served files were refreshed in place; reload Home unless asked not to ($1 = keep)

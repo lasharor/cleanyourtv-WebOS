@@ -294,6 +294,25 @@ run(async () => {
     'on the mount way the boot script skips staging and tvprofile.js when an earlier boot found the way and the launcher is staged ' +
       'as it is; otherwise the slow way stages it and writes home-takeover'
   );
+  // run from init.d the boot script starts itself again in the background and ends at once, so the Homebrew Channel clears its
+  // failsafe flag before the TV can go back to standby after LG's maintenance reboot; boot-unfinished stands in for the failsafe
+  // (a boot that went down during the takeover gives LG's Home once), and bootstrap.sh's own runs stay in the foreground
+  const bgStart = bootSh.indexOf('(CYTV_BOOT_BG=1 sh "$0" "$@" </dev/null >/dev/null 2>&1 &)');
+  ok(
+    bgStart > 0 &&
+      bgStart < fastMount &&
+      bgStart < bootSh.indexOf('nohup node $L/helper.js') &&
+      /case "\$0" in\n {2}\/var\/lib\/webosbrew\/init\.d\/\*\)\n {4}if \[ -z "\$CYTV_BOOT_BG" \]; then/.test(bootSh) &&
+      /\(CYTV_BOOT_BG=1 [^\n]*&\)\n {6}exit 0/.test(bootSh) &&
+      /if \[ -e \$GUARD \]; then\n {6}rm -f \$GUARD\n {6}SKIP=1/.test(bootSh) &&
+      /: > \$GUARD\n {6}trap 'rm -f \$GUARD' EXIT/.test(bootSh) &&
+      /if \[ -z "\$SKIP" \] && \[ ! -e \$L\/DISABLE \]/.test(bootSh) &&
+      /\[ -n "\$SKIP" \] && exit 0/.test(bootSh) &&
+      bootSh.indexOf('[ -n "$SKIP" ] && exit 0') > bootSh.indexOf('nohup node $L/helper.js') &&
+      bootSh.indexOf('[ -n "$SKIP" ] && exit 0') < bootSh.indexOf('sh $L/stage-home.sh'),
+    'from init.d the boot script runs in the background and ends at once; a boot that went down during the takeover leaves ' +
+      'boot-unfinished, and the next boot starts only the service and keeps LG Home once'
+  );
   // the mount way without a sam restart also stops a native Home's own program (/usr/bin/com.webos.app.home {...} on webOS 5),
   // which the "-i" pattern misses: left running it takes Home launches and the launcher does not open
   const rescanPart = bootSh.slice(bootSh.indexOf('sh $L/rescan-home.sh; then'), bootSh.indexOf('restarting sam so it reads'));

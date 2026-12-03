@@ -53,7 +53,12 @@ card are small and stay single files.
 
 ## How the launcher becomes Home
 
-1. `10-cleanyourtv-home` runs at boot and starts the service.
+1. `10-cleanyourtv-home` runs at boot and starts the service. Run from `init.d` it starts itself again in the background and ends at
+   once: the Homebrew Channel clears its failsafe flag only when every boot script has ended (and 10 s more), and after LG's maintenance
+   reboot in standby (`PowerOnReason` `rebootByARRegular`) the TV goes back to standby about 60 s after it started, sometimes fully off,
+   so a slow boot script made the next start a failsafe one. `boot-unfinished` in the service folder stands in for the failsafe for the
+   takeover: it exists while a boot runs the script, and a boot that finds it (the TV went down in the middle) starts only the service
+   and keeps LG's Home until the next boot. `bootstrap.sh` runs the script in the foreground as before.
 2. `stage-home.sh` builds a directory holding the launcher plus an `appinfo.json` derived from this TV's own stock Home (saved in
    `backup/home-appinfo.orig.json` the first time), switched to the web type.
 3. `tvprofile.js` decides the way from the stock Home's kind (`homeTakeover`):
