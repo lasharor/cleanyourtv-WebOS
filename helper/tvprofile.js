@@ -37,6 +37,10 @@
 //                  starting their program. LG's native Home is then never started from the program the stand-in replaces, so the stand-in
 //                  does not run (55UR78006LK, issue 72; OLED55BX3LB, issue 84). Not used to choose the way: other TVs with CRIU may run the
 //                  stand-in fine. The setup tries the stand-in first and, when the launcher does not come up, the mount way (bootstrap.sh).
+//   hideHomeFromJails  the Home mount (the mount way) is taken out of LG's jails again right after it is made (issue 302): on an
+//                  OLED55B23LA (webOS 25, CRIU) the remote's power-off ended in rebootByFault with the mount over LG's Home, and the mount
+//                  showed up in nine jails. Only a guess that this is the cause; asked only where the way is 'mount' and the kernel has CRIU,
+//                  so other TVs keep today's behaviour. scripts/10-cleanyourtv-home (unjail) and undo-home.sh.
 //   wakeRefocus    the launcher may ask the service to give it the remote back after a wake (POST /api/refocus, picker.makeRefocus):
 //                  on webOS 26 (SDK 11) the compositor sends Home no keyboard after its relaunch by the boot manager and the remote does
 //                  nothing until Back is held (OLED65C54LA, 43.21.77). Seen only on SDK 11; newer ones are assumed to work the same way.
@@ -95,6 +99,7 @@ function decide(facts, compat) {
             : '',
     criu: /(^|\s)criu_enabled(\s|=|$)/.test(String(f.cmdline || '')),
     homeTakeover: /^com\.webos\.app\.home native$/.test(homeKind) ? 'standin' : 'mount',
+    hideHomeFromJails: /(^|\s)criu_enabled(\s|=|$)/.test(String(f.cmdline || '')),
     hdmiPlane: major === 6 && /^com\.webos\.app\.home native$/.test(homeKind),
     wakeRefocus: major >= 11,
     saverTakeover: /^com\.webos\.app\.screensaver native$/.test(String(f.saver || '')) ? 'none' : 'mount',

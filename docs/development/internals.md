@@ -107,6 +107,10 @@ card are small and stay single files.
       `bootstrap.sh verify` does the same once: when the launcher does not come up after a stand-in setup (a TV with CRIU never runs
       the stand-in, issues 72 and 84; `criu` in `tvprofile.js` records it but does not decide), it writes `home-method` `mount`, runs the boot
       script again and checks again; the rollback removes the file only if the setup wrote it.
+   On a TV with CRIU (`hideHomeFromJails`) the mount way also runs `unjail` (in `10-cleanyourtv-home`) after the mount, after the rescan and
+   after a `sam` restart: for every other mount namespace whose `mountinfo` has the Home mount from `cleanyourtv`, `nsenter -t <pid> -m umount`
+   removes the copy (issue 302; `home-hide-jails` keeps the decision for the fast start, which skips `tvprofile.js`; no `nsenter`: logged only).
+   `undo-home.sh` does the same for any copy left. Not checked on a real TV.
 4. A **watchdog** (`watchdog.sh`, one per boot, started by the boot script also while LG's Home is selected) asks the service every 10
    seconds. When the service has stopped, it starts it again (also while LG's Home is back after a fallback, but not while
    `bootstrap.sh` runs), notes that in `/tmp/cleanyourtv-boot.log` and adds the log of the run that ended to

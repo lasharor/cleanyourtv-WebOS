@@ -40,6 +40,20 @@ if ! grep -q ' /usr/palm/applications/com.webos.app.home ' /proc/mounts; then
   exit 0
 fi
 for m in $(awk '$2 ~ /applications\/com.webos.app.home$/ {print $2}' /proc/mounts | sort -r); do umount $m 2>/dev/null; done
+# copies of the mount inside LG's jails (issue 302; 10-cleanyourtv-home removes them at boot, this catches any that came back)
+if command -v nsenter >/dev/null 2>&1; then
+  me=$(readlink /proc/$$/ns/mnt 2>/dev/null); seen=" "
+  for f in /proc/[0-9]*/mountinfo; do
+    p=${f#/proc/}; p=${p%/mountinfo}
+    ns=$(readlink /proc/$p/ns/mnt 2>/dev/null) || continue
+    [ "$ns" = "$me" ] && continue
+    case "$seen" in *" $ns "*) continue ;; esac
+    seen="$seen$ns "
+    awk '$5 ~ /applications\/com.webos.app.home$/ && $4 ~ /cleanyourtv/ {f=1} END{exit !f}' $f 2>/dev/null || continue
+    nsenter -t $p -m umount /usr/palm/applications/com.webos.app.home 2>/dev/null
+  done
+fi
+rm -f $L/home-hide-jails
 # an airplay child of sam makes the stop wait ~90 s; kill it once the stop has begun
 (sleep 3; pkill -9 -f /usr/palm/applications/airplay/LunaExecutable) </dev/null >/dev/null 2>&1 &
 systemctl restart sam

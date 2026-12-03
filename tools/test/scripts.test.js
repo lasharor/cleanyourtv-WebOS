@@ -294,6 +294,29 @@ run(async () => {
     'on the mount way the boot script skips staging and tvprofile.js when an earlier boot found the way and the launcher is staged ' +
       'as it is; otherwise the slow way stages it and writes home-takeover'
   );
+  // issue 302: where tvprofile.js asks (CRIU), the copies of the Home mount inside LG's jails are unmounted right after the mount
+  // and again after the rescan or the sam restart; the flag file survives for the fast start, and undo-home.sh removes any copy left
+  const undoSh = fs.readFileSync(path.join(root, 'scripts', 'undo-home.sh'), 'utf8');
+  ok(
+    /hideHomeFromJails --cmdline/.test(bootSh) &&
+      /if \[ "\$method" = mount \] && \[ "\$\(node \$L\/tvprofile\.js get hideHomeFromJails/.test(bootSh) &&
+      /: > \$HIDE\n\s*else\n\s*rm -f \$HIDE/.test(bootSh) &&
+      /\[ -f \$HIDE \] \|\| return 0/.test(bootSh) &&
+      /nsenter -t \$p -m umount \$H/.test(bootSh) &&
+      /\$4 ~ \/cleanyourtv\//.test(bootSh) &&
+      /mount --bind \$L\/home-overlay \$H \|\|[^\n]*\n\s*unjail\n/.test(bootSh) &&
+      /stop_lg_home; unjail; done/.test(bootSh) &&
+      /sam restarted" >> \$LOG\n\s*unjail\n/.test(bootSh),
+    'the boot script takes the Home mount out of the jails only when tvprofile.js says so, after the mount, the rescan and the sam restart'
+  );
+  ok(
+    /nsenter -t \$p -m umount \/usr\/palm\/applications\/com\.webos\.app\.home/.test(undoSh) &&
+      undoSh.indexOf('umount $m') < undoSh.indexOf('nsenter -t') &&
+      undoSh.indexOf('nsenter -t') < undoSh.indexOf('systemctl restart sam') &&
+      /rm -f \$L\/home-hide-jails/.test(undoSh) &&
+      cp.spawnSync('sh', ['-n', path.join(root, 'scripts', 'undo-home.sh')]).status === 0,
+    'undo-home.sh still unmounts the Home mount and also any copy of it inside a jail'
+  );
   // run from init.d the boot script starts itself again in the background and ends at once, so the Homebrew Channel clears its
   // failsafe flag before the TV can go back to standby after LG's maintenance reboot; boot-unfinished stands in for the failsafe
   // (a boot that went down during the takeover gives LG's Home once), and bootstrap.sh's own runs stay in the foreground

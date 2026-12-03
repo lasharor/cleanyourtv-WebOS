@@ -54,6 +54,14 @@ uninstall. Optional features contact other services only when you switch them on
       setup tries the first way once and writes `home-method` itself, so the next boots use it too; only when that fails as well is
       everything rolled back. TVs where the stand-in works are not touched.
 
+   **TVs with CRIU** (`criu_enabled` in `/proc/cmdline`, `hideHomeFromJails` in `tvprofile.js`) on the mount way: the mount over LG's
+   Home also shows up inside LG's app jails (other mount namespaces), so right after the mount, after the rescan and after a restart of
+   `sam`, `10-cleanyourtv-home` unmounts those copies from inside each jail with `nsenter` (only copies that come from the launcher's
+   folder; a missing `nsenter` is only logged). The file `home-hide-jails` in the service folder remembers the decision for the fast
+   start. `undo-home.sh` unmounts the mount in the TV's own namespace as before and any copy left in a jail, and removes that file.
+   Other TVs are not touched. This is the attempt to fix the reboot at power-off of issue 302; it was **not checked on a real TV**, and
+   whether the jails are the cause is not known.
+
    When switched on in the manager (off by default: the file `SCREENSAVER-ON`), LG's **screen saver** is replaced as well: in the
    first way, `10-cleanyourtv-home` has `20-cleanyourtv-screensaver` mount the page's folder over
    `/usr/palm/applications/com.webos.app.screensaver` just before its app manager restart, so one restart reads both. The app id stays
