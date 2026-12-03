@@ -47,16 +47,19 @@
   in scripts that must wake the TV again.
 - **Back to LG's Home right now.** In the manager, **CleanYourTV as Home** off, or `sh /media/developer/cleanyourtv/undo-home.sh`
   over SSH.
-- **Switching the TV off with the remote reboots it instead of suspending it (webOS 25; one report, cause not known).** Reported once
-  (issue 302), on an OLED55B23LA with webOS 25, where LG's Home is a Flutter app and CleanYourTV takes Home with a mount over it:
-  after the remote's power-off the TV's power log ended in `Active -> Reboot (rebootByFault)`, so every power-on was a cold boot.
-  With **CleanYourTV as Home** off (LG's Home selected) standby worked again; with only the debloat off it still rebooted. No other
-  TV has reported it, and nothing here was tried on a TV. The code shows that the mount over LG's Home app is also seen inside LG's
-  app jails, which could upset the suspend on a TV with CRIU, but that is a guess that nobody has confirmed. If it happens to you,
-  switch **CleanYourTV as Home** off in the manager (or `sh /media/developer/cleanyourtv/undo-home.sh` over SSH: it also keeps LG's Home
-  after a reboot until you remove the file `/media/developer/cleanyourtv/DISABLE`; `undo-home.sh temp` only until the next reboot) and
-  turn it on again from LG's app list when you want it back. Please add **Share log** to the issue: its *Power-off* section shows the
-  last power state changes, how many jails carry the Home mount and whether the kernel runs with CRIU.
+- **Switching the TV off with the remote reboots it instead of suspending it (webOS 25; issue 302).** Reported on an OLED55B23LA with
+  webOS 25, where LG's Home is a Flutter app and CleanYourTV takes Home with a mount over it: after the remote's power-off the TV's power
+  log ended in `Active -> Reboot (rebootByFault)`, so every power-on was a cold boot. With **CleanYourTV as Home** off (LG's Home
+  selected) standby worked again; with only the debloat off it still rebooted. A power-on within about ten seconds is not affected
+  (the TV has not started to suspend yet), so a quick test hides it.
+  **Cause, found on an OLED65G26LA (webOS 25):** the language change that takes Home over (`rescan-home.sh`) makes LG's AirPlay service
+  abort; LG's fault manager keeps that as a crash report (`/tmp/var/log/reports/librdx`), and at the next power-off the TV runs its
+  recovery, `rebootToSuspend`. The boot script now removes that one report (not any other); this is in the version after 1.6.34. If
+  the TV still reboots with that version, add **Share log** to the issue: its *Power-off* section shows the last power state changes and
+  `PowerOffReason`, and the crashing program may be another one (`ls /tmp/var/log/reports/librdx` on the TV right before the power-off
+  shows the report). Until then, switch **CleanYourTV as Home** off in the manager (or `sh /media/developer/cleanyourtv/undo-home.sh`
+  over SSH: it also keeps LG's Home after a reboot until you remove the file `/media/developer/cleanyourtv/DISABLE`;
+  `undo-home.sh temp` only until the next reboot) and turn it on again from LG's app list when you want it back.
 
 ## App icons remain text labels after boot
 
