@@ -294,6 +294,55 @@ run(async () => {
     'on the mount way the boot script skips staging and tvprofile.js when an earlier boot found the way and the launcher is staged ' +
       'as it is; otherwise the slow way stages it and writes home-takeover'
   );
+  // issue 302: the language change of rescan-home.sh makes LG's AirPlay service abort; LG's fault manager keeps that as a crash report and
+  // the next power-off reboots (rebootToSuspend) instead of suspending. The boot script removes only the AirPlay reports made after the
+  // rescan began (newer than the stamp); older ones and other programs' reports stay for LG's recovery.
+  const dropFn = /drop_airplay_crash\(\) \{\n[\s\S]*?\n\}\n/.exec(bootSh);
+  ok(
+    !!dropFn &&
+      /: > \$STAMP\n\s*if \[ ! -e \$L\/home-rescan-off \] && sh \$L\/rescan-home\.sh; then/.test(bootSh) &&
+      /stop_lg_home; drop_airplay_crash; done/.test(bootSh),
+    'the boot script stamps the start of the rescan and removes the AirPlay crash report it caused, after the rescan'
+  );
+  if (dropFn) {
+    const rdx = fs.mkdtempSync(path.join(tmp, 'rdx-')),
+      log = path.join(rdx, '..', 'rdx-boot.log'),
+      stamp = path.join(rdx, '..', 'rdx.stamp');
+    const gz = (name, cmdline, mtime) => {
+      const f = path.join(rdx, name);
+      fs.writeFileSync(f, require('zlib').gzipSync('Comm: x\nCmdline: ' + cmdline + '\nPid: 5130\n'));
+      fs.utimesSync(f, mtime, mtime);
+    };
+    const now = Date.now() / 1000;
+    fs.writeFileSync(stamp, '');
+    fs.utimesSync(stamp, now - 100, now - 100);
+    const A =
+      'RDXDErr2_LunaExecutable__Linux Crash: LunaExecutable crashes at location ^Blib^Blibc.so.6 (__libc_do_syscall+0x5) [0xf3d61ca6]____LunaExecutable.5130.oOPC6S.gz';
+    gz(A, '/usr/palm/applications/airplay/LunaExecutable', now - 50); // made after the rescan began: removed
+    gz(A.replace('5130', '4000'), '/usr/palm/applications/airplay/LunaExecutable', now - 500); // older than the stamp: stays
+    gz(A.replace('5130', '4001'), '/usr/palm/applications/other/LunaExecutable', now - 50); // another program: stays
+    gz('RDXDErr2_iconnectivity__Linux Crash: iconnectivity crashes____iconnectivity.3740.DC6ZLt', '/usr/sbin/iconnectivity', now - 50); // not a LunaExecutable: stays
+    const fn = dropFn[0].replace(/\$RDX/g, "'" + rdx + "'").replace(/\$STAMP/g, "'" + stamp + "'");
+    const res = cp.spawnSync('/bin/sh', ['-c', 'LOG="' + log + '"; ' + fn + '\ndrop_airplay_crash; drop_airplay_crash'], {
+      encoding: 'utf8',
+    });
+    const left = fs.readdirSync(rdx).sort();
+    ok(
+      res.status === 0 &&
+        left.length === 3 &&
+        !left.some(n => n.indexOf('5130') >= 0) &&
+        left.some(n => n.indexOf('4000') >= 0) &&
+        left.some(n => n.indexOf('4001') >= 0) &&
+        left.some(n => n.indexOf('iconnectivity') >= 0),
+      "only the AirPlay crash report made after the rescan began is removed; older ones and other programs' reports stay"
+    );
+    ok(/AirPlay crash report/.test(fs.readFileSync(log, 'utf8')), 'the removal is written to the boot log');
+    ok(
+      cp.spawnSync('/bin/sh', ['-c', 'LOG="' + log + '"; RDX=/nonexistent; STAMP=/nonexistent; ' + dropFn[0] + '\ndrop_airplay_crash'])
+        .status === 0,
+      'without a stamp or a report folder the function does nothing and does not fail'
+    );
+  }
   // run from init.d the boot script starts itself again in the background and ends at once, so the Homebrew Channel clears its
   // failsafe flag before the TV can go back to standby after LG's maintenance reboot; boot-unfinished stands in for the failsafe
   // (a boot that went down during the takeover gives LG's Home once), and bootstrap.sh's own runs stay in the foreground
