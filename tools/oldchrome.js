@@ -141,8 +141,8 @@ function serve() {
     if (u === '/api/inputs')
       return json({
         devices: [
-          { id: 'HDMI_1', appId: 'com.webos.app.hdmi1', label: 'Game console', connected: true },
-          { id: 'HDMI_2', appId: 'com.webos.app.hdmi2', label: 'HDMI 2', connected: false },
+          { id: 'HDMI_1', appId: 'com.webos.app.hdmi1', label: 'Game console', port: 1, hdmiPlugIn: true },
+          { id: 'HDMI_2', appId: 'com.webos.app.hdmi2', label: 'HDMI 2', port: 2, hdmiPlugIn: false },
         ],
       });
     if (u === '/api/manager/status') return json(golden['manager status'].body);

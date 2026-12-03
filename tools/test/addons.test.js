@@ -511,8 +511,8 @@ run(async () => {
       r = await call(a, '/api/addons/install', 'POST', { id: e.id });
       const inst = await call(a, '/api/addons/' + e.id);
       ok(
-        r.code === 200 && inst.j.status === 'running',
-        'the catalog add-on ' + e.id + ' installs and runs: ' + (r.out || '').slice(0, 120) + ' ' + (inst.j.error || '')
+        r.code === 200 && !!inst.j && inst.j.status === 'running',
+        'the catalog add-on ' + e.id + ' installs and runs: ' + (r.out || '').slice(0, 120) + ' ' + ((inst.j && inst.j.error) || '')
       );
     }
     ok(
