@@ -36,7 +36,7 @@ case "$0" in
     else
       : > $GUARD
       trap 'rm -f $GUARD' EXIT
-      trap 'rm -f $GUARD; exit 1' TERM INT
+      trap 'rm -f $GUARD; exit 1' TERM INT HUP
     fi ;;
 esac
 echo "$(up) home: boot script started${1:+ ($1)}" >> $LOG
