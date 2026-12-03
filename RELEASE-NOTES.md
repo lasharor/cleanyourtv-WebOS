@@ -12,10 +12,10 @@ This release is mostly hardening: the boot no longer trips the Homebrew Channel'
 
 [@AviMcCartney](https://github.com/AviMcCartney) reported that on an OLED55B23LA (webOS 25) the remote's power-off ends in a reboot (`rebootByFault`) instead of standby while CleanYourTV is Home, and that switching the takeover off brings standby back. Thank you for the careful tests in that report.
 
-- **The cause is not known yet and this release does not fix it.** The guess that the Home mount shows up inside LG's jails has not been tried on a TV.
+- **Fixed on the TV where it could be tested (pull request 331): the cause was found.** The language change that takes Home over (`rescan-home.sh`, a moment of the bare UI language) makes LG's AirPlay service abort. LG's fault manager keeps that as a crash report, and at the next power-off the TV runs its recovery, `rebootToSuspend`, so it reboots (`rebootByFault`) instead of suspending: a power-on after more than about ten seconds in standby was a cold boot (a short standby never reaches the suspend, so it hid the problem). The boot script now removes that one AirPlay report right after the takeover; every other crash report stays for LG's own recovery. On an OLED65G26LA (webOS 25) a 90-second standby with CleanYourTV as Home now suspends and wakes. The Home mount inside LG's jails was not the cause.
+- **Not yet checked on the OLED55B23LA of the report.** If the power-off still ends in a reboot there, please attach the Share log (its *Power-off* section) to issue 302: the crashing program may be another one.
 - The Share log and `diagnose.sh` have a new read-only **Power-off** section: the last power state changes with `PowerOffReason`, the power state now, how many other mount namespaces carry the Home mount (counts and process names only), and the `criu` flag (pull request 307).
-- `docs/troubleshooting.md` has an entry with the workaround: **CleanYourTV as Home** off in the manager app (pull request 322).
-- If you have this TV and can test, the open tasks are on [Pollen Code](https://pollencode.com/t/cleanyourtv-webos).
+- `docs/troubleshooting.md` has an entry with the workaround for TVs where the reboot still happens: **CleanYourTV as Home** off in the manager app (pull request 322).
 
 ### Live TV: reviewed and tested
 
