@@ -216,7 +216,6 @@ body {
   background: var(--pill-bg);
   box-shadow: inset 0 0 0 1px var(--pill-ring);
   transition: transform calc(0.12s * var(--spd)) cubic-bezier(0.3, 1.35, 0.5, 1);
-  will-change: transform;
 }
 .pill > * + * {
   margin-left: 14px;
@@ -405,13 +404,20 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  will-change: transform;
   background: rgb(var(--b));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, var(--tile-border));
   transition: transform calc(0.12s * var(--spd)) cubic-bezier(0.3, 1.35, 0.5, 1);
 }
+/* Only active tiles need a compositor hint; the browser can promote other transitions as needed. */
+.tile.f,
+.tile.moving,
+.pill.f {
+  will-change: transform;
+}
 .snap .tile,
-.snap .pill {
+.snap .pill,
+body.snap #scroll,
+body.snap[data-theme] #tile-focus {
   transition: none;
 } /* held arrow key: follow the focus without animating each step */
 .tile.fill {
@@ -4425,14 +4431,20 @@ function cardFeed(el) {
 }
 /* Is Home on screen? webOS reports it as hidden while it is shown on some TVs, so a page that is painting counts as shown too: an animation
    frame, which a page that is really hidden does not get, came in the last 3 seconds. */
-var cardsFrameAt = 0;
+var cardsFrameAt = 0,
+  cardsFramePending = false;
 function cardsShown() {
   return !document.hidden || Date.now() - cardsFrameAt < 3000;
 }
 setInterval(function () {
-  requestAnimationFrame(function () {
-    cardsFrameAt = Date.now();
-  });
+  // A hidden web engine may hold callbacks until it is visible again. Keep at most one waiting.
+  if (!cardsFramePending) {
+    cardsFramePending = true;
+    requestAnimationFrame(function () {
+      cardsFramePending = false;
+      cardsFrameAt = Date.now();
+    });
+  }
   /* a card is asked at its own pace while Home is shown; while it is not (a video app in front) only once a minute, and a card that has
      no answer yet is asked at once */
   var gap = cardsShown() ? 0 : 60,
@@ -5280,12 +5292,7 @@ var WEATHERFX = (function () {
   }
   /* a thunderstorm lights up now and then: two or three short flashes, six to sixteen seconds apart */
   function bolt(now) {
-    if (!flash) return;
-    if (kind !== 'storm') {
-      flash.style.opacity = '0';
-      boltAt = 0;
-      return;
-    }
+    if (!flash || kind !== 'storm') return;
     if (!boltAt) boltAt = now + 4000 + Math.random() * 8000;
     if (now >= boltAt && !boltTo) {
       boltTo = now + 620;
@@ -5359,6 +5366,7 @@ var WEATHERFX = (function () {
     }
     ensure();
     box.className = 'on fx-' + k;
+    if (flash) flash.style.opacity = '0';
     ps = kind === 'fog' ? [] : make(kind);
     last = 0;
     boltAt = 0;
@@ -7975,6 +7983,14 @@ function rebuild(animate) {
       }
     }
   }
+  for (var id in tiles) {
+    var previous = tiles[id];
+    if (previous._flip) {
+      previous._flip = null;
+      previous.style.transition = '';
+      previous.style.transform = '';
+    }
+  }
   var by = {};
   apps.forEach(function (a) {
     by[a.id] = a;
@@ -8050,14 +8066,17 @@ function rebuild(animate) {
           dx = oldR.left - newR.left,
           dy = oldR.top - newR.top;
         if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
-          var isMv = el.classList.contains('moving');
-          el.style.transition = 'none';
-          el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)' + (isMv ? ' scale(1.08)' : '');
-          animating.push({ el: el, isMv: isMv });
+          animating.push({ el: el, isMv: el.classList.contains('moving'), dx: dx, dy: dy });
         }
       }
     }
     if (animating.length) {
+      // Read every destination rectangle before writing any inverse transform.
+      animating.forEach(function (item) {
+        item.el.style.transition = 'none';
+        item.el.style.transform = 'translate(' + item.dx + 'px,' + item.dy + 'px)' + (item.isMv ? ' scale(1.08)' : '');
+        item.el._flip = item;
+      });
       void animating[0].el.offsetWidth;
       animating.forEach(function (item) {
         item.el.style.transition = 'transform 200ms cubic-bezier(0.2, 0, 0, 1)';
@@ -8065,8 +8084,10 @@ function rebuild(animate) {
       });
       setTimeout(function () {
         animating.forEach(function (item) {
+          if (item.el._flip !== item) return; // a newer move owns the transition
+          item.el._flip = null;
           item.el.style.transition = '';
-          if (!item.isMv) item.el.style.transform = '';
+          item.el.style.transform = '';
         });
       }, 220);
     }
@@ -8220,7 +8241,8 @@ function handleMoveKey(k) {
 }
 
 /* the apps that are open get a green dot; read each time Home is shown, kept only in memory */
-var running = {};
+var running = {},
+  runningBusy = false;
 function markRunning() {
   var on = cfg.runDots === true;
   for (var id in tiles) {
@@ -8234,21 +8256,33 @@ function markRunning() {
   }
 }
 function readRunning() {
+  if (runningBusy) return;
+  runningBusy = true;
   api('/api/running').then(
     function (x) {
+      runningBusy = false;
       running = {};
       (x.apps || []).forEach(function (a) {
         running[a.id] = true;
       });
       markRunning();
     },
-    function () {}
+    function () {
+      runningBusy = false;
+    }
   );
 }
+var loadBusy = false,
+  loadRetryT = 0;
 function load() {
+  if (loadBusy) return;
+  loadBusy = true;
+  clearTimeout(loadRetryT);
+  loadRetryT = 0;
   readRunning();
-  api('/api/apps')
+  return api('/api/apps')
     .then(function (x) {
+      loadBusy = false;
       if (x.version && oldSvc(x.version) && !warned) {
         warned = true;
         toast('The service (' + x.version + ') is older than this launcher needs: update it in the CleanYourTV manager');
@@ -8294,8 +8328,10 @@ function load() {
       }
     })
     .catch(function () {
+      loadBusy = false;
       toast(t('Helper not reachable, retrying...'));
-      setTimeout(load, 3000);
+      clearTimeout(loadRetryT);
+      loadRetryT = setTimeout(load, 3000);
     });
 }
 
@@ -8304,19 +8340,22 @@ var refreshT = 0,
 /* a new app shows up by itself: the service raises a stamp whenever the list of apps changes (an app installed from the Homebrew
    Channel or the LG store, or removed). It is checked every 5 seconds, also when the page was not told that Home is back (Back from
    another app on webOS 6). Nothing is drawn again while the stamp stays the same. */
-var appsStamp = null;
+var appsStamp = null,
+  stampBusy = false;
 setInterval(function () {
   /* not while Live TV plays or a tile is being moved: the next check picks the change up */
-  if (appsStamp === null || (window.LIVE && LIVE.on) || moving) return;
+  if (appsStamp === null || loadBusy || stampBusy || (window.LIVE && LIVE.on) || moving) return;
+  stampBusy = true;
   api('/api/apps/stamp').then(
     function (x) {
+      stampBusy = false;
       if (x && typeof x.cardsIdleMinutes === 'number') setCardsIdleMinutes(x.cardsIdleMinutes);
-      if (x && typeof x.stamp === 'number' && x.stamp !== appsStamp) {
-        appsStamp = x.stamp;
-        load();
-      }
+      // A load may have started while this request was in flight. Its reply (or the next poll) will catch the change.
+      if (!loadBusy && x && typeof x.stamp === 'number' && x.stamp !== appsStamp) load();
     },
-    function () {}
+    function () {
+      stampBusy = false;
+    }
   );
 }, 5000);
 function refreshSoon() {
@@ -8813,19 +8852,22 @@ document.addEventListener('visibilitychange', function () {
   }
 });
 
+function clockText(el, value) {
+  if (el.textContent !== value) el.textContent = value;
+}
 function tick() {
   var d = new Date();
   try {
-    $('time').textContent = d.toLocaleTimeString(LOC, clockOpts());
-    $('date').textContent = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
+    clockText($('time'), d.toLocaleTimeString(LOC, clockOpts()));
+    clockText($('date'), d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }));
   } catch (e) {
-    $('time').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    clockText($('time'), ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2));
   }
   /* greeting line (shown only when the theme turns clock.greeting on, with the stacked layout) */
   var g = $('greet');
   if (g) {
     var h = d.getHours();
-    g.textContent = h < 12 ? t('Good morning') : h < 18 ? t('Good afternoon') : t('Good evening');
+    clockText(g, h < 12 ? t('Good morning') : h < 18 ? t('Good afternoon') : t('Good evening'));
   }
   tickCards();
   SCENES.tick();
