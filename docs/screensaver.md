@@ -10,6 +10,23 @@ keep LG's screen saver.
 It is applied the same way as Home (**RAM only**): a reboot without the boot scripts, or the Homebrew Channel's failsafe mode, brings
 LG's screen saver back.
 
+## Aerial video screen saver
+
+The manager's **Features → Screen saver** menu offers three providers: LG, CleanYourTV (the photo saver described below), and
+[Aerial](https://github.com/aabytt/custom-screensaver-aerial) (video). Install the separate Aerial app from the Homebrew Channel first;
+CleanYourTV does not bundle, download or change its videos or player.
+
+Select a provider and confirm the restart. CleanYourTV removes its own `SCREENSAVER-ON` flag when Aerial is selected and registers
+the installed Aerial app's standard `50-custom-screensaver-aerial` autostart link. Selecting LG or CleanYourTV removes that link
+only if it points to Aerial's own apply script. An unknown hook is left untouched and the change is refused. No third-party
+script is run by the manager itself; Homebrew runs the registered hook at boot. An Aerial mount or hook also prevents CleanYourTV
+from mounting or closing its own saver over Aerial. The native photo saver remains limited to the supported TVs below;
+Aerial uses its own compatibility checks and is selectable independently.
+
+After restarting, open **Aerial settings** from the same menu to choose playlists, video quality, panel protection and the Aerial
+app's preview. If Aerial fails to apply, check its own settings and compatibility report. Switching to LG does not uninstall Aerial.
+The provider selector is new and has not yet been verified on a real TV.
+
 ## What it shows
 
 - **What Home has behind it**, worked out in Home's own order, changed every 25 seconds (a new photo starts when the page opens):
@@ -85,7 +102,7 @@ right after opening.
 
 ## Turning it off and on
 
-It is **off by default**. In the manager app: **Features → Screen saver** or **CleanYourTV as Home → Screen saver**, On or Off.
+It is **off by default**. In the manager app: **Features → Screen saver** or **CleanYourTV as Home → Screen saver**, choose CleanYourTV or LG.
 Switching restarts the TV, as that switch does for Home; after the restart the screen saver is ours or LG's. The row under Features
 also says which one runs now: ours or LG's own.
 
