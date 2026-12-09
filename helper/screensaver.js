@@ -21,8 +21,79 @@ const SA = 'com.webos.app.screensaver',
   GRACE_MS = 60000,
   EVERY_S = 25; // the seconds each photo stays on the page
 
-// is LG's screen saver replaced now (the page's folder mounted over its app)?
+// Aerial is installed separately. Homebrew runs its standard hook at boot.
+const AERIAL_ID = 'org.aabytt.webos.custom-screensaver-aerial';
+function aerialHook() {
+  return P.INITD + '/50-custom-screensaver-aerial';
+}
+function aerialScript() {
+  return (P.AERIAL_APP || '/media/developer/apps/usr/palm/applications/' + AERIAL_ID) + '/assets/apply.sh';
+}
+function aerialState() {
+  let installed = false,
+    enabled = false,
+    conflict = false,
+    active = false;
+  try {
+    installed = fs.statSync(aerialScript()).isFile();
+  } catch (_) {}
+  try {
+    fs.lstatSync(aerialHook());
+    try {
+      enabled = fs.readlinkSync(aerialHook()) === aerialScript();
+      conflict = !enabled;
+    } catch (_) {
+      conflict = true;
+    }
+  } catch (e) {
+    conflict = e.code !== 'ENOENT';
+  }
+  try {
+    const mounts = fs.readFileSync(P.PROC + '/mounts', 'utf8');
+    active =
+      mounts.indexOf(' ' + P.SCREENSAVER_APP + '/qml/main.qml ') >= 0 ||
+      (mounts.indexOf(' ' + P.SCREENSAVER_APP + ' ') >= 0 &&
+        (fs.existsSync(P.SCREENSAVER_APP + '/web-screensaver.html') ||
+          fs.existsSync(P.SCREENSAVER_APP + '/screensaver-overlay.html')));
+  } catch (_) {}
+  return { installed, enabled, active, conflict };
+}
+
+// Change only our flag and the exact symlink used by Aerial. Never remove an unknown hook.
+// Changes apply at reboot; the manager does not execute the third-party script itself.
+function selectProvider(provider, canUseOwn) {
+  if (['lg', 'cleanyourtv', 'aerial'].indexOf(provider) < 0) return 'Unknown screen saver';
+  const a = aerialState();
+  if (a.conflict) return 'Aerial autostart hook is not recognised; manage it in the Aerial app';
+  if (provider === 'aerial' && !a.installed) return 'Install Aerial from the Homebrew Channel first';
+  if (provider === 'cleanyourtv' && !canUseOwn) return 'Not available on this TV yet';
+  const own = fs.existsSync(P.SA_ON);
+  try {
+    if (provider === 'aerial') {
+      if (own) fs.unlinkSync(P.SA_ON);
+      if (!a.enabled) fs.symlinkSync(aerialScript(), aerialHook());
+    } else {
+      if (a.enabled) fs.unlinkSync(aerialHook());
+      if (provider === 'cleanyourtv') fs.writeFileSync(P.SA_ON, '');
+      else if (own) fs.unlinkSync(P.SA_ON);
+    }
+    return '';
+  } catch (_) {
+    try {
+      if (own) fs.writeFileSync(P.SA_ON, '');
+      else if (fs.existsSync(P.SA_ON)) fs.unlinkSync(P.SA_ON);
+      const current = aerialState();
+      if (a.enabled && !current.enabled && !current.conflict) fs.symlinkSync(aerialScript(), aerialHook());
+      if (!a.enabled && current.enabled) fs.unlinkSync(aerialHook());
+    } catch (_) {}
+    return 'Could not change the screen saver';
+  }
+}
+
+// is LG's screen saver replaced now by CleanYourTV (not by Aerial)?
 function replaced() {
+  const a = aerialState();
+  if (a.enabled || a.active || a.conflict) return false;
   try {
     return fs.readFileSync(P.PROC + '/mounts', 'utf8').indexOf(' ' + P.SCREENSAVER_APP + ' ') >= 0;
   } catch (_) {
@@ -113,6 +184,8 @@ function create(ctx) {
     return JSON.stringify(r).indexOf('"' + SA + '"') >= 0;
   }
   async function close() {
+    const a = aerialState();
+    if (a.enabled || a.active || a.conflict) return false;
     // killApp is what closes a page webapp-mgr opened for us; closeByAppId is the app manager's own way (webOS 6 needed it for Home).
     // Each is tried on its own: one that fails must not keep the other from running.
     try {
@@ -193,7 +266,7 @@ function create(ctx) {
         }
         homeSince = 0;
         console.log('screensaver: the launcher has been idle for two minutes; opening the page');
-        await luna(AM + 'launch', { id: SA });
+        if (replaced()) await luna(AM + 'launch', { id: SA });
       } catch (_) {}
       return;
     }
@@ -270,4 +343,4 @@ function create(ctx) {
   return { name: 'screensaver', prefix: '/api/screensaver', handle, start, photos, close, active, tick, lastActive: () => activeAt };
 }
 
-module.exports = { create, replaced, supported, mayOpen };
+module.exports = { create, replaced, supported, mayOpen, aerialState, selectProvider };
