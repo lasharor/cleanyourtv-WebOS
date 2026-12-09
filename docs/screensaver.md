@@ -105,6 +105,15 @@ touch /media/developer/cleanyourtv/SCREENSAVER-ON
 
 The setting is the file `SCREENSAVER-ON` in `/media/developer/cleanyourtv`: present means ours, absent (the default) means LG's.
 
+## Live TV and LG's saver
+
+On some TVs (seen on webOS 11, an LG G2) LG's own idle timer does not read that a stream is playing, so LG's screen saver starts on top of
+Live TV after the usual idle time, while the sound goes on and the TV's power state stays `Active`. Switch on **Features > No screen saver
+over Live TV** in the manager (`options.liveNoSaver`, **off by default**: it overrides what the TV does) and the service looks every five
+seconds, only while that switch is on, whether the player in Home's window reports `playing` (`com.webos.media/getForegroundAppInfo`) and
+LG's screen saver app is running; if so it closes the saver the way it closes our own page. The stream is never touched. The saver can
+come back after the next idle period and is closed again, so it shows for up to five seconds. It was not tried on a TV in this version.
+
 ## Limits
 
 !!! warning "Power-off stalled on the first TV, then was fixed"

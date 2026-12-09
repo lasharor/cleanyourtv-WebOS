@@ -19,6 +19,7 @@ const SA = 'com.webos.app.screensaver',
   AM = 'luna://com.webos.applicationManager/',
   CHECK_MS = 10000,
   GRACE_MS = 60000,
+  LIVE_CHECK_MS = 5000, // how often the saver is looked for while the option liveNoSaver is on
   EVERY_S = 25; // the seconds each photo stays on the page
 
 // is LG's screen saver replaced now (the page's folder mounted over its app)?
@@ -221,9 +222,40 @@ function create(ctx) {
       since = 0;
     } catch (_) {}
   }
+  // Live TV and LG's idle saver (issue 334): on some TVs (webOS 11) the TV's idle timer does not read the player's state, so LG's saver
+  // starts on top of a stream that is playing, and the power state stays Active (nothing that waits for 'Screen Saver' sees it). With
+  // the option "liveNoSaver" on, this closes the saver whenever a stream plays in Home's own window and the saver app is running.
+  // Off by default: it overrides what the TV does. The stream is never touched; a key closes the saver anyway.
+  let watchBusy = false,
+    liveClosed = 0;
+  async function playingInHome() {
+    const r = await luna('luna://com.webos.media/getForegroundAppInfo', {});
+    const list = r && Array.isArray(r.foregroundAppInfo) ? r.foregroundAppInfo : [];
+    return list.some(a => a && a.appId === HOME && a.playState === 'playing');
+  }
+  async function watchLive() {
+    if (watchBusy) return false;
+    const o = config.options ? config.options() : {};
+    if (!o || o.liveNoSaver !== true) return false;
+    watchBusy = true;
+    try {
+      if (!(await playingInHome())) return false;
+      if (!(await running())) return false;
+      await close();
+      liveClosed++;
+      if (liveClosed <= 3 || liveClosed % 20 === 0) console.log('screensaver: closed LG\'s screen saver while Live TV plays (' + liveClosed + ')');
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      watchBusy = false;
+    }
+  }
   function start() {
     const t = setInterval(tick, CHECK_MS);
     if (t.unref) t.unref();
+    const w = setInterval(watchLive, LIVE_CHECK_MS);
+    if (w.unref) w.unref();
   }
 
   async function handle(req, res, u) {
@@ -266,8 +298,8 @@ function create(ctx) {
     web.notFound(res);
   }
 
-  // tick and lastActive are for the tests (tools/test/screensaver.test.js): the timer's step, and when the launcher last reported a key
-  return { name: 'screensaver', prefix: '/api/screensaver', handle, start, photos, close, active, tick, lastActive: () => activeAt };
+  // tick, watchLive and lastActive are for the tests (tools/test/screensaver.test.js): the timers' steps, and when the launcher last reported a key
+  return { name: 'screensaver', prefix: '/api/screensaver', handle, start, photos, close, active, tick, watchLive, lastActive: () => activeAt };
 }
 
 module.exports = { create, replaced, supported, mayOpen };
