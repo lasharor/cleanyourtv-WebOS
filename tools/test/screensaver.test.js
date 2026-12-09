@@ -261,6 +261,33 @@ run(async () => {
     P.PROC = wasProc;
   }
   {
+    // Live TV and LG's idle saver (issue 334): with the option on, the saver is closed while a stream plays in Home's window
+    let playing = true,
+      saverUp = true,
+      killed = 0,
+      opts = { liveNoSaver: true };
+    const lv = saver.create({
+      config: { get: () => ({}), options: () => opts },
+      luna: async (uri, params) => {
+        if (/com\.webos\.media\/getForegroundAppInfo/.test(uri))
+          return { foregroundAppInfo: [{ appId: 'com.webos.app.home', playState: playing ? 'playing' : 'stopped' }] };
+        if (/listRunningApps/.test(uri)) return { running: saverUp ? [{ id: 'com.webos.app.screensaver' }] : [] };
+        if (/killApp/.test(uri) && params.appId === 'com.webos.app.screensaver') killed++;
+        return { returnValue: true };
+      },
+      feature: () => null,
+    });
+    ok((await lv.watchLive()) === true && killed === 1, 'Live TV plays and LG\'s saver is up: the saver is closed');
+    saverUp = false;
+    ok((await lv.watchLive()) === false && killed === 1, 'no saver running: nothing is closed');
+    saverUp = true;
+    playing = false;
+    ok((await lv.watchLive()) === false && killed === 1, 'nothing plays: the saver is left alone');
+    playing = true;
+    opts = {};
+    ok((await lv.watchLive()) === false && killed === 1, 'option off (the default): nothing is closed');
+  }
+  {
     // the safety close (a page the system left behind): only when the TV reads as on an app again at two checks in a row, after the
     // first minute; one reading without "Screen Saver" in processing (another build, a moment between states) closes nothing
     const procDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cytv-proc-'));

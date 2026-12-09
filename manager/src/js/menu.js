@@ -2043,6 +2043,13 @@ function build() {
       },
     });
     rows.push({
+      label: 'No screen saver over Live TV',
+      sub: onoff(st.options.liveNoSaver === true) + ' \u00B7 closes LG\u2019s screen saver while a Live TV stream plays',
+      fn: function () {
+        opt({ liveNoSaver: st.options.liveNoSaver !== true });
+      },
+    });
+    rows.push({
       label: 'Dim inactive cards',
       sub: onoff(st.options.cardsIdleDim !== false),
       fn: function () {
