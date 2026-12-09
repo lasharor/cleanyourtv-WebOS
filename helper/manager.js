@@ -82,6 +82,7 @@ function create(ctx) {
       const standin = fs.existsSync(P.STANDIN) ? fs.readFileSync(P.STANDIN, 'utf8').trim() : '';
       ours = mounts.includes(' ' + P.HOME_APP + ' ') || (!!standin && mounts.includes(' ' + standin + ' '));
     } catch (_) {}
+    const a = saver.aerialState();
     return Object.assign(updates.status(), {
       options: opts,
       sunPlace: opts.sunPlace && config.get().scenesPlace ? config.get().scenesPlace : null,
@@ -97,11 +98,14 @@ function create(ctx) {
       lang: config.get().lang || '', // the Language setting: '' follows the TV
       home: { enabled: !fs.existsSync(P.DISABLE), fullhome: fs.existsSync(P.FULLHOME_APP), ours },
       // supported: this TV can have our screen saver in this version (helper/screensaver.js supported)
-      saver: {
-        enabled: fs.existsSync(P.SA_ON),
-        replaced: saver.replaced(),
-        supported: saver.supported(ctx.profile ? ctx.profile.get() : {}, readText(P.D + '/home-method').trim()),
-      },
+      saver: Object.assign(
+        {
+          enabled: fs.existsSync(P.SA_ON),
+          replaced: saver.replaced(),
+          supported: saver.supported(ctx.profile ? ctx.profile.get() : {}, readText(P.D + '/home-method').trim()),
+        },
+        a.installed || a.enabled || a.active || a.conflict ? { aerial: a } : {}
+      ),
       inputhook: inputhook.status(keys().input),
       keys: keys(),
       job: updates.job(),
@@ -239,7 +243,18 @@ function create(ctx) {
       setHome(b.enabled !== false);
       return json({ returnValue: true });
     }
+    if (act === 'saver-provider') {
+      const error = saver.selectProvider(
+        b.provider,
+        saver.supported(ctx.profile ? ctx.profile.get() : {}, readText(P.D + '/home-method').trim())
+      );
+      if (error) return json({ error }, 409);
+      exec.detached('sleep 3; reboot');
+      return json({ returnValue: true });
+    }
     if (act === 'saver') {
+      const a = saver.aerialState();
+      if (b.enabled !== false && (a.enabled || a.active || a.conflict)) return json({ error: 'Select a screen saver provider first' }, 409);
       setSaver(b.enabled !== false);
       return json({ returnValue: true });
     }
