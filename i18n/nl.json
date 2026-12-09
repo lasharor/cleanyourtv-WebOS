@@ -1910,5 +1910,9 @@
  "Prime Video": "Prime Video",
  "Google Assistant": "Google Assistant",
  "no answer from the Homebrew Channel service (is it installed and up to date?)": "geen antwoord van de Homebrew Channel-service (is die geïnstalleerd en bijgewerkt?)",
- "Searching...": "Zoeken..."
+ "Searching...": "Zoeken...",
+ "DTS audio passthrough": "DTS-audio doorsturen",
+ "DTS": "DTS",
+ "Switches the eARC output to full-rate (HBR) passthrough for apps that play DTS-HD, TrueHD and DTS:X themselves. webOS 6 only.": "Schakelt de eARC-uitgang naar doorsturen op volle snelheid (HBR) voor apps die zelf DTS-HD, TrueHD en DTS:X afspelen. Alleen webOS 6.",
+ "Installs and manages the earc_route kernel module (a separate GPL-2.0 program, downloaded from its own release and checked against a fixed SHA-256) so that players such as tvlauncher or Native Jelly can send DTS-HD MA, DTS:X and TrueHD to a receiver over eARC. It does not play or decode anything itself. Only for LG TVs on webOS 6 (kernel 4.4.84), tested on an LG C1 only; other TVs are refused. Loading the module is undone by a reboot without the boot script.": "Installeert en beheert de kernelmodule earc_route (een apart GPL-2.0-programma, gedownload van de eigen release en gecontroleerd met een vaste SHA-256), zodat spelers als tvlauncher of Native Jelly DTS-HD MA, DTS:X en TrueHD via eARC naar een receiver kunnen sturen. Het speelt of decodeert zelf niets. Alleen voor LG-tv's met webOS 6 (kernel 4.4.84), alleen getest op een LG C1; andere tv's worden geweigerd. Het laden van de module maak je ongedaan met een herstart zonder het opstartscript."
 }
