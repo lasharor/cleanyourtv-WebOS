@@ -243,7 +243,14 @@ function create(ctx) {
       setHome(b.enabled !== false);
       return json({ returnValue: true });
     }
+    if (act === 'install-aerial') {
+      if (b.confirm !== true) return json({ error: 'confirmation required' }, 400);
+      if (updates.busy()) return json({ error: 'busy', job: updates.job() }, 409);
+      updates.installAerial();
+      return json({ returnValue: true, job: updates.job() });
+    }
     if (act === 'saver-provider') {
+      if (updates.busy()) return json({ error: 'busy', job: updates.job() }, 409);
       const error = saver.selectProvider(
         b.provider,
         saver.supported(ctx.profile ? ctx.profile.get() : {}, readText(P.D + '/home-method').trim())

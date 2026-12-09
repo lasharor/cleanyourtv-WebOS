@@ -59,7 +59,54 @@ run(async () => {
       const hook = path.join(P.INITD, '50-custom-screensaver-aerial');
       const script = path.join(P.AERIAL_APP, 'assets/apply.sh');
       ok(!!saver.selectProvider('aerial', true) && !fs.existsSync(hook), 'Aerial must be installed before it can be selected');
-      writeF(script, '#!/bin/sh');
+      const id = 'org.aabytt.webos.custom-screensaver-aerial';
+      const name = id + '_3.1.1_all.ipk';
+      const url = 'https://github.com/aabytt/custom-screensaver-aerial/releases/download/v3.1.1/' + name;
+      const digest = 'a'.repeat(64);
+      const release = { tag_name: 'v3.1.1', assets: [{ name, browser_download_url: url, digest: 'sha256:' + digest }] };
+      ok(saver.aerialAsset(release).url === url, 'only the official stable Aerial package with a digest is selected');
+      let rejected = false;
+      try {
+        saver.aerialAsset({ tag_name: 'v3.1.1', assets: [{ name, browser_download_url: url }] });
+      } catch (_) {
+        rejected = true;
+      }
+      ok(rejected, 'Aerial without a trusted digest is refused');
+      const client = {
+        read: async () => ({ body: Buffer.from(JSON.stringify(release)) }),
+        toFile: async (u, file) => {
+          writeF(file, 'package');
+          return { sha256: 'wrong' };
+        },
+      };
+      let installs = 0;
+      const installLuna = async (uri, payload) => {
+        if (uri.indexOf('/dev/install') >= 0) {
+          installs++;
+          if (payload.id !== id || !fs.existsSync(payload.ipkUrl)) throw new Error('wrong package');
+          writeF(script, '#!/bin/sh');
+          return { returnValue: true };
+        }
+        return { appInfo: { version: '3.1.1' } };
+      };
+      rejected = false;
+      try {
+        await saver.installAerial(installLuna, client);
+      } catch (_) {
+        rejected = true;
+      }
+      ok(rejected && installs === 0, 'checksum mismatch never reaches the app installer');
+      client.toFile = async (u, file) => {
+        writeF(file, 'package');
+        return { sha256: digest };
+      };
+      writeF(P.SA_ON, '');
+      await saver.installAerial(installLuna, client);
+      ok(installs === 1 && saver.aerialState().installed, 'verified Aerial IPK is installed and detected');
+      ok(fs.existsSync(P.SA_ON) && !fs.existsSync(hook), 'installing Aerial does not change the active screen saver');
+      await saver.installAerial(installLuna, client);
+      ok(installs === 1, 'already installed Aerial is not installed twice');
+
       writeF(P.SA_ON, '');
       ok(
         !saver.selectProvider('aerial', false) && fs.readlinkSync(hook) === script && !fs.existsSync(P.SA_ON),

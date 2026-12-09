@@ -60,6 +60,51 @@ function aerialState() {
   return { installed, enabled, active, conflict };
 }
 
+// Only the upstream stable release and its GitHub-provided SHA-256 digest are trusted.
+const AERIAL_RELEASE = 'https://api.github.com/repos/aabytt/custom-screensaver-aerial/releases/latest';
+function aerialAsset(release) {
+  const match = /^v?(\d+\.\d+\.\d+)$/.exec(String(release.tag_name || ''));
+  if (!match || release.draft || release.prerelease) throw new Error('Invalid Aerial release');
+  const version = match[1],
+    name = AERIAL_ID + '_' + version + '_all.ipk',
+    url = 'https://github.com/aabytt/custom-screensaver-aerial/releases/download/' + release.tag_name + '/' + name;
+  const asset = (Array.isArray(release.assets) ? release.assets : []).find(a => a.name === name);
+  if (!asset || asset.browser_download_url !== url || !/^sha256:[0-9a-f]{64}$/.test(asset.digest || ''))
+    throw new Error('Aerial package or SHA-256 digest missing');
+  return { version, url, digest: asset.digest.slice(7) };
+}
+
+async function installAerial(luna, client = require('./fetch')) {
+  if (aerialState().installed) return;
+  const options = { headers: { 'User-Agent': 'cleanyourtv-manager' }, allowHttp: false, refuseLocal: true };
+  const response = await client.read(AERIAL_RELEASE, Object.assign({ totalMs: 30000, maxBytes: 1024 * 1024 }, options));
+  const asset = aerialAsset(JSON.parse(response.body.toString()));
+  const dir = fs.mkdtempSync(P.D + '/aerial-install-'),
+    file = dir + '/aerial.ipk';
+  // The app installer needs to read the package; the directory is under our own protected service folder.
+  fs.chmodSync(dir, 0o755);
+  try {
+    const downloaded = await client.toFile(asset.url, file, Object.assign({ totalMs: 120000, maxBytes: 50 * 1024 * 1024 }, options));
+    if (downloaded.sha256 !== asset.digest) throw new Error('checksum mismatch');
+    const r = await luna('luna://com.webos.appInstallService/dev/install', { id: AERIAL_ID, ipkUrl: file, subscribe: false });
+    if (!r.returnValue) throw new Error('the system refused the install: ' + (r.errorText || ''));
+    const until = Date.now() + 90000;
+    while (Date.now() < until) {
+      const info = await luna('luna://com.webos.applicationManager/getAppInfo', { id: AERIAL_ID });
+      if (info.appInfo && info.appInfo.version === asset.version && aerialState().installed) return;
+      await new Promise(resolve => setTimeout(resolve, 3000));
+    }
+    throw new Error('the install did not finish');
+  } finally {
+    try {
+      fs.unlinkSync(file);
+    } catch (_) {}
+    try {
+      fs.rmdirSync(dir);
+    } catch (_) {}
+  }
+}
+
 // Change only our flag and the exact symlink used by Aerial. Never remove an unknown hook.
 // Changes apply at reboot; the manager does not execute the third-party script itself.
 function selectProvider(provider, canUseOwn) {
@@ -344,4 +389,4 @@ function create(ctx) {
   return { name: 'screensaver', prefix: '/api/screensaver', handle, start, photos, close, active, tick, lastActive: () => activeAt };
 }
 
-module.exports = { create, replaced, supported, mayOpen, aerialState, selectProvider };
+module.exports = { create, replaced, supported, mayOpen, aerialState, selectProvider, aerialAsset, installAerial };

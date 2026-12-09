@@ -997,10 +997,10 @@ function build() {
     });
     rows.push({
       label: 'Aerial',
-      sub: aerial.installed ? 'Video screen saver · the TV restarts' : 'Install Aerial from the Homebrew Channel first',
+      sub: aerial.installed ? 'Video screen saver · the TV restarts' : 'not installed',
       fn: function () {
         if (aerial.installed) chooseSaverProvider('aerial');
-        else launch('org.webosbrew.hbchannel');
+        else push('confirm-install-aerial');
       },
     });
     if (aerial.installed) {
@@ -1017,6 +1017,18 @@ function build() {
       });
     }
     rows.push({ label: 'Back', fn: pop });
+    return;
+  }
+  if (view === 'confirm-install-aerial') {
+    rows.push({ label: 'Cancel', fn: pop });
+    rows.push({
+      label: 'Install',
+      sub: 'Aerial',
+      fn: function () {
+        pop();
+        run('/api/manager/install-aerial', { confirm: true });
+      },
+    });
     return;
   }
   if (view === 'confirm-saver-provider') {

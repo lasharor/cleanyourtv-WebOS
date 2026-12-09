@@ -324,6 +324,16 @@ function create(ctx) {
     }
   }
 
+  async function installAerial() {
+    setJob('working', 'installing…');
+    try {
+      await require('./screensaver').installAerial(luna);
+      setJob('done', 'Aerial · installed');
+    } catch (e) {
+      setJob('error', 'Install failed: ' + String(e.message || e));
+    }
+  }
+
   // the dev build on offer (the manager's Update channel list): the pre-release named dev, or none while it is being rebuilt
   async function tests() {
     try {
@@ -365,6 +375,7 @@ function create(ctx) {
     updateFrontend,
     rollbackFrontend,
     updateService,
+    installAerial,
     frontendLoaded: v => {
       frontendOk = v;
     },

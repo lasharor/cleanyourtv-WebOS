@@ -13,8 +13,10 @@ LG's screen saver back.
 ## Aerial video screen saver
 
 The manager's **Features → Screen saver** menu offers three providers: LG, CleanYourTV (the photo saver described below), and
-[Aerial](https://github.com/aabytt/custom-screensaver-aerial) (video). Install the separate Aerial app from the Homebrew Channel first;
-CleanYourTV does not bundle, download or change its videos or player.
+[Aerial](https://github.com/aabytt/custom-screensaver-aerial) (video). If Aerial is missing, choose Aerial and confirm **Install**. CleanYourTV downloads the latest stable IPK directly from Aerial's
+official GitHub releases, checks the SHA-256 digest published by GitHub and installs it through the system app installer.
+The existing screen saver stays selected until you explicitly choose Aerial afterwards. Aerial can also be installed separately
+from the Homebrew Channel. CleanYourTV does not bundle or change its videos or player.
 
 Select a provider and confirm the restart. CleanYourTV removes its own `SCREENSAVER-ON` flag when Aerial is selected and registers
 the installed Aerial app's standard `50-custom-screensaver-aerial` autostart link. Selecting LG or CleanYourTV removes that link
