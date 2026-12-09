@@ -976,7 +976,7 @@ function build() {
     return;
   }
   if (view === 'saver-provider') {
-    var a = (st.saver && st.saver.aerial) || {};
+    var aerial = (st.saver && st.saver.aerial) || {};
     rows.push({
       label: 'LG',
       sub: 'LG’s own screen saver',
@@ -997,13 +997,13 @@ function build() {
     });
     rows.push({
       label: 'Aerial',
-      sub: a.installed ? 'Video screen saver · the TV restarts' : 'Install Aerial from the Homebrew Channel first',
+      sub: aerial.installed ? 'Video screen saver · the TV restarts' : 'Install Aerial from the Homebrew Channel first',
       fn: function () {
-        if (a.installed) chooseSaverProvider('aerial');
+        if (aerial.installed) chooseSaverProvider('aerial');
         else launch('org.webosbrew.hbchannel');
       },
     });
-    if (a.installed) {
+    if (aerial.installed) {
       rows.push({
         label: 'Aerial settings',
         sub: 'Playlists, video quality and preview',
