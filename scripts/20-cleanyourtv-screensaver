@@ -21,6 +21,16 @@ up() { cut -d' ' -f1 /proc/uptime 2>/dev/null; }
 [ -e $L/SCREENSAVER-ON ] || exit 0
 [ "$1" = prepare ] || exit 0                          # only with the app manager restart of 10-cleanyourtv-home
 [ -d $H ] || exit 0                                   # a TV without LG's screen saver app: nothing to replace
+# Aerial replaces the same system app. Never stack our mount over its autostart or an existing QML/web mount.
+AERIAL=$R/var/lib/webosbrew/init.d/50-custom-screensaver-aerial
+if [ -e "$AERIAL" ] || [ -L "$AERIAL" ] || grep -q " $H/qml/main.qml " "$MOUNTS" || [ -f "$H/web-screensaver.html" ] || [ -f "$H/screensaver-overlay.html" ]; then
+  echo "$(up) saver: Aerial or an external screen saver is configured; leaving it alone" >> "$LOG"
+  exit 0
+fi
+# If first setup was done with Aerial applied, back up LG's manifest at this clean boot instead.
+if [ ! -f "$L/backup/screensaver-appinfo.orig.json" ] && ! grep -q " $H " "$MOUNTS"; then
+  mkdir -p "$L/backup" && cp "$H/appinfo.json" "$L/backup/screensaver-appinfo.orig.json"
+fi
 [ -f $L/backup/screensaver-appinfo.orig.json ] || exit 0
 
 method=$(node $L/tvprofile.js get saverTakeover --saver "$(node $L/jtool.js kind $L/backup/screensaver-appinfo.orig.json 2>/dev/null)" 2>/dev/null)
