@@ -21,8 +21,125 @@ const SA = 'com.webos.app.screensaver',
   GRACE_MS = 60000,
   EVERY_S = 25; // the seconds each photo stays on the page
 
-// is LG's screen saver replaced now (the page's folder mounted over its app)?
+// Aerial is installed separately. Homebrew runs its standard hook at boot.
+const AERIAL_ID = 'org.aabytt.webos.custom-screensaver-aerial';
+function aerialHook() {
+  return P.INITD + '/50-custom-screensaver-aerial';
+}
+function aerialScript() {
+  return (P.AERIAL_APP || '/media/developer/apps/usr/palm/applications/' + AERIAL_ID) + '/assets/apply.sh';
+}
+function hasAerialPage() {
+  return fs.existsSync(P.SCREENSAVER_APP + '/web-screensaver.html') || fs.existsSync(P.SCREENSAVER_APP + '/screensaver-overlay.html');
+}
+function aerialState() {
+  let installed = false,
+    enabled = false,
+    conflict = false,
+    active = false;
+  try {
+    installed = fs.statSync(aerialScript()).isFile();
+  } catch (_) {}
+  try {
+    fs.lstatSync(aerialHook());
+    try {
+      enabled = fs.readlinkSync(aerialHook()) === aerialScript();
+      conflict = !enabled;
+    } catch (_) {
+      conflict = true;
+    }
+  } catch (e) {
+    conflict = e.code !== 'ENOENT';
+  }
+  try {
+    const mounts = fs.readFileSync(P.PROC + '/mounts', 'utf8');
+    const qmlMounted = mounts.indexOf(' ' + P.SCREENSAVER_APP + '/qml/main.qml ') >= 0;
+    const appMounted = mounts.indexOf(' ' + P.SCREENSAVER_APP + ' ') >= 0;
+    active = qmlMounted || (appMounted && hasAerialPage());
+  } catch (_) {}
+  return { installed, enabled, active, conflict };
+}
+
+// Only the upstream stable release and its GitHub-provided SHA-256 digest are trusted.
+const AERIAL_RELEASE = 'https://api.github.com/repos/aabytt/custom-screensaver-aerial/releases/latest';
+function aerialAsset(release) {
+  const match = /^v?(\d+\.\d+\.\d+)$/.exec(String(release.tag_name || ''));
+  if (!match || release.draft || release.prerelease) throw new Error('Invalid Aerial release');
+  const version = match[1],
+    name = AERIAL_ID + '_' + version + '_all.ipk',
+    url = 'https://github.com/aabytt/custom-screensaver-aerial/releases/download/' + release.tag_name + '/' + name;
+  const asset = (Array.isArray(release.assets) ? release.assets : []).find(a => a.name === name);
+  if (!asset || asset.browser_download_url !== url || !/^sha256:[0-9a-f]{64}$/.test(asset.digest || ''))
+    throw new Error('Aerial package or SHA-256 digest missing');
+  return { version, url, digest: asset.digest.slice(7) };
+}
+
+async function installAerial(luna, client = require('./fetch')) {
+  if (aerialState().installed) return;
+  const options = { headers: { 'User-Agent': 'cleanyourtv-manager' }, allowHttp: false, refuseLocal: true };
+  const response = await client.read(AERIAL_RELEASE, Object.assign({ totalMs: 30000, maxBytes: 1024 * 1024 }, options));
+  const asset = aerialAsset(JSON.parse(response.body.toString()));
+  const dir = fs.mkdtempSync(P.D + '/aerial-install-'),
+    file = dir + '/aerial.ipk';
+  // The app installer needs to read the package; the directory is under our own protected service folder.
+  fs.chmodSync(dir, 0o755);
+  try {
+    const downloaded = await client.toFile(asset.url, file, Object.assign({ totalMs: 120000, maxBytes: 50 * 1024 * 1024 }, options));
+    if (downloaded.sha256 !== asset.digest) throw new Error('checksum mismatch');
+    const r = await luna('luna://com.webos.appInstallService/dev/install', { id: AERIAL_ID, ipkUrl: file, subscribe: false });
+    if (!r.returnValue) throw new Error('the system refused the install: ' + (r.errorText || ''));
+    const until = Date.now() + 90000;
+    while (Date.now() < until) {
+      const info = await luna('luna://com.webos.applicationManager/getAppInfo', { id: AERIAL_ID });
+      if (info.appInfo && info.appInfo.version === asset.version && aerialState().installed) return;
+      await new Promise(resolve => setTimeout(resolve, 3000));
+    }
+    throw new Error('the install did not finish');
+  } finally {
+    try {
+      fs.unlinkSync(file);
+    } catch (_) {}
+    try {
+      fs.rmdirSync(dir);
+    } catch (_) {}
+  }
+}
+
+// Change only our flag and the exact symlink used by Aerial. Never remove an unknown hook.
+// Changes apply at reboot; the manager does not execute the third-party script itself.
+function selectProvider(provider, canUseOwn) {
+  if (['lg', 'cleanyourtv', 'aerial'].indexOf(provider) < 0) return 'Unknown screen saver';
+  const a = aerialState();
+  if (a.conflict) return 'Aerial autostart hook is not recognised; manage it in the Aerial app';
+  if (provider === 'aerial' && !a.installed) return 'Install Aerial from the Homebrew Channel first';
+  if (provider === 'cleanyourtv' && !canUseOwn) return 'Not available on this TV yet';
+  const own = fs.existsSync(P.SA_ON);
+  try {
+    if (provider === 'aerial') {
+      if (own) fs.unlinkSync(P.SA_ON);
+      if (!a.enabled) fs.symlinkSync(aerialScript(), aerialHook());
+    } else {
+      if (a.enabled) fs.unlinkSync(aerialHook());
+      if (provider === 'cleanyourtv') fs.writeFileSync(P.SA_ON, '');
+      else if (own) fs.unlinkSync(P.SA_ON);
+    }
+    return '';
+  } catch (_) {
+    try {
+      if (own) fs.writeFileSync(P.SA_ON, '');
+      else if (fs.existsSync(P.SA_ON)) fs.unlinkSync(P.SA_ON);
+      const current = aerialState();
+      if (a.enabled && !current.enabled && !current.conflict) fs.symlinkSync(aerialScript(), aerialHook());
+      if (!a.enabled && current.enabled) fs.unlinkSync(aerialHook());
+    } catch (_) {}
+    return 'Could not change the screen saver';
+  }
+}
+
+// is LG's screen saver replaced now by CleanYourTV (not by Aerial)?
 function replaced() {
+  const a = aerialState();
+  if (a.enabled || a.active || a.conflict) return false;
   try {
     return fs.readFileSync(P.PROC + '/mounts', 'utf8').indexOf(' ' + P.SCREENSAVER_APP + ' ') >= 0;
   } catch (_) {
@@ -113,6 +230,8 @@ function create(ctx) {
     return JSON.stringify(r).indexOf('"' + SA + '"') >= 0;
   }
   async function close() {
+    const a = aerialState();
+    if (a.enabled || a.active || a.conflict) return false;
     // killApp is what closes a page webapp-mgr opened for us; closeByAppId is the app manager's own way (webOS 6 needed it for Home).
     // Each is tried on its own: one that fails must not keep the other from running.
     try {
@@ -193,7 +312,7 @@ function create(ctx) {
         }
         homeSince = 0;
         console.log('screensaver: the launcher has been idle for two minutes; opening the page');
-        await luna(AM + 'launch', { id: SA });
+        if (replaced()) await luna(AM + 'launch', { id: SA });
       } catch (_) {}
       return;
     }
@@ -270,4 +389,4 @@ function create(ctx) {
   return { name: 'screensaver', prefix: '/api/screensaver', handle, start, photos, close, active, tick, lastActive: () => activeAt };
 }
 
-module.exports = { create, replaced, supported, mayOpen };
+module.exports = { create, replaced, supported, mayOpen, aerialState, selectProvider, aerialAsset, installAerial };

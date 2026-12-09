@@ -45,6 +45,106 @@ run(async () => {
     "supported only where the saver's folder can share the Home takeover's app manager restart (also with home-method mount)"
   );
 
+  // Aerial selection uses its installed script and exact autostart link, never another hook.
+  if (process.platform !== 'win32') {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cytv-aerial-'));
+    const prev = { INITD: P.INITD, AERIAL_APP: P.AERIAL_APP, SA_ON: P.SA_ON, PROC: P.PROC };
+    try {
+      P.INITD = path.join(dir, 'init.d');
+      P.AERIAL_APP = path.join(dir, 'aerial');
+      P.SA_ON = path.join(dir, 'SCREENSAVER-ON');
+      P.PROC = dir;
+      fs.mkdirSync(P.INITD);
+      writeF(path.join(dir, 'mounts'), '');
+      const hook = path.join(P.INITD, '50-custom-screensaver-aerial');
+      const script = path.join(P.AERIAL_APP, 'assets/apply.sh');
+      ok(!!saver.selectProvider('aerial', true) && !fs.existsSync(hook), 'Aerial must be installed before it can be selected');
+      const id = 'org.aabytt.webos.custom-screensaver-aerial';
+      const name = id + '_3.1.1_all.ipk';
+      const url = 'https://github.com/aabytt/custom-screensaver-aerial/releases/download/v3.1.1/' + name;
+      const digest = 'a'.repeat(64);
+      const release = { tag_name: 'v3.1.1', assets: [{ name, browser_download_url: url, digest: 'sha256:' + digest }] };
+      ok(saver.aerialAsset(release).url === url, 'only the official stable Aerial package with a digest is selected');
+      let rejected = false;
+      try {
+        saver.aerialAsset({ tag_name: 'v3.1.1', assets: [{ name, browser_download_url: url }] });
+      } catch (_) {
+        rejected = true;
+      }
+      ok(rejected, 'Aerial without a trusted digest is refused');
+      const client = {
+        read: async () => ({ body: Buffer.from(JSON.stringify(release)) }),
+        toFile: async (u, file) => {
+          writeF(file, 'package');
+          return { sha256: 'wrong' };
+        },
+      };
+      let installs = 0;
+      const installLuna = async (uri, payload) => {
+        if (uri.indexOf('/dev/install') >= 0) {
+          installs++;
+          if (payload.id !== id || !fs.existsSync(payload.ipkUrl)) throw new Error('wrong package');
+          writeF(script, '#!/bin/sh');
+          return { returnValue: true };
+        }
+        return { appInfo: { version: '3.1.1' } };
+      };
+      rejected = false;
+      try {
+        await saver.installAerial(installLuna, client);
+      } catch (_) {
+        rejected = true;
+      }
+      ok(rejected && installs === 0, 'checksum mismatch never reaches the app installer');
+      client.toFile = async (u, file) => {
+        writeF(file, 'package');
+        return { sha256: digest };
+      };
+      writeF(P.SA_ON, '');
+      await saver.installAerial(installLuna, client);
+      ok(installs === 1 && saver.aerialState().installed, 'verified Aerial IPK is installed and detected');
+      ok(fs.existsSync(P.SA_ON) && !fs.existsSync(hook), 'installing Aerial does not change the active screen saver');
+      await saver.installAerial(installLuna, client);
+      ok(installs === 1, 'already installed Aerial is not installed twice');
+
+      writeF(P.SA_ON, '');
+      ok(
+        !saver.selectProvider('aerial', false) && fs.readlinkSync(hook) === script && !fs.existsSync(P.SA_ON),
+        'Aerial works independently of CleanYourTV saver support'
+      );
+      ok(saver.aerialState().enabled && !saver.replaced(), 'Aerial autostart suppresses the CleanYourTV watcher');
+      ok(!!saver.selectProvider('cleanyourtv', false) && fs.existsSync(hook), 'unsupported photo saver does not change Aerial');
+      ok(
+        !saver.selectProvider('cleanyourtv', true) && !fs.existsSync(hook) && fs.existsSync(P.SA_ON),
+        'switching back removes only Aerial autostart and enables ours'
+      );
+      ok(!saver.selectProvider('lg', true) && !fs.existsSync(P.SA_ON), 'LG turns our saver off');
+      writeF(hook, 'unrecognised hook');
+      ok(
+        !!saver.selectProvider('aerial', true) && fs.readFileSync(hook, 'utf8') === 'unrecognised hook',
+        'unknown hook is never removed or replaced'
+      );
+      fs.unlinkSync(hook);
+      writeF(path.join(dir, 'mounts'), 'x ' + P.SCREENSAVER_APP + '/qml/main.qml ext4 rw 0 0\n');
+      ok(saver.aerialState().active && !saver.replaced(), 'QML Aerial mount is not our saver');
+      let calls = 0;
+      const f = saver.create({
+        config: { get: () => ({}) },
+        luna: async () => {
+          calls++;
+          return { returnValue: true };
+        },
+        feature: () => null,
+      });
+      await f.tick();
+      await f.close();
+      ok(calls === 0, 'neither the watchdog nor dismissal closes or launches Aerial');
+    } finally {
+      Object.assign(P, prev);
+      cp.spawnSync('rm', ['-rf', dir]);
+    }
+  }
+
   // ---- the manifest the page runs under (scripts/jtool.js saver) ----
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cytv-saver-'));
   const stock = path.join(tmp, 'stock.json'),
@@ -362,8 +462,8 @@ run(async () => {
     ok(
       rows.length === 2 &&
         rows.every(r => /^[\s\S]{0,400}?fn: openSaver/.test(r)) &&
-        /function openSaver\(\) \{[\s\S]{0,400}?push\('confirm-saver'\)/.test(menu),
-      'both "Screen saver" rows of the manager open the confirm screen of the switch (rows: ' + rows.length + ')'
+        /function openSaver\(\) \{[\s\S]{0,400}?push\('saver-provider'\)/.test(menu),
+      'both "Screen saver" rows of the manager open the provider selection (rows: ' + rows.length + ')'
     );
   }
 
@@ -461,6 +561,7 @@ run(async () => {
       for (const s of ['jtool.js', 'stage-screensaver.sh']) fs.copyFileSync(path.join(root, 'scripts', s), path.join(L, s));
       writeF(path.join(R, 'tmp', '.keep'), '');
       if (opts.on !== false) writeF(path.join(L, 'SCREENSAVER-ON'), '');
+      if (opts.aerial) writeF(path.join(R, 'var/lib/webosbrew/init.d/50-custom-screensaver-aerial'), '#!/bin/sh');
       writeF(MOUNTS, opts.mounted ? 'x ' + H + ' ext4 rw 0 0\n' : '');
       const fake = (n, body) => {
         writeF(path.join(BIN, n), '#!/bin/sh\n' + body + '\n');
@@ -493,6 +594,8 @@ run(async () => {
     const noRestart = o => !/systemctl/.test(o.calls);
     let o = saverRun({ kind: 'qml', args: ['prepare'], on: false });
     ok(!mounted(o, o.H) && noRestart(o) && o.mounts === '', 'switched off (no SCREENSAVER-ON, the default): nothing is mounted');
+    o = saverRun({ kind: 'flutter', args: ['prepare'], aerial: true });
+    ok(!mounted(o, o.H) && /leaving it alone/.test(o.log), 'Aerial boot hook prevents the CleanYourTV mount');
     o = saverRun({ kind: 'flutter', args: ['prepare'] });
     ok(
       mounted(o, o.H) && noRestart(o),

@@ -105,7 +105,9 @@ backup() {
   mkdir -p $D/backup
   [ -f $D/backup/home-appinfo.orig.json ] || cp $HOME_DIR/appinfo.json $D/backup/home-appinfo.orig.json
   # LG's screen saver, as it came with the TV: its manifest is what our page's appinfo.json is derived from
-  [ -d $SAVER_DIR ] && { [ -f $D/backup/screensaver-appinfo.orig.json ] || cp $SAVER_DIR/appinfo.json $D/backup/screensaver-appinfo.orig.json; }
+  if [ -d "$SAVER_DIR" ] && ! grep -q " $SAVER_DIR " /proc/mounts && ! grep -q " $SAVER_DIR/qml/main.qml " /proc/mounts; then
+    [ -f $D/backup/screensaver-appinfo.orig.json ] || cp $SAVER_DIR/appinfo.json $D/backup/screensaver-appinfo.orig.json
+  fi
   [ -f $D/backup/hosts.orig ] || cp /etc/hosts $D/backup/hosts.orig
   [ -f $D/backup/processes.orig.txt ] || { ps > $D/backup/processes.orig.txt 2>&1; systemctl list-units --no-legend > $D/backup/units.orig.txt 2>&1; date > $D/backup/date.txt; }
   # an update keeps the running version's files, so a failed start can be undone
@@ -183,7 +185,9 @@ restart_for_update() {
   pkill -f "[c]leanyourtv/watchdog.sh"   # the boot script below starts the watchdog of the new files
   pkill -f "[c]leanyourtv/helper.js"; sleep 1
   # the page that replaces LG's screen saver was refreshed: put the new files in the folder that is mounted over the app
-  grep -q " $SAVER_DIR " /proc/mounts && sh $D/stage-screensaver.sh </dev/null
+  if grep -q " $SAVER_DIR " /proc/mounts && [ ! -f "$SAVER_DIR/web-screensaver.html" ] && [ ! -f "$SAVER_DIR/screensaver-overlay.html" ]; then
+    sh $D/stage-screensaver.sh </dev/null
+  fi
   sh $D/10-cleanyourtv-home keep </dev/null
   ok=0
   for i in $(seq 1 15); do
