@@ -29,6 +29,9 @@ function aerialHook() {
 function aerialScript() {
   return (P.AERIAL_APP || '/media/developer/apps/usr/palm/applications/' + AERIAL_ID) + '/assets/apply.sh';
 }
+function hasAerialPage() {
+  return fs.existsSync(P.SCREENSAVER_APP + '/web-screensaver.html') || fs.existsSync(P.SCREENSAVER_APP + '/screensaver-overlay.html');
+}
 function aerialState() {
   let installed = false,
     enabled = false,
@@ -50,11 +53,9 @@ function aerialState() {
   }
   try {
     const mounts = fs.readFileSync(P.PROC + '/mounts', 'utf8');
-    active =
-      mounts.indexOf(' ' + P.SCREENSAVER_APP + '/qml/main.qml ') >= 0 ||
-      (mounts.indexOf(' ' + P.SCREENSAVER_APP + ' ') >= 0 &&
-        (fs.existsSync(P.SCREENSAVER_APP + '/web-screensaver.html') ||
-          fs.existsSync(P.SCREENSAVER_APP + '/screensaver-overlay.html')));
+    const qmlMounted = mounts.indexOf(' ' + P.SCREENSAVER_APP + '/qml/main.qml ') >= 0;
+    const appMounted = mounts.indexOf(' ' + P.SCREENSAVER_APP + ' ') >= 0;
+    active = qmlMounted || (appMounted && hasAerialPage());
   } catch (_) {}
   return { installed, enabled, active, conflict };
 }
