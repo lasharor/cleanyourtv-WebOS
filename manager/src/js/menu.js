@@ -1,3 +1,15 @@
+var saverProviderChoice = '';
+function saverSummary() {
+  var a = (st.saver && st.saver.aerial) || {};
+  if (a.conflict) return 'Aerial: autostart conflict';
+  if (a.active) return 'Aerial';
+  if (a.enabled) return 'Aerial · not applied yet';
+  return st.saver && st.saver.replaced ? 'CleanYourTV' : 'LG';
+}
+function chooseSaverProvider(provider) {
+  saverProviderChoice = provider;
+  push('confirm-saver-provider');
+}
 function build() {
   rows = [];
   if (view === 'share') {
@@ -963,6 +975,69 @@ function build() {
     rows.push({ label: 'Share log', sub: 'QR code for your phone', fn: openShare });
     return;
   }
+  if (view === 'saver-provider') {
+    var a = (st.saver && st.saver.aerial) || {};
+    rows.push({
+      label: 'LG',
+      sub: 'LG’s own screen saver',
+      fn: function () {
+        chooseSaverProvider('lg');
+      },
+    });
+    rows.push({
+      label: 'CleanYourTV',
+      sub: st.saver && st.saver.supported === false ? 'not available on this TV yet' : 'photos and a clock when the TV is idle',
+      fn: function () {
+        if (st.saver && st.saver.supported === false) {
+          banner(tr('Not available on this TV yet: it needs a TV whose Home and screen saver LG ships as apps.'), '');
+          return;
+        }
+        chooseSaverProvider('cleanyourtv');
+      },
+    });
+    rows.push({
+      label: 'Aerial',
+      sub: a.installed ? 'Video screen saver · the TV restarts' : 'Install Aerial from the Homebrew Channel first',
+      fn: function () {
+        if (a.installed) chooseSaverProvider('aerial');
+        else launch('org.webosbrew.hbchannel');
+      },
+    });
+    if (a.installed) {
+      rows.push({
+        label: 'Aerial settings',
+        sub: 'Playlists, video quality and preview',
+        fn: function () {
+          if (st.saver && (st.saver.enabled || st.saver.replaced)) {
+            banner('Select Aerial and restart the TV first', '');
+            return;
+          }
+          launch('org.aabytt.webos.custom-screensaver-aerial');
+        },
+      });
+    }
+    rows.push({ label: 'Back', fn: pop });
+    return;
+  }
+  if (view === 'confirm-saver-provider') {
+    rows.push({ label: 'Cancel', fn: pop });
+    rows.push({
+      label: 'Yes, switch screen saver',
+      sub: 'the TV restarts',
+      fn: function () {
+        api('/api/manager/saver-provider', { provider: saverProviderChoice }).then(
+          function (r) {
+            if (r.returnValue) banner('Switching screen saver… the TV restarts in a moment.', 'work');
+            else banner(r.error || 'Could not change the screen saver', '');
+          },
+          function () {
+            banner('Could not change the screen saver', '');
+          }
+        );
+      },
+    });
+    return;
+  }
   if (view === 'confirm-home' || view === 'confirm-uninstall' || view === 'confirm-saver') {
     var un = view === 'confirm-uninstall',
       saver = view === 'confirm-saver',
@@ -1484,10 +1559,7 @@ function build() {
     });
     rows.push({
       label: 'Screen saver',
-      sub:
-        st.saver && st.saver.supported === false
-          ? 'not available on this TV yet'
-          : onoff(st.saver && st.saver.enabled) + ' \u00B7 photos and a clock when the TV is idle; switching restarts the TV',
+      sub: saverSummary(),
       fn: openSaver,
     });
     rows.push({ sep: true });
@@ -2014,10 +2086,7 @@ function build() {
   } else if (tb === 'features') {
     rows.push({
       label: 'Screen saver',
-      sub:
-        st.saver && st.saver.supported === false
-          ? 'not available on this TV yet'
-          : onoff(st.saver && st.saver.enabled) + (st.saver && st.saver.replaced ? ' \u00B7 ours now' : ' \u00B7 LG\u2019s own'),
+      sub: saverSummary(),
       fn: openSaver,
     });
     rows.push({ label: 'Live TV', sub: onoff(st.options.liveTv !== false), fn: openLiveTv });
@@ -2143,16 +2212,9 @@ function build() {
 }
 
 /* an entry of a service older than the repositories has no `official`: everything it lists is the project's */
-/* The screen saver's switch (both rows). Where this TV cannot have ours in this version (helper/screensaver.js supported: LG's native
-   Home or screen saver), say so instead of offering a switch that would do nothing. */
+/* Both manager rows offer provider selection, including Aerial on TVs where our photo saver is unsupported. */
 function openSaver() {
-  if (st.saver && st.saver.supported === false) {
-    /* tr() here too, so tools/i18n.js --sync finds the text for en.json (banner() translates it as well; a translated text is not
-       found again) */
-    banner(tr('Not available on this TV yet: it needs a TV whose Home and screen saver LG ships as apps.'), '');
-    return;
-  }
-  push('confirm-saver');
+  push('saver-provider');
 }
 function isOfficial(e) {
   return e.official !== false;
