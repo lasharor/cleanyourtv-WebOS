@@ -11,7 +11,8 @@ runs everything a push or a release needs:
 1. the tests in `tools/test` under **Node.js 8.12.0**, the version webOS 5 and 6 ship (downloaded once from nodejs.org, checksum
    verified, cached in `~/.cache/cleanyourtv`);
 2. the same tests under the Node.js of your computer, when it is another version;
-3. a check that the launcher and the manager pages are built from their sources (`node tools/build-pages.js --check`).
+3. a check that the launcher and the manager pages are built from their sources (`node tools/build-pages.js --check`), and that
+   `addons/index.json` matches the catalog pages it lists (when it does not, the check names `node tools/addon-index.js`).
 
 With `--chromium` it also runs the launcher, the manager and the Inputs picker in **Chromium 68 and 79**, the browser engines of
 webOS 5 and 6 (`tools/oldchrome.js`, headless, against a stand-in service): a page that throws a script error there or does not draw
