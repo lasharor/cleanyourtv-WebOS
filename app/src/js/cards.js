@@ -822,14 +822,20 @@ function cardFeed(el) {
 }
 /* Is Home on screen? webOS reports it as hidden while it is shown on some TVs, so a page that is painting counts as shown too: an animation
    frame, which a page that is really hidden does not get, came in the last 3 seconds. */
-var cardsFrameAt = 0;
+var cardsFrameAt = 0,
+  cardsFramePending = false;
 function cardsShown() {
   return !document.hidden || Date.now() - cardsFrameAt < 3000;
 }
 setInterval(function () {
-  requestAnimationFrame(function () {
-    cardsFrameAt = Date.now();
-  });
+  // A hidden web engine may hold callbacks until it is visible again. Keep at most one waiting.
+  if (!cardsFramePending) {
+    cardsFramePending = true;
+    requestAnimationFrame(function () {
+      cardsFramePending = false;
+      cardsFrameAt = Date.now();
+    });
+  }
   /* a card is asked at its own pace while Home is shown; while it is not (a video app in front) only once a minute, and a card that has
      no answer yet is asked at once */
   var gap = cardsShown() ? 0 : 60,
