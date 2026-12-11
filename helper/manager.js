@@ -112,7 +112,7 @@ function create(ctx) {
   async function setOptions(o) {
     const cur = config.options();
     const next = Object.assign({}, cur);
-    for (const k of ['debloat', 'inputKey', 'liveTv', 'tuner']) if (typeof o[k] === 'boolean') next[k] = o[k];
+    for (const k of ['debloat', 'inputKey', 'liveTv', 'tuner', 'liveNoSaver']) if (typeof o[k] === 'boolean') next[k] = o[k];
     if (require('./audio').THEMES.indexOf(o.volumeTheme) >= 0) next.volumeTheme = o.volumeTheme;
     if (typeof o.sunPlace === 'boolean') next.sunPlace = o.sunPlace;
     if (typeof o.cardsIdleDim === 'boolean') next.cardsIdleDim = o.cardsIdleDim;

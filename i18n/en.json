@@ -1909,5 +1909,7 @@
  "Save the PIN": "Save the PIN",
  "Remove the PIN": "Remove the PIN",
  "Lock": "Lock",
- "Set a PIN under Options to lock categories.": "Set a PIN under Options to lock categories."
+ "Set a PIN under Options to lock categories.": "Set a PIN under Options to lock categories.",
+ "No screen saver over Live TV": "No screen saver over Live TV",
+ "closes LG’s screen saver while a Live TV stream plays": "closes LG’s screen saver while a Live TV stream plays"
 }
