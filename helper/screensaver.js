@@ -243,7 +243,8 @@ function create(ctx) {
       if (!(await running())) return false;
       await close();
       liveClosed++;
-      if (liveClosed <= 3 || liveClosed % 20 === 0) console.log('screensaver: closed LG\'s screen saver while Live TV plays (' + liveClosed + ')');
+      if (liveClosed <= 3 || liveClosed % 20 === 0)
+        console.log("screensaver: closed LG's screen saver while Live TV plays (" + liveClosed + ')');
       return true;
     } catch (_) {
       return false;
@@ -299,7 +300,18 @@ function create(ctx) {
   }
 
   // tick, watchLive and lastActive are for the tests (tools/test/screensaver.test.js): the timers' steps, and when the launcher last reported a key
-  return { name: 'screensaver', prefix: '/api/screensaver', handle, start, photos, close, active, tick, watchLive, lastActive: () => activeAt };
+  return {
+    name: 'screensaver',
+    prefix: '/api/screensaver',
+    handle,
+    start,
+    photos,
+    close,
+    active,
+    tick,
+    watchLive,
+    lastActive: () => activeAt,
+  };
 }
 
 module.exports = { create, replaced, supported, mayOpen };

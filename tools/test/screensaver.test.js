@@ -277,7 +277,7 @@ run(async () => {
       },
       feature: () => null,
     });
-    ok((await lv.watchLive()) === true && killed === 1, 'Live TV plays and LG\'s saver is up: the saver is closed');
+    ok((await lv.watchLive()) === true && killed === 1, "Live TV plays and LG's saver is up: the saver is closed");
     saverUp = false;
     ok((await lv.watchLive()) === false && killed === 1, 'no saver running: nothing is closed');
     saverUp = true;
