@@ -86,10 +86,30 @@ function oldSvc(v) {
   }
   return false;
 }
-function api(p, body) {
-  return fetch(API + p, body ? { method: 'POST', body: JSON.stringify(body) } : {}).then(function (x) {
+function api(p, body, timeout) {
+  var opts = body ? { method: 'POST', body: JSON.stringify(body) } : {},
+    timer;
+  if (timeout) {
+    var controller = new AbortController();
+    opts.signal = controller.signal;
+    timer = setTimeout(function () {
+      controller.abort();
+    }, timeout);
+  }
+  var reply = fetch(API + p, opts).then(function (x) {
     return x.json();
   });
+  if (!timeout) return reply;
+  return reply.then(
+    function (x) {
+      clearTimeout(timer);
+      return x;
+    },
+    function (err) {
+      clearTimeout(timer);
+      throw err;
+    }
+  );
 }
 /* one line in the service log (Share log shows it); nothing waits for it */
 function logLine(m) {
@@ -106,9 +126,15 @@ function perfMark(m) {
 var perfReady = false;
 function launch(id, params) {
   if (id === '__live') return LIVE.enter();
-  api('/api/launch', { id: id, params: params }).then(function (x) {
-    if (x && x.returnValue === false) toast(t('Could not open %s. Is it still installed?').replace('%s', title(id)), true);
-  });
+  return api('/api/launch', { id: id, params: params }, 20000).then(
+    function (x) {
+      if (x && x.returnValue === false) toast(t('Could not open %s. Is it still installed?').replace('%s', title(id)), true);
+      else if (!x || x.error) toast(t('The service did not answer.'), true);
+    },
+    function () {
+      toast(t('The service did not answer.'), true);
+    }
+  );
 }
 function store() {
   try {

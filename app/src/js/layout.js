@@ -288,7 +288,8 @@ function handleMoveKey(k) {
 
 /* the apps that are open get a green dot; read each time Home is shown, kept only in memory */
 var running = {},
-  runningBusy = false;
+  runningBusy = false,
+  homeRequestTimeout = 12000;
 function markRunning() {
   var on = cfg.runDots === true;
   for (var id in tiles) {
@@ -304,7 +305,7 @@ function markRunning() {
 function readRunning() {
   if (runningBusy) return;
   runningBusy = true;
-  api('/api/running').then(
+  api('/api/running', null, homeRequestTimeout).then(
     function (x) {
       runningBusy = false;
       running = {};
@@ -326,7 +327,7 @@ function load() {
   clearTimeout(loadRetryT);
   loadRetryT = 0;
   readRunning();
-  return api('/api/apps')
+  return api('/api/apps', null, homeRequestTimeout)
     .then(function (x) {
       loadBusy = false;
       if (x.version && oldSvc(x.version) && !warned) {
@@ -392,7 +393,7 @@ setInterval(function () {
   /* not while Live TV plays or a tile is being moved: the next check picks the change up */
   if (appsStamp === null || loadBusy || stampBusy || (window.LIVE && LIVE.on) || moving) return;
   stampBusy = true;
-  api('/api/apps/stamp').then(
+  api('/api/apps/stamp', null, homeRequestTimeout).then(
     function (x) {
       stampBusy = false;
       if (x && typeof x.cardsIdleMinutes === 'number') setCardsIdleMinutes(x.cardsIdleMinutes);

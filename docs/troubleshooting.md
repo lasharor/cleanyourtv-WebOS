@@ -11,6 +11,8 @@
   followed the restart of the app manager on TVs with LG's native Home (issues 14, 23 and 24). From service 1.6.6 such a TV takes
   over Home without that restart. **Share log** shows the steps under *Boot steps*; open an issue with it if the problem stays.
 - **An app is missing from the grid.** Check **Hidden apps** in Customise. Apps without a launch icon are not listed.
+- **Home says “The service did not answer.” after you press OK on an app.** Home could not confirm the launch through the
+  CleanYourTV service. App-list refreshes retry after the service stops answering. Try opening the app again once Home refreshes.
 - **After a firmware update removed root.** Re-root, then run the [install command](install.md#1-install-the-manager-app) and the setup again.
 - **After the TV is switched on, the remote does nothing on Home until you hold Back (the screen then blinks black; webOS 26).**
   When the TV wakes, LG's boot manager opens Home again, but the TV's window manager does not hand it the remote: the keys reach
