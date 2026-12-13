@@ -123,7 +123,8 @@ copy_files() {
   if [ -f $S/BUILD ]; then cp $S/BUILD $D/BUILD; else rm -f $D/BUILD; fi   # the commit of a test build
   cp $S/scripts/* $D/
   [ -d $S/screensaver ] && { mkdir -p $D/screensaver; cp -r $S/screensaver/* $D/screensaver/; }   # the page that replaces LG's screen saver (its app/ folder too)
-  mkdir -p $D/inputhook && cp $S/inputhook/* $D/inputhook/ && chmod 755 $D/inputhook/ezinject
+  # lginput2 has libinputhookpp.so loaded: cp would rewrite that file under it and crash it. A rename leaves it the old file
+  mkdir -p $D/inputhook && for f in $S/inputhook/*; do cp "$f" "$D/inputhook/.new" && mv -f "$D/inputhook/.new" "$D/inputhook/${f##*/}"; done && chmod 755 $D/inputhook/ezinject
   [ -d $S/licenses ] && { mkdir -p $D/licenses; cp $S/licenses/* $D/licenses/; }
   chmod +x $D/*.sh $D/10-cleanyourtv-home $D/15-cleanyourtv-debloat $D/20-cleanyourtv-screensaver
   # root runs these files at boot and from the Input-key hook: nobody else may write them (the dev partition is world-writable)
