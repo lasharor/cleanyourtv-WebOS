@@ -3206,6 +3206,12 @@ function nightNow(o) {
   return h >= 22 || h < 6;
 }
 /* ---------- tiles (built once per app, reused across rebuilds) ---------- */
+function iconSource(a, retry) {
+  if (a.id === '__live' && !a.iv) return LIVE_ICON;
+  var url = API + '/icon/' + encodeURIComponent(a.id);
+  if (a.iv) url += '?v=' + a.iv;
+  return retry ? url + (a.iv ? '&' : '?') + 'retry=' + retry : url;
+}
 function tile(a) {
   /* a new custom icon (iv, the App icons add-on) or a new way to show it (it: Full tile): build the tile again, with the colour of the new picture */
   if (tiles[a.id] && ((tiles[a.id]._iv || 0) !== (a.iv || 0) || (tiles[a.id]._it || 0) !== (a.it ? 1 : 0))) {
@@ -3215,6 +3221,7 @@ function tile(a) {
   }
   if (tiles[a.id]) {
     tiles[a.id]._a = a;
+    if (tiles[a.id]._iconFallback) tiles[a.id]._iconFallback.textContent = a.title;
     return a.input ? inputTile(tiles[a.id], a) : tiles[a.id];
   }
   var d = document.createElement('div');
@@ -3239,7 +3246,12 @@ function tile(a) {
     paint(d, known);
     d._col = known;
   }
-  var i = new Image();
+  var label = document.createElement('div'),
+    i = new Image();
+  label.className = 't';
+  label.textContent = a.title;
+  d._iconFallback = label;
+  d.appendChild(label);
   i.alt = '';
   i.decoding = 'async';
   d._i = i;
@@ -3247,7 +3259,7 @@ function tile(a) {
   i.onload = function () {
     d._iconFailed = false;
     if (d._iconFallback) {
-      d._iconFallback.remove();
+      label.remove();
       d._iconFallback = null;
     }
     if (!i.parentNode) d.appendChild(i);
@@ -3267,20 +3279,16 @@ function tile(a) {
     d._iconFailed = true;
     i.remove();
     if (!d._iconFallback) {
-      var t = document.createElement('div');
-      t.className = 't';
-      t.textContent = a.title;
-      d._iconFallback = t;
-      d.appendChild(t);
+      label.textContent = d._a.title;
+      d._iconFallback = label;
+      d.appendChild(label);
     }
     if (!colors[a.id]) {
       var f = hsl2rgb(hashHue(a.id), 0.42, 0.42);
       paint(d, { c: f, b: hsl2rgb(hashHue(a.id), 0.4, 0.2) });
     }
   }; /* not remembered: a failed load must not pin a made-up colour */
-  /* Live TV shows its own picture once one was chosen for it (App icons) */
-  i.src = a.id === '__live' && !a.iv ? LIVE_ICON : API + '/icon/' + encodeURIComponent(a.id) + (a.iv ? '?v=' + a.iv : '');
-  d.appendChild(i);
+  i.src = iconSource(a);
   if (i.decode) i.decode().catch(function () {});
   return d;
 }
@@ -3293,7 +3301,7 @@ function retryTileIcons() {
     if (id === '__live' || !d._iconFailed || !d._i || (d._iconRetries || 0) >= 2) return;
     d._iconFailed = false;
     d._iconRetries = (d._iconRetries || 0) + 1;
-    d._i.src = API + '/icon/' + encodeURIComponent(id) + '?retry=' + d._iconRetries;
+    d._i.src = iconSource(d._a, d._iconRetries);
   });
 }
 

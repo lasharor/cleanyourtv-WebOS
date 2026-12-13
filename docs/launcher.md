@@ -12,6 +12,7 @@ same on every supported webOS version.
 - **Grid.** All other apps, sorted by how often you use each one, A to Z, or your own custom static order. An app you install (from the Homebrew
   Channel or the LG store) appears within a few seconds by itself, also while Home is on screen; one you never opened yet sorts last
   when the grid is sorted by use.
+  Tiles show their app names while icons load or if the artwork is unavailable.
 - **Top buttons.** Inputs, Live TV (your playlist), TV (LG's own tuner), Settings and Customise, and a clock. The buttons you see are
 yours to change.
 - **Open apps.** Optionally a green dot on the tile of every app that is open, as on the active input in the Inputs list: off by
