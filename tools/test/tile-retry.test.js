@@ -49,12 +49,19 @@ run(async () => {
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root, 'app/src/js/tiles.js'), 'utf8'), context);
-  const tile = context.tile({ id: 'demo', title: 'Demo' }),
+  const tile = context.tile({ id: 'demo', title: 'Demo', iv: 42 }),
     icon = tile._i;
+  ok(
+    tile.children.length === 1 && tile.children[0].textContent === 'Demo' && !icon.parentNode,
+    'a pending icon leaves the app name visible in the tile'
+  );
+  context.tile({ id: 'demo', title: 'Renamed demo', iv: 42 });
+  ok(tile._iconFallback && tile._iconFallback.textContent === 'Renamed demo', 'a pending icon uses the current app name');
   icon.onerror();
   ok(tile._iconFailed && tile._iconFallback && !icon.parentNode, 'an early helper failure keeps a text fallback');
   context.retryTileIcons();
   ok(icon.requests.length === 2 && /retry=1$/.test(icon.src) && tile._iconFallback, 'helper recovery retries without hiding the fallback');
+  ok(/\bv=42&retry=1$/.test(icon.src), 'retry keeps the requested custom artwork version');
   context.retryTileIcons();
   ok(icon.requests.length === 2, 'another app-list response does not duplicate an in-flight retry');
   icon.onload();
@@ -62,7 +69,7 @@ run(async () => {
   context.retryTileIcons();
   ok(icon.requests.length === 2, 'a successful icon needs no further requests');
   ok(
-    context.tile({ id: 'demo', title: 'Updated' }) === tile && tile._a.title === 'Updated',
+    context.tile({ id: 'demo', title: 'Updated', iv: 42 }) === tile && tile._a.title === 'Updated',
     'cached tiles still receive updated app metadata'
   );
   let artOn = false;
