@@ -193,6 +193,8 @@ function create(ctx) {
           return;
         }
         homeSince = 0;
+        // Live TV plays in Home's own window and is watched without a key: that is not an idle launcher
+        if (await playingInHome()) return;
         console.log('screensaver: the launcher has been idle for two minutes; opening the page');
         await luna(AM + 'launch', { id: SA });
       } catch (_) {}
