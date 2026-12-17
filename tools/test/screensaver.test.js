@@ -288,6 +288,48 @@ run(async () => {
     ok((await lv.watchLive()) === false && killed === 1, 'option off (the default): nothing is closed');
   }
   {
+    // the fallback timer and Live TV: a stream in Home's window is somebody watching, though no key comes for hours
+    const procDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cytv-proc-'));
+    fs.writeFileSync(path.join(procDir, 'mounts'), 'x ' + P.SCREENSAVER_APP + ' ext4 rw 0 0\n');
+    const wasProc = P.PROC;
+    P.PROC = procDir;
+    const realNow = Date.now;
+    let now = realNow(),
+      playState = 'playing',
+      opened = 0;
+    Date.now = () => now;
+    const g = saver.create({
+      config: { get: () => ({}) },
+      luna: async (uri, params) => {
+        if (/com\.webos\.media\/getForegroundAppInfo/.test(uri)) return { foregroundAppInfo: [{ appId: 'com.webos.app.home', playState }] };
+        if (/listRunningApps/.test(uri)) return { running: [] };
+        if (/getForegroundAppInfo/.test(uri)) return { appId: 'com.webos.app.home' };
+        if (/\/launch$/.test(uri) && params.id === 'com.webos.app.screensaver') opened++;
+        return { returnValue: true };
+      },
+      feature: () => null,
+    });
+    // three ticks make one reading with the page down
+    const reading = async () => {
+      for (let i = 0; i < 3; i++) await g.tick();
+    };
+    try {
+      g.active();
+      await reading(); // Home is seen in front
+      now += 200000;
+      await reading();
+      ok(opened === 0, 'a stream plays in Home: two quiet minutes do not open the page over it (' + opened + ')');
+      playState = 'paused';
+      await reading();
+      now += 130000;
+      await reading();
+      ok(opened === 1, 'the stream is paused and the launcher stays quiet: the page opens (' + opened + ')');
+    } finally {
+      Date.now = realNow;
+      P.PROC = wasProc;
+    }
+  }
+  {
     // the safety close (a page the system left behind): only when the TV reads as on an app again at two checks in a row, after the
     // first minute; one reading without "Screen Saver" in processing (another build, a moment between states) closes nothing
     const procDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cytv-proc-'));
