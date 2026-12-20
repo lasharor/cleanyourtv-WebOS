@@ -1991,6 +1991,12 @@ body.scenes-on {
   color: var(--ink2);
   white-space: nowrap;
 }
+/* the D-pad focus (issue 346) and the pointer over a page show a ring and a little growth, as the buttons of the top bar do */
+#pagestrip .pg.f,
+#pagestrip .pg:hover {
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--focus, #fff);
+  transform: scale(1.07);
+}
 #pagestrip .pg i {
   display: block;
   flex: none;
@@ -3504,6 +3510,7 @@ function applyShelfPref() {
 }
 
 function setFocus(nr, nc, first) {
+  if (PAGER.stripI >= 0) PAGER.stripLeave(); /* a tile takes the focus back from the page strip */
   var old = rows[r] && rows[r][c];
   if (old) old.classList.remove('f');
   r = nr;
@@ -8607,6 +8614,17 @@ document.addEventListener('keydown', function (e) {
     if (menuKey(k)) e.preventDefault();
     return;
   }
+  /* the page strip has the focus (issue 346): its keys first */
+  if (PAGER.stripI >= 0) {
+    if (PAGER.stripKey(k)) {
+      e.preventDefault();
+      return;
+    }
+  } else if (PAGES.length && PAGER.stripShown() && k === (PAGER.stripTop() ? 38 : 40) && r === (PAGER.stripTop() ? 0 : rows.length - 1)) {
+    PAGER.stripEnter();
+    e.preventDefault();
+    return;
+  }
   if ((TH.overlay || TH.push) && r >= 2 && (k === 461 || k === 27 || k === 8)) {
     setFocus(1, Math.min(c, rows[1].length - 1));
     e.preventDefault();
@@ -8996,7 +9014,7 @@ var PAGER = {
     s.style.setProperty('--st-y', c.y + 'px');
     items.forEach(function (p, i) {
       var e = document.createElement('div');
-      e.className = 'pg' + (p.id === PAGER.id ? ' cur' : '');
+      e.className = 'pg' + (p.id === PAGER.id ? ' cur' : '') + (i === PAGER.stripI ? ' f' : '');
       var d = document.createElement('i');
       if (i < 4 && c.colors === 'colour') {
         e.className += ' k' + i;
@@ -9017,6 +9035,59 @@ var PAGER = {
       });
       s.appendChild(e);
     });
+  },
+  /* The D-pad can reach the strip too: Down from the last row of Home (Up from the first when the strip sits at the top) focuses its pills, Left and
+     Right move between them, OK turns to that page, Up (Down at the top), Back or the pointer leave it. stripI is the pill with the focus, -1 for none. */
+  stripI: -1,
+  stripShown: function () {
+    var s = $('pagestrip');
+    return !!s && s.style.display !== 'none' && !PAGER.on && PAGES.length > 0;
+  },
+  stripTop: function () {
+    var s = $('pagestrip');
+    return !!s && s.getAttribute('data-anchor') === 'top';
+  },
+  stripMark: function () {
+    var s = $('pagestrip');
+    if (!s) return;
+    for (var i = 0; i < s.childNodes.length; i++) {
+      var f = i === PAGER.stripI;
+      if (f !== /(^| )f( |$)/.test(s.childNodes[i].className)) s.childNodes[i].classList.toggle('f', f);
+    }
+  },
+  /* the focus goes into the strip; the tile that had it shows no ring meanwhile */
+  stripEnter: function () {
+    var old = rows[r] && rows[r][c];
+    if (old) old.classList.remove('f');
+    var cur = PAGER.index(PAGER.id);
+    PAGER.stripI = cur >= 0 && cur <= PAGES.length ? cur : 0;
+    PAGER.stripMark();
+  },
+  /* the focus leaves the strip, back to the tile it came from (the pointer moving to a tile does the same through setFocus) */
+  stripLeave: function () {
+    if (PAGER.stripI < 0) return;
+    PAGER.stripI = -1;
+    PAGER.stripMark();
+  },
+  /* a key while the strip has the focus: true when it was used */
+  stripKey: function (k) {
+    var n = PAGES.length + 1,
+      top = PAGER.stripTop();
+    if (k === 37 && PAGER.stripI > 0) PAGER.stripI--;
+    else if (k === 39 && PAGER.stripI < n - 1) PAGER.stripI++;
+    else if (k === (top ? 40 : 38) || k === 461 || k === 27 || k === 8) {
+      PAGER.stripLeave();
+      setFocus(r, c);
+      return true;
+    } else if (k === 13) {
+      var i = PAGER.stripI;
+      PAGER.stripLeave();
+      setFocus(r, c);
+      PAGER.go(i === 0 ? '' : PAGES[i - 1].id);
+      return true;
+    } else if (k !== 37 && k !== 39 && k !== 38 && k !== 40) return false;
+    PAGER.stripMark();
+    return true;
   },
   /* where a page is: 0 Home, 1.. the pages of the book; a page out of the book comes after the last one, so it slides in from the right */
   index: function (id) {

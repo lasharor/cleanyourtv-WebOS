@@ -337,6 +337,86 @@ run(async () => {
     );
     ok(sb.bar({ app: 'com.example.app', label: 'Phone remote' }) === 'Phone remote', 'a button you added keeps the name it has');
   }
+  // issue 346: the D-pad reaches the page strip (Down from the last row, Left and Right between the pills, OK turns, Up or Back leave), and
+  // the pills show a ring for the pointer and the focus
+  {
+    const addonsSrc = fs.readFileSync(path.join(root, 'app', 'src', 'js', 'addons.js'), 'utf8'),
+      inputSrc = fs.readFileSync(path.join(root, 'app', 'src', 'js', 'input.js'), 'utf8'),
+      themeSrc = fs.readFileSync(path.join(root, 'app', 'src', 'js', 'theme.js'), 'utf8'),
+      cssSrc = fs.readFileSync(path.join(root, 'app', 'src', 'css', 'addons.css'), 'utf8');
+    const pagerSrc = addonsSrc.slice(addonsSrc.indexOf('var addonBar'), addonsSrc.indexOf("window.addEventListener('message'"));
+    const mk = () => ({
+      className: 'pg',
+      classList: {
+        toggle(n, on) {
+          const l = this.owner.className.split(' ').filter(x => x && x !== n);
+          if (on) l.push(n);
+          this.owner.className = l.join(' ');
+        },
+      },
+    });
+    const pills = [mk(), mk(), mk()];
+    pills.forEach(e => (e.classList.owner = e));
+    const strip = {
+      style: { display: 'flex' },
+      childNodes: pills,
+      anchor: 'bottom',
+      getAttribute: n => (n === 'data-anchor' ? strip.anchor : null),
+    };
+    const focused = [];
+    const sb = {
+      $: id => (id === 'pagestrip' ? strip : null),
+      PAGES: [{ id: 'iptv' }, { id: 'weather' }],
+      LOOSE: [],
+      rows: [[{ classList: { remove() {} } }], [{ classList: { remove() {} } }]],
+      r: 1,
+      c: 0,
+      setFocus: (nr, nc) => focused.push([nr, nc]),
+      JSON,
+    };
+    vm.runInNewContext(pagerSrc + ';this.P = PAGER;', sb);
+    sb.PAGES = [{ id: 'iptv' }, { id: 'weather' }]; // the script declares its own, empty list
+    const P = sb.P,
+      went = [];
+    P.go = id => went.push(id);
+    P.id = '';
+    ok(P.stripShown(), 'the strip can be reached when it shows and a page is in the book');
+    strip.style.display = 'none';
+    ok(!P.stripShown(), 'a hidden strip cannot be reached');
+    strip.style.display = 'flex';
+    P.stripEnter();
+    ok(P.stripI === 0 && /\bf\b/.test(pills[0].className), 'entering puts the focus on the pill of the page that shows (Home)');
+    ok(
+      P.stripKey(39) && P.stripI === 1 && /\bf\b/.test(pills[1].className) && !/\bf\b/.test(pills[0].className),
+      'Right moves to the next pill'
+    );
+    P.stripKey(39);
+    P.stripKey(39);
+    ok(P.stripI === 2, 'Right stops at the last pill');
+    P.stripKey(37);
+    P.stripKey(37);
+    P.stripKey(37);
+    ok(P.stripI === 0, 'Left stops at the first pill');
+    P.stripKey(39);
+    ok(
+      P.stripKey(13) && went.length === 1 && went[0] === 'iptv' && P.stripI === -1,
+      'OK turns to the page of that pill and leaves the strip'
+    );
+    P.stripEnter();
+    ok(P.stripKey(38) && P.stripI === -1 && focused.length === 2 && focused[1][0] === 1, 'Up leaves the strip for the tile it came from');
+    P.stripEnter();
+    ok(P.stripKey(461) && P.stripI === -1, 'Back leaves the strip');
+    ok(!/\bf\b/.test(pills.map(e => e.className).join(' ')), 'no pill keeps the ring after leaving');
+    strip.anchor = 'top';
+    P.stripEnter();
+    ok(P.stripKey(38) === true && P.stripI >= 0 && P.stripKey(40) && P.stripI === -1, 'a strip at the top is left with Down, not Up');
+    ok(
+      /PAGER\.stripI >= 0/.test(inputSrc) && /PAGER\.stripEnter\(\)/.test(inputSrc) && /rows\.length - 1/.test(inputSrc),
+      'input.js hands the keys to the strip and enters it from the last row'
+    );
+    ok(/PAGER\.stripLeave\(\)/.test(themeSrc), 'a tile taking the focus (the pointer over it) takes it back from the strip');
+    ok(/#pagestrip \.pg\.f,\s*#pagestrip \.pg:hover/.test(cssSrc), 'a pill shows a ring for the focus and for the pointer');
+  }
   const pages = [
     'app',
     'manager/app',
