@@ -129,8 +129,15 @@ run(async () => {
   );
   const stdinFlag = path.join(D, 'luna-stdin-open');
   fs.writeFileSync(stdinFlag, '');
+  const HOOKLIB = path.join(D, 'inputhook', 'libinputhookpp.so'),
+    hookIno = fs.statSync(HOOKLIB).ino;
   b = boot(['update', '1.6.0', '--no-start']);
   const out2 = b.stdout + b.stderr;
+  // lginput2 has the library loaded: cp over it rewrote it under the running process and crashed it (SIGSEGV in watchConfigFile)
+  ok(
+    fs.statSync(HOOKLIB).ino !== hookIno && !fs.existsSync(path.join(D, 'inputhook', '.new')),
+    'an update puts a new inputhook library in place by rename, never writes over the loaded one'
+  );
   conf = JSON.parse(fs.readFileSync(path.join(D, 'config.json'), 'utf8'));
   ok(
     b.status === 0 && conf.options.inputKey === false && /options: .*\(kept\)/.test(out2),
