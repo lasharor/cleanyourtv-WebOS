@@ -69,6 +69,10 @@ own word: its page reports every key, click and pointer movement to the service 
 fires when no report has come for two minutes — a TV being browsed with the remote is Home in front all evening, and only `tvpowerd`'s
 timer knows about that. A launcher that reports nothing (LG's Home in front, a launcher from before this) is left to `tvpowerd`.
 
+Live TV plays in Home's own window and is watched without a key, so this timer also asks the TV whether that window is playing
+(`com.webos.media/getForegroundAppInfo`): while a stream plays, the service does not open the page. A paused stream counts as idle.
+This is about the service's own timer; for `tvpowerd` starting a saver over a stream see [Live TV and LG's saver](#live-tv-and-lgs-saver).
+
 The limit that follows: over a video app the service cannot tell an idle TV from a watched one, so there the saver comes only from
 `tvpowerd`.
 
