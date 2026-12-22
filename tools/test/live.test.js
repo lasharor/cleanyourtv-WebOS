@@ -310,6 +310,71 @@ run(async () => {
         'guide: text cut between chunks, entities and a line break in a description are kept; empty and old programmes are left out'
       );
     }
+    {
+      // what is kept is a copy: a slice would hold the whole text it was cut from (V8), so a refresh would keep the file in memory
+      require('v8').setFlagsFromString('--expose_gc');
+      const gc = require('vm').runInNewContext('gc');
+      const used = () => {
+        /a/.test('a'); // V8 holds the text of the last match (RegExp.$_) until the next one, anywhere in the process
+        gc();
+        gc();
+        return process.memoryUsage().heapUsed / 1e6;
+      };
+      const wait = () => new Promise(r => setTimeout(r, 20));
+      const before = used();
+      const filler = '<!-- ' + 'x'.repeat(200000) + ' -->';
+      const pt = new (require('stream').PassThrough)();
+      const p = lv.parseEpg(pt, [{ id: 'A.tv', name: 'A', key: 'a' }]);
+      for (let i = 0; i < 100; i++) {
+        pt.write(
+          '<programme start="' +
+            stamp(nowS + i * 60) +
+            '" stop="' +
+            stamp(nowS + i * 60 + 60) +
+            '" channel="A.tv"><title>A title that is long enough ' +
+            i +
+            '</title><desc>And a description of it ' +
+            i +
+            '</desc></programme>' +
+            filler
+        );
+        if (i % 10 === 9) await wait();
+      }
+      pt.end();
+      const g = await p;
+      await wait();
+      const guideMb = used() - before;
+      ok(g.count === 100 && guideMb < 8, 'guide: 100 programmes from 20 MB do not keep the file in memory (' + guideMb.toFixed(1) + ' MB)');
+      const before2 = used();
+      const pl = (() =>
+        lv.parseM3U(
+          Buffer.from(
+            '#EXTM3U\n#EXTINF:-1 group-title="A group name",A channel with a name\nhttp://h.example/live/1.ts\n#' + 'x'.repeat(20e6)
+          ).toString()
+        ))();
+      await wait();
+      const listMb = used() - before2;
+      ok(
+        pl.channels.length === 1 && listMb < 8,
+        'playlist: a channel does not keep the whole playlist in memory (' + listMb.toFixed(1) + ' MB)'
+      );
+    }
+    {
+      // a block without its closing tag (a cut or broken guide): what comes after it is still read, and is not piled up in memory
+      const line =
+        '<programme start="' +
+        stamp(nowS - 30) +
+        '" stop="' +
+        stamp(nowS + 3600) +
+        '" channel="A.tv"><title>After it</title></programme>\n';
+      const pt = new (require('stream').PassThrough)();
+      const p = lv.parseEpg(pt, [{ id: 'A.tv', name: 'A', key: 'a' }]);
+      pt.write('<tv><channel id="Q.tv"><display-name>Q</display-name>\n');
+      for (let i = 0; i < 20; i++) pt.write(line.repeat(800));
+      pt.end('</tv>');
+      const g = await p;
+      ok(g.count === 16000, 'guide: a channel that is never closed does not lose the programmes after it (' + g.count + ')');
+    }
     ok(
       lv.nameKey('PL: TVP 1 HD') === lv.nameKey('TVP1') &&
         lv.nameKey('NL|RTL 4 FHD') === lv.nameKey('RTL 4') &&
@@ -417,6 +482,43 @@ run(async () => {
         gfn('', gs, { cats: [] }, all) === 0,
       "Live TV guide: with no remembered tab, or one that no longer holds the channel, it opens on the channel's category"
     );
+    // the search goes through every channel at each letter: the text of a channel and the name of a country are made once
+    const cat = src.indexOf('  var cnames = {};'),
+      fat = src.indexOf('  function fold(s) {'),
+      pcode =
+        src.slice(cat, src.indexOf('\n  }\n', src.indexOf('function passes(', cat)) + 4) +
+        '\n' +
+        src.slice(fat, src.indexOf('\n  }\n', fat) + 4);
+    let made = 0;
+    const IntlStub = {
+      DisplayNames: function () {
+        made++;
+        this.of = c => ({ NL: 'Nederland', BE: 'Belgi\u00eb' })[c] || c;
+      },
+    };
+    const find = new Function(
+      'window',
+      'Intl',
+      'LOC',
+      'var F = {}, Q = "";\n' +
+        pcode +
+        '\nreturn function (q, l) { Q = fold(q); return l.filter(passes).map(function (c) { return c.num; }).join(","); };'
+    )({ Intl: IntlStub }, IntlStub, 'nl');
+    const chl = [
+      { num: 1, name: 'NPO 1', cc: 'NL', lang: 'Dutch', cats: ['General'] },
+      { num: 2, name: '\u00c9\u00e9n', cc: 'BE', lang: 'Dutch', cats: ['General'] },
+      { num: 3, name: 'Sport 1', cc: 'NL', lang: '', cats: ['Sport'] },
+      { num: 4, name: 'Other', cc: '', lang: '', cats: [] },
+    ];
+    ok(
+      find('een', chl) === '2' &&
+        find('belgie', chl) === '2' &&
+        find('nederland', chl) === '1,3' &&
+        find('sport', chl) === '3' &&
+        find('', chl) === '1,2,3,4',
+      'Live TV search: by name, country, language and category, without accents'
+    );
+    ok(made === 3, 'Live TV search: a country name is looked up once, not for every channel at every letter (' + made + ')');
     // audio and subtitle tracks are named by their language; container handler names say nothing. The names come from Intl.DisplayNames,
     // or, where it is missing (Chromium before 81: webOS 5 and 6; Node 8), from the page's own table: loaded here with the functions.
     const tat = src.indexOf('  var LANG_NAMES = {'),
