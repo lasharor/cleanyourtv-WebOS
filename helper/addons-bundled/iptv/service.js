@@ -212,6 +212,18 @@ const readAll = s =>
     });
   });
 
+// A piece cut out of a string keeps the whole string in memory (V8 slices share their parent): a title would hold its 64 KB of the
+// guide, a channel name the whole playlist. What is kept is copied first. same: one copy for texts that come back (categories, ids).
+const own = s => (s.length < 13 ? s : Buffer.from(s, 'utf8').toString('utf8')); // V8 copies shorter pieces itself
+const sharer = () => {
+  const seen = new Map();
+  return s => {
+    let v = seen.get(s);
+    if (v === undefined) seen.set((v = own(s)), v);
+    return v;
+  };
+};
+
 // ---- M3U ----
 /** @type {Array<[RegExp, string]>} */
 const QUALITY = [
@@ -244,7 +256,8 @@ const FL_GEO = 1,
 function parseM3U(text) {
   const lines = text.split(/\r?\n/),
     out = [],
-    groups = [],
+    groups = new Set(),
+    same = sharer(),
     byBase = {},
     keys = {};
   let epgUrl = '',
@@ -252,14 +265,14 @@ function parseM3U(text) {
     grp = '',
     headers = false;
   const addGroup = g => {
-    if (g && !groups.includes(g)) groups.push(g);
+    if (g) groups.add(g);
   };
   for (const raw of lines) {
     const l = raw.trim();
     if (!l) continue;
     if (l.startsWith('#EXTM3U')) {
       const m = l.match(/(?:x-tvg-url|url-tvg)="([^"]*)"/i);
-      if (m) epgUrl = m[1].split(',')[0].trim();
+      if (m) epgUrl = own(m[1].split(',')[0].trim());
       continue;
     }
     if (l.startsWith('#EXTINF')) {
@@ -300,14 +313,14 @@ function parseM3U(text) {
         const q = qualityOf(idq) || qualityOf(cur.name);
         if (cur.id.includes('@') && byBase[base]) {
           // the same channel again (Name.cc@SD, Name.cc@HD): another stream of it
-          byBase[base].alt.push({ url: l, q });
+          byBase[base].alt.push({ url: own(l), q });
         } else {
           const ch = {
-            id: cur.id,
-            name: cur.name,
-            group: cur.group,
-            logo: cur.logo,
-            url: l,
+            id: own(cur.id),
+            name: own(cur.name),
+            group: same(cur.group),
+            logo: own(cur.logo),
+            url: own(l),
             num: out.length + 1,
             q,
             cats: cur.group
@@ -315,6 +328,7 @@ function parseM3U(text) {
                   .split(';')
                   .map(x => x.trim())
                   .filter(Boolean)
+                  .map(same)
               : [],
             alt: [],
             fl:
@@ -324,7 +338,7 @@ function parseM3U(text) {
               (cur.radio ? FL_RADIO : 0) |
               (cur.catchup ? FL_CATCHUP : 0),
             cc: cur.country.toUpperCase() || ((base.match(/\.([a-z]{2})$/i) || [])[1] || '').toUpperCase(),
-            lang: cur.lang,
+            lang: same(cur.lang),
           };
           if (cur.catchup) ch.cu = cur.cu || 1; // the days the server keeps
           let k = keyOf(base || '', cur.name, cur.group);
@@ -340,7 +354,7 @@ function parseM3U(text) {
       headers = false;
     }
   }
-  return { v: 2, epgUrl, groups, channels: out, fetchedAt: Date.now() };
+  return { v: 2, epgUrl, groups: Array.from(groups), channels: out, fetchedAt: Date.now() };
 }
 
 // ---- why a stream does not play: ask the stream address the way the player does and sort the answer ----
@@ -450,14 +464,16 @@ async function probeCached(url) {
 
 // ---- XMLTV (streamed: the guide can be tens of MB) ----
 const decode = s =>
-  s
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;|&#39;/g, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(+d));
+  s.indexOf('&') < 0
+    ? s
+    : s
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;|&#39;/g, "'")
+        .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+        .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(+d));
 function xmltvTime(s) {
   const m = s.match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\s*([+-]\d{4})?/);
   if (!m) return 0;
@@ -482,16 +498,28 @@ const nameKey = s => {
     .replace(QWORDS, ' ');
   return t.replace(/[^a-z0-9]+/g, '');
 };
+// the patterns are made once: a guide has hundreds of thousands of programmes
+const attrRe = name => new RegExp('\\b' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')');
+const textRe = name => new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>');
+const RE = {
+  channel: attrRe('channel'),
+  id: attrRe('id'),
+  start: attrRe('start'),
+  stop: attrRe('stop'),
+  title: textRe('title'),
+  desc: textRe('desc'),
+};
 const attr = (tag, name) => {
-  const m = tag.match(new RegExp('\\b' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')'));
+  const m = tag.match(RE[name]);
   return m ? (m[1] !== undefined ? m[1] : m[2]) : null;
 };
 const textOf = (block, name) => {
-  const m = block.match(new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>'));
+  const m = block.match(RE[name]);
   return m ? decode(m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')).trim() : '';
 };
 // The guide is cut into <channel> and <programme> blocks wherever they sit in the stream: generators differ in their line breaks
 // (Tunarr sends the whole file on a few lines, with newlines inside the descriptions) and in the order of the attributes.
+const MAX_BLOCK = 1 << 20; // a block longer than this has lost its closing tag: it is skipped, or the rest of the guide would pile up in memory
 async function parseEpg(stream, channels) {
   const byId = {},
     map = {};
@@ -505,6 +533,7 @@ async function parseEpg(stream, channels) {
     now = Math.floor(Date.now() / 1000),
     from = now - 3600,
     to = now + 36 * 3600;
+  const same = sharer();
   let buf = '',
     count = 0;
   const handle = (tag, block) => {
@@ -521,8 +550,8 @@ async function parseEpg(stream, channels) {
       });
       for (const n of names)
         for (const c of byName[nameKey(n)] || []) {
-          map[c.key] = id;
-          keep.add(id);
+          map[c.key] = same(id);
+          keep.add(map[c.key]);
         }
       return;
     }
@@ -530,40 +559,41 @@ async function parseEpg(stream, channels) {
       sp = attr(open, 'stop');
     if (!st || !sp || !keep.has(id)) return;
     const s = xmltvTime(st),
-      e = xmltvTime(sp),
-      t = textOf(block, 'title');
-    if (!(e > from && s < to) || /^no data$/i.test(t)) return;
-    const d = textOf(block, 'desc').slice(0, 220);
-    (byId[id] = byId[id] || []).push(d ? [s, e, t, d] : [s, e, t]);
+      e = xmltvTime(sp);
+    if (!(e > from && s < to)) return;
+    const t = textOf(block, 'title');
+    if (/^no data$/i.test(t)) return;
+    const d = textOf(block, 'desc').slice(0, 220),
+      k = same(id);
+    (byId[k] = byId[k] || []).push(d ? [s, e, same(t), own(d)] : [s, e, same(t)]);
     count++;
   };
+  const next = /<(channel|programme)\b/g;
   const drain = () => {
+    let at = 0; // everything before it is done; the text is cut once, at the end
     for (;;) {
-      const m = /<(channel|programme)\b/.exec(buf);
+      next.lastIndex = at;
+      const m = next.exec(buf);
       if (!m) {
-        buf = buf.slice(-10); // the header is not kept; a tag cut in two stays in the last characters
+        buf = buf.slice(Math.max(at, buf.length - 10)); // the header is not kept; a tag cut in two stays in the last characters
         return;
       }
       const a = m.index,
         tag = m[1],
         te = buf.indexOf('>', a);
-      if (te < 0) {
-        buf = buf.slice(a);
-        return;
-      }
-      if (buf.charAt(te - 1) === '/') {
-        // <channel id="x"/> and <programme .../> have no content
-        handle(tag, buf.slice(a, te + 1));
-        buf = buf.slice(te + 1);
-        continue;
-      }
-      const b = buf.indexOf('</' + tag + '>', te);
+      // <channel id="x"/> and <programme .../> have no content
+      const empty = te >= 0 && buf.charAt(te - 1) === '/',
+        b = te < 0 || empty ? te : buf.indexOf('</' + tag + '>', te);
       if (b < 0) {
+        if (buf.length - a > MAX_BLOCK) {
+          at = a + tag.length + 1;
+          continue;
+        }
         buf = buf.slice(a);
         return;
       }
-      handle(tag, buf.slice(a, b));
-      buf = buf.slice(b + tag.length + 3);
+      handle(tag, buf.slice(a, empty ? te + 1 : b));
+      at = empty ? te + 1 : b + tag.length + 3;
     }
   };
   await new Promise((resolve, reject) => {

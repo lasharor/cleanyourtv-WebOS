@@ -271,7 +271,7 @@
     {
       "id": "tuner",
       "name": "TV guide (LG tuner)",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "description": "A guide for LG's own tuner (antenna or cable): the channels, what is on now and next, the schedule.",
       "about": "A guide for the channels of the TV's own tuner (antenna, cable), in the look of the Live TV guide: the channels, what is on now and next, and the schedule of the channel you select, read from the same data LG's own guide uses. OK on a channel opens LG's Live TV on it. It is a page next to Home, on its own colour button, and it works on its own: it needs neither Live TV (IPTV) nor a playlist. Nothing is read until you open it. The guide itself is the code of the Live TV guide, built again, so both stay alike. The idea and the first version are from @Tech-Dex (pull request 144, issue 126).",
       "preview": "preview.jpg",
@@ -287,8 +287,8 @@
       ],
       "exec": [],
       "files": {
-        "addon.json": "257bb5ee9be018484e8708dd0f69c7b6991ad3af4ec541c94925168b6defa4ee",
-        "page/index.html": "b932421cfbca32171326487a84b9a7bccecc70cf2c4e2383d3a3bd45ff499a11",
+        "addon.json": "eea21c2528a9abb5997d7ad2d146b6840081bc4b48dc9a94fd6541533df28a4d",
+        "page/index.html": "a05e33fd2f00d65f9425d66a7033f6fdd44822f92db8b880ce02d1a6ebec4df8",
         "service.js": "9ec8b88db4b510e9de7181f0a8b88e3aca73889e9d2c92bd94c6812753becf5a",
         "src/index.html": "a97da7e3f223e4830404f92b5184cc647777cf4934acd13a960cecddd980e560",
         "tuner.js": "8c22501e09f98da5269c2fd0451f5d769931282d058094324dd8e5e340dfbd40"

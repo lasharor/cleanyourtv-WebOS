@@ -1517,24 +1517,34 @@ var LIVE = (function () {
 
   /* ---------- the guide: tabs, favourites, recents, filters, search ---------- */
   var full = {};
+  /* a country's name, looked up once: the search asks for it for every channel, and Intl.DisplayNames is slow to make */
+  var cnames = {};
   function cname(code) {
+    if (cnames[code] !== undefined) return cnames[code];
+    var name = code;
     try {
       if (window.Intl && Intl.DisplayNames) {
         var n = new Intl.DisplayNames([LOC], { type: 'region' }).of(code);
-        if (n && n !== code) return n;
+        if (n && n !== code) name = n;
       }
     } catch (e) {}
-    return code;
+    return (cnames[code] = name);
+  }
+  /* what the search looks in, folded once per channel (or per film) and kept with it: a list can have tens of thousands, and every
+     letter typed goes through all of them */
+  function chText(c) {
+    if (c._f === undefined) c._f = fold(c.name + ' ' + c.cc + ' ' + cname(c.cc || '') + ' ' + c.lang + ' ' + c.cats.join(' '));
+    return c._f;
+  }
+  function rowText(r) {
+    if (r._f === undefined) r._f = fold(r.name);
+    return r._f;
   }
   function passes(c) {
     if (F.cc && c.cc !== F.cc) return false;
     if (F.lang && c.lang !== F.lang) return false;
     if (F.q && c.q !== F.q) return false;
-    if (Q) {
-      var s = fold(c.name + ' ' + c.cc + ' ' + cname(c.cc || '') + ' ' + c.lang + ' ' + c.cats.join(' '));
-      if (s.indexOf(Q) < 0) return false;
-    }
-    return true;
+    return !Q || chText(c).indexOf(Q) >= 0;
   }
   function baseList(g) {
     if (g === 0) return chans;
@@ -1559,7 +1569,7 @@ var LIVE = (function () {
   function listFor(g) {
     if (RP.on)
       return (RP.rows || []).filter(function (r) {
-        return !Q || fold(r.name).indexOf(Q) >= 0;
+        return !Q || rowText(r).indexOf(Q) >= 0;
       });
     if (SC !== 'here' && (searching || Q)) return searchList();
     var x = exOf(g);
@@ -1991,7 +2001,7 @@ var LIVE = (function () {
     }
     if (Q)
       return top.rows.filter(function (r) {
-        return fold(r.name).indexOf(Q) >= 0;
+        return rowText(r).indexOf(Q) >= 0;
       });
     /* what was left half-way, newest first, at the top of Movies and Series */
     var cr = LB[k].stack.length === 1 ? contRows(k) : [];
