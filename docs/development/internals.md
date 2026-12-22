@@ -107,6 +107,12 @@ card are small and stay single files.
       `bootstrap.sh verify` does the same once: when the launcher does not come up after a stand-in setup (a TV with CRIU never runs
       the stand-in, issues 72 and 84; `criu` in `tvprofile.js` records it but does not decide), it writes `home-method` `mount`, runs the boot
       script again and checks again; the rollback removes the file only if the setup wrote it.
+   `drop_airplay_crash` (in `10-cleanyourtv-home`) belongs to the rescan: `: > /tmp/cleanyourtv-rescan.stamp` comes before `rescan-home.sh`,
+   and after it (and again every 5 seconds for 15 seconds) every `RDXDErr2_LunaExecutable*` file in `/tmp/var/log/reports/librdx` that is
+   newer than the stamp and whose crash dump (gzip) has `Cmdline: /usr/palm/applications/airplay/LunaExecutable` is removed. The language
+   change makes that LG service abort; the report makes `tvpowerd` reboot (`rebootToSuspend`, `rebootByFault`) at the next power-off instead
+   of suspending (issue 302). Other reports are left. Checked on an OLED65G26LA (webOS 25): without the removal a standby of 90 s ends in a
+   cold boot, with it the TV suspends and wakes (`Suspend -> Active`).
 4. A **watchdog** (`watchdog.sh`, one per boot, started by the boot script also while LG's Home is selected) asks the service every 10
    seconds. When the service has stopped, it starts it again (also while LG's Home is back after a fallback, but not while
    `bootstrap.sh` runs), notes that in `/tmp/cleanyourtv-boot.log` and adds the log of the run that ended to

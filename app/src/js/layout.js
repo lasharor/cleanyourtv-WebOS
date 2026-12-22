@@ -29,6 +29,14 @@ function rebuild(animate) {
       }
     }
   }
+  for (var id in tiles) {
+    var previous = tiles[id];
+    if (previous._flip) {
+      previous._flip = null;
+      previous.style.transition = '';
+      previous.style.transform = '';
+    }
+  }
   var by = {};
   apps.forEach(function (a) {
     by[a.id] = a;
@@ -104,14 +112,17 @@ function rebuild(animate) {
           dx = oldR.left - newR.left,
           dy = oldR.top - newR.top;
         if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) {
-          var isMv = el.classList.contains('moving');
-          el.style.transition = 'none';
-          el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)' + (isMv ? ' scale(1.08)' : '');
-          animating.push({ el: el, isMv: isMv });
+          animating.push({ el: el, isMv: el.classList.contains('moving'), dx: dx, dy: dy });
         }
       }
     }
     if (animating.length) {
+      // Read every destination rectangle before writing any inverse transform.
+      animating.forEach(function (item) {
+        item.el.style.transition = 'none';
+        item.el.style.transform = 'translate(' + item.dx + 'px,' + item.dy + 'px)' + (item.isMv ? ' scale(1.08)' : '');
+        item.el._flip = item;
+      });
       void animating[0].el.offsetWidth;
       animating.forEach(function (item) {
         item.el.style.transition = 'transform 200ms cubic-bezier(0.2, 0, 0, 1)';
@@ -119,8 +130,10 @@ function rebuild(animate) {
       });
       setTimeout(function () {
         animating.forEach(function (item) {
+          if (item.el._flip !== item) return; // a newer move owns the transition
+          item.el._flip = null;
           item.el.style.transition = '';
-          if (!item.isMv) item.el.style.transform = '';
+          item.el.style.transform = '';
         });
       }, 220);
     }
@@ -274,7 +287,8 @@ function handleMoveKey(k) {
 }
 
 /* the apps that are open get a green dot; read each time Home is shown, kept only in memory */
-var running = {};
+var running = {},
+  runningBusy = false;
 function markRunning() {
   var on = cfg.runDots === true;
   for (var id in tiles) {
@@ -288,21 +302,33 @@ function markRunning() {
   }
 }
 function readRunning() {
+  if (runningBusy) return;
+  runningBusy = true;
   api('/api/running').then(
     function (x) {
+      runningBusy = false;
       running = {};
       (x.apps || []).forEach(function (a) {
         running[a.id] = true;
       });
       markRunning();
     },
-    function () {}
+    function () {
+      runningBusy = false;
+    }
   );
 }
+var loadBusy = false,
+  loadRetryT = 0;
 function load() {
+  if (loadBusy) return;
+  loadBusy = true;
+  clearTimeout(loadRetryT);
+  loadRetryT = 0;
   readRunning();
-  api('/api/apps')
+  return api('/api/apps')
     .then(function (x) {
+      loadBusy = false;
       if (x.version && oldSvc(x.version) && !warned) {
         warned = true;
         toast('The service (' + x.version + ') is older than this launcher needs: update it in the CleanYourTV manager');
@@ -348,8 +374,10 @@ function load() {
       }
     })
     .catch(function () {
+      loadBusy = false;
       toast(t('Helper not reachable, retrying...'));
-      setTimeout(load, 3000);
+      clearTimeout(loadRetryT);
+      loadRetryT = setTimeout(load, 3000);
     });
 }
 
@@ -358,19 +386,22 @@ var refreshT = 0,
 /* a new app shows up by itself: the service raises a stamp whenever the list of apps changes (an app installed from the Homebrew
    Channel or the LG store, or removed). It is checked every 5 seconds, also when the page was not told that Home is back (Back from
    another app on webOS 6). Nothing is drawn again while the stamp stays the same. */
-var appsStamp = null;
+var appsStamp = null,
+  stampBusy = false;
 setInterval(function () {
   /* not while Live TV plays or a tile is being moved: the next check picks the change up */
-  if (appsStamp === null || (window.LIVE && LIVE.on) || moving) return;
+  if (appsStamp === null || loadBusy || stampBusy || (window.LIVE && LIVE.on) || moving) return;
+  stampBusy = true;
   api('/api/apps/stamp').then(
     function (x) {
+      stampBusy = false;
       if (x && typeof x.cardsIdleMinutes === 'number') setCardsIdleMinutes(x.cardsIdleMinutes);
-      if (x && typeof x.stamp === 'number' && x.stamp !== appsStamp) {
-        appsStamp = x.stamp;
-        load();
-      }
+      // A load may have started while this request was in flight. Its reply (or the next poll) will catch the change.
+      if (!loadBusy && x && typeof x.stamp === 'number' && x.stamp !== appsStamp) load();
     },
-    function () {}
+    function () {
+      stampBusy = false;
+    }
   );
 }, 5000);
 function refreshSoon() {

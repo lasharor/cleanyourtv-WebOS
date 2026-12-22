@@ -486,19 +486,22 @@ document.addEventListener('visibilitychange', function () {
   }
 });
 
+function clockText(el, value) {
+  if (el.textContent !== value) el.textContent = value;
+}
 function tick() {
   var d = new Date();
   try {
-    $('time').textContent = d.toLocaleTimeString(LOC, clockOpts());
-    $('date').textContent = d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' });
+    clockText($('time'), d.toLocaleTimeString(LOC, clockOpts()));
+    clockText($('date'), d.toLocaleDateString(LOC, { weekday: 'long', day: 'numeric', month: 'long' }));
   } catch (e) {
-    $('time').textContent = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+    clockText($('time'), ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2));
   }
   /* greeting line (shown only when the theme turns clock.greeting on, with the stacked layout) */
   var g = $('greet');
   if (g) {
     var h = d.getHours();
-    g.textContent = h < 12 ? t('Good morning') : h < 18 ? t('Good afternoon') : t('Good evening');
+    clockText(g, h < 12 ? t('Good morning') : h < 18 ? t('Good afternoon') : t('Good evening'));
   }
   tickCards();
   SCENES.tick();

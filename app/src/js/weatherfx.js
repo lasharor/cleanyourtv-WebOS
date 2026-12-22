@@ -140,12 +140,7 @@ var WEATHERFX = (function () {
   }
   /* a thunderstorm lights up now and then: two or three short flashes, six to sixteen seconds apart */
   function bolt(now) {
-    if (!flash) return;
-    if (kind !== 'storm') {
-      flash.style.opacity = '0';
-      boltAt = 0;
-      return;
-    }
+    if (!flash || kind !== 'storm') return;
     if (!boltAt) boltAt = now + 4000 + Math.random() * 8000;
     if (now >= boltAt && !boltTo) {
       boltTo = now + 620;
@@ -219,6 +214,7 @@ var WEATHERFX = (function () {
     }
     ensure();
     box.className = 'on fx-' + k;
+    if (flash) flash.style.opacity = '0';
     ps = kind === 'fog' ? [] : make(kind);
     last = 0;
     boltAt = 0;
