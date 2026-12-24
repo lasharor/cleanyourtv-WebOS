@@ -1910,5 +1910,15 @@
  "Prime Video": "Prime Video",
  "Google Assistant": "Google Assistant",
  "no answer from the Homebrew Channel service (is it installed and up to date?)": "geen antwoord van de Homebrew Channel-service (is die geïnstalleerd en bijgewerkt?)",
- "Searching...": "Zoeken..."
+ "Searching...": "Zoeken...",
+ "View": "Weergave",
+ "List": "Lijst",
+ "Time grid": "Tijdraster",
+ "Category": "Categorie",
+ "View and filters": "Weergave en filters",
+ "Previous channel": "Vorige zender",
+ "Programmes": "Programma's",
+ "Categories": "Categorieën",
+ "All stations": "Alle radiozenders",
+ "Choose a category.": "Kies een categorie."
 }

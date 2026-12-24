@@ -79,12 +79,12 @@ When the playlist address is an Xtream Codes one (`…/get.php?username=…&pass
 - **Live channels** come from the API. Its answer holds only the live channels, while the M3U of many accounts also lists every film and
   episode (tens of thousands of lines, which can time out on the TV). Channels keep the key they have in the M3U, so favourites and
   recent channels stay. When the API does not answer, the M3U is read as before.
-- **Radio**: stations of the account (and of any playlist that marks them `radio="true"`) get their own tab after **Recent**. A station
+- **Radio**: stations of the account (and of any playlist that marks them `radio="true"`) are under **Radio** in the menu on top. A station
   keeps its banner on screen, and Up/Down steps through stations only (TV channels step through TV channels only).
-- **Movies** and **Series** are two more tabs. They open on the provider's categories; **OK** opens a category, then a film plays, or a
+- **Movies** and **Series** are in the menu on top too, each with the provider's categories; **OK** opens a category, then a film plays, or a
   series lists its seasons (one OK further, a season's episodes; a series of one season lists its episodes at once). **Back**
   goes up a level. The right side shows the plot, the year, the genre and the length. Nothing is
-  read until a tab or a category is opened, and an answer is kept for half an hour.
+  read until Movies, Series or a category is opened, and an answer is kept for half an hour.
 
 While a film or an episode plays:
 
@@ -129,15 +129,15 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Key | Watching | In the guide (OK) |
 |---|---|---|
 | Up / Down, CH+ / CH- | Next / previous channel | Move; CH+ / CH- page |
-| Left / Right | Channel banner (now and next) | Previous / next tab |
-| Digits | Jump to a channel number (playlist order) | Same |
-| OK | Open the guide | Play the channel |
+| Left / Right | [Channel banner](#the-channel-banner), then the programmes in it | Right: the [categories](#finding-your-way-in-the-guide); in the [time grid](#the-time-grid) the previous / next programme |
+| Digits | Jump to a channel number (playlist order); 0 on its own: the channel watched before | Same |
+| OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (in the time grid, a past programme with Replay plays again) |
 | Guide | Open the guide | Close the guide |
 | Green | Add / remove favourite | Add / remove favourite |
-| Yellow | Player menu (the rows that apply, in this order: favourite, audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | Filters |
+| Yellow | Player menu (the rows that apply, in this order: favourite, previous channel, TV guide (the time grid), audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | View and filters |
 | Blue | Statistics | Replay of the channel, when its server keeps one |
 | Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
-| Back | Return to the launcher | Clear filters and search, then close the guide |
+| Back | Return to the launcher | Clear filters and search, bring the time grid back to now, then one level up: the categories, the menu on top, and out of the guide |
 
 The colour keys that do something are shown at the bottom of the guide and in the banner while watching, each with its coloured square.
 On **Movies** and **Series** the guide shows only Red, since Green and Yellow do nothing there.
@@ -155,14 +155,55 @@ them itself on its own layer, so Live TV asks the service, which switches them o
 one language (often the forced lines, then every line) are shown as **French 1** and **French 2**. Subtitles burned into the picture
 cannot be chosen.
 
-The tabs are **All channels**, **Favourites**, **Recent**, then **Radio**, **Movies** and **Series** when there are any (see
-[Films, series and radio](#films-series-and-radio-xtream-codes)), and one per category of your playlist. Channels show badges for country,
+### Finding your way in the guide
+
+The guide has three levels, and **Back** always goes up one:
+
+1. **The menu on top** chooses the kind of media: **Live TV**, **Movies**, **Series** and **Radio** (those you have, see
+   [Films, series and radio](#films-series-and-radio-xtream-codes)). Left / Right change it, OK or Down goes to its categories, Back
+   closes the guide.
+2. **The categories**, in a panel on the right. For Live TV: **All channels**, **Favourites**, **Recent**, then the categories of your
+   playlist with their number of channels. Radio has the same with only stations, and radio stations are left out of Live TV. Movies and
+   Series have the provider's categories, with **Continue watching** on top when something was left half-way. The content on the left
+   follows as you move; OK or Left goes into it.
+3. **The content**: channels, films, or a series, its seasons and its episodes. OK plays, or opens a series or a season. Back from there
+   returns to the category you came from. Up on the first row goes straight to the menu on top.
+
+OK while watching opens the guide on the content, at the channel that plays. With a playlist that has only channels there is no menu on top
+to go to, and Back in the categories closes the guide.
+
+Channels show badges for country,
 language and quality when the playlist names them (for example `NL`, `EN`, `HD`). Filters narrow the list by country, language and
-quality. **Search** (Red) looks where you are: the category or tab you pressed it in, or the level of Movies or Series you are
+quality. **Search** (Red) looks where you are: the category you pressed it in, or the level of Movies or Series you are
 at; from **All channels**, every channel. Red again while typing widens it to every channel, then (with an Xtream account) to
 **channels, films and series** together; the guide's title says where it looks. Case and accents do not matter. OK on a series found
-this way opens its episodes in the Series tab. The guide opens on the tab you last chose a channel from (in **All channels** you
-stay in **All channels**), or on the channel's category when that tab does not hold the playing channel.
+this way opens its episodes under **Series**. The guide opens on the category you last chose a channel from (in **All channels** you
+stay in **All channels**), or on the channel's category when that one does not hold the playing channel.
+
+### The channel banner
+
+Changing channel, or **Left / Right** while watching, shows a banner with the channel, what is on, how long it still takes, its
+description, the time, and the programmes around it. **Left / Right** then go through those programmes; **OK** on a past one plays it
+again when the channel has [Replay](#films-series-and-radio-xtream-codes), otherwise OK opens the guide. The banner leaves by itself after
+a few seconds. The programmes of the two channels above and below are read ahead (from the TV's own service, not from your provider), so
+Up and Down show a complete banner at once. A channel without a guide, radio and films have a shorter banner.
+
+**0** on its own, or **Previous channel** in the player menu, goes back to the channel you watched before (one that played for a few seconds).
+
+### The time grid
+
+The guide has two views: the list of channels (the default) and a grid, with the channels down and the hours across. **TV guide** in the
+player menu (Yellow while watching) opens the grid; in the guide, **Yellow** > **View** changes between the two. The TV remembers the
+view you used last.
+
+- **Up / Down** change the channel at the same hour, **Left / Right** go to the previous or next programme and scroll the hours. A red
+  line marks now. The strip on top shows the title, the time and the description of the selected programme.
+- **OK** plays the channel. On a past programme of a channel with [Replay](#films-series-and-radio-xtream-codes) it plays that
+  programme, and **Back** returns to the grid.
+- **Back** goes to now first when you have scrolled away from it, then to the categories (Left and Right move through the hours here).
+
+The grid shows what the TV keeps of the XMLTV guide: up to 36 hours ahead, and what was on from an hour before the guide was last read.
+Older programmes are in the channel's **Replay** list (Blue). Radio, Movies, Series and a Replay list are always lists.
 
 ### The Guide button
 
@@ -187,8 +228,9 @@ and with no playlist, and the two do not know of each other. Nothing is read unt
 The Magic Remote's pointer works on every Live TV screen, with the same actions as the keys:
 
 - **Watching:** a click opens the guide, the wheel changes channel, holding a click opens the player menu, and moving the pointer shows what is on.
-- **Guide:** pointing at a channel selects it, a click plays it, the wheel scrolls the list, a click on a neighbouring tab changes the
-  category, and holding a click on a channel adds or removes it from the favourites.
+- **Guide:** pointing at a channel selects it, a click plays it, the wheel scrolls the list, a click on the menu on top changes
+  the kind of media, a click on the category's name beside it opens the categories, a click on one goes into it, and holding a click on a channel adds or removes it from the favourites.
+- **Time grid:** pointing at a programme selects it, a click on it does what OK does, a click on the channel's name plays the channel.
 - **Filters and the player menu:** pointing selects a row, a click uses it (in Filters it steps to the next value), and a click outside closes the panel.
 
 ## How it plays
@@ -196,6 +238,8 @@ The Magic Remote's pointer works on every Live TV screen, with the same actions 
 - The TV's own player plays **HLS** (`.m3u8`).
 - Stepping through channels with Up/Down starts the new channel only when the keys have paused for 180 ms. Channels you skip
   are never requested from your provider, which matters for accounts that allow one connection.
+- A channel that only played with a later try (another way to open its address, or another of its streams) starts with that one the next
+  time, instead of waiting for the first tries to fail again. The TV remembers this per channel, without the address.
 - The player uses one video element for the whole session instead of creating one per channel.
 - The guide (XMLTV) is refreshed every six hours (and checked shortly after the service starts), and keeps 36 hours.
 - The guide address can be an `.xml` or `.xml.gz` file. When the field is empty, the address in the playlist (`url-tvg` or
@@ -229,5 +273,5 @@ curl -X POST localhost:8765/api/live/reset
 ```
 
 Favourites, recent channels and the failed-channel list are stored in `state.json` in the same folder; what is hidden or locked, and the
-hash of the parental PIN, in `manage.json`. Places in films, Continue watching and the chosen languages
-are kept by the page itself (its browser storage on the TV).
+hash of the parental PIN, in `manage.json`. Places in films, Continue watching, the chosen languages
+and the way each channel last played are kept by the page itself (its browser storage on the TV).

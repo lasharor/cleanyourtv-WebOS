@@ -1913,5 +1913,15 @@
  "Save the PIN": "Spara PIN-koden",
  "Remove the PIN": "Ta bort PIN-koden",
  "Lock": "Lås",
- "Set a PIN under Options to lock categories.": "Ange en PIN-kod under Alternativ för att låsa kategorier."
+ "Set a PIN under Options to lock categories.": "Ange en PIN-kod under Alternativ för att låsa kategorier.",
+ "View": "Vy",
+ "List": "Lista",
+ "Time grid": "Tidsrutnät",
+ "Category": "Kategori",
+ "View and filters": "Vy och filter",
+ "Previous channel": "Föregående kanal",
+ "Programmes": "Program",
+ "Categories": "Kategorier",
+ "All stations": "Alla stationer",
+ "Choose a category.": "Välj en kategori."
 }

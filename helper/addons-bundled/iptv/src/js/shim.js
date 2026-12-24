@@ -25,7 +25,10 @@ function api(p, body) {
     return x.json();
   });
 }
-function perfMark() {}
+/* a timing for tools/perf-tv.sh, in the service's log as the launcher's own */
+function perfMark(m) {
+  fetch(API + '/api/log?m=' + encodeURIComponent('perf ' + m)).catch(function () {});
+}
 var OLDGPU = (function () {
   var m = /Chrome\/(\d+)/.exec(navigator.userAgent || '');
   return !!m && +m[1] < 79;

@@ -272,6 +272,27 @@ run(async () => {
         'guide, ' + label + ': a channel without tvg-id is found by name; a programme on one line works'
       );
       ok(!g.epg.Other && !g.epg['Nobody watches this'], 'guide, ' + label + ': channels nobody lists are left out');
+      // the time grid asks for what is on between two moments
+      const t0 = Math.floor(Date.now() / 1000),
+        range = (a, b) => lcall('/api/live/epg?ids=TVP%201,nobody&from=' + a + '&to=' + b),
+        nowP = g.epg['TVP 1'].now,
+        nextP = g.epg['TVP 1'].next;
+      const both = await range(t0, nextP[0] + 1),
+        one = await range(t0, nextP[0]);
+      ok(
+        both['TVP 1'].list.map(x => x[2]).join() === [nowP[2], nextP[2]].join() && one['TVP 1'].list.length === 1 && !both.nobody,
+        'guide, ' + label + ': the programmes between two moments, the one that is on at the start included'
+      );
+      const bad = await Promise.all([
+        range(t0, t0),
+        range(t0, t0 + 73 * 3600),
+        range('x', t0),
+        lcall('/api/live/epg?ids=TVP%201&from=' + t0),
+      ]);
+      ok(
+        bad.every(x => x.error === 'bad request'),
+        'guide, ' + label + ': a range that is empty, longer than three days or half given is refused'
+      );
     }
     {
       // text cut between two chunks, entities, a description with a line break, a programme without content, a channel on its own
@@ -481,6 +502,73 @@ run(async () => {
         gfn('g:Gone', gs, ch, all) === 4 &&
         gfn('', gs, { cats: [] }, all) === 0,
       "Live TV guide: with no remembered tab, or one that no longer holds the channel, it opens on the channel's category"
+    );
+    // the try a channel played with last time comes first, the others stay behind it
+    const oat = src.indexOf('  function tryOrder(');
+    const order = new Function('return ' + src.slice(oat, src.indexOf('\n  }\n', oat) + 4))();
+    ok(
+      order(['a', 'b', 'c'], 0).join('') === 'abc' &&
+        order(['a', 'b', 'c'], 1).join('') === 'bac' &&
+        order(['a', 'b', 'c'], 2).join('') === 'cab' &&
+        order(['a', 'b'], 5).join('') === 'ab',
+      'Live TV player: the try that worked last time comes first, and none is lost'
+    );
+    // the menu on top separates radio from TV: each has its own total and its own categories
+    const kat = src.indexOf('  function countKinds(');
+    const kinds = new Function('return ' + src.slice(kat, src.indexOf('\n  }\n', kat) + 4))()([
+      { fl: 0, cats: ['News', 'NL'] },
+      { fl: 1, cats: ['News'] },
+      { fl: 8, cats: ['Pop'] },
+      { fl: 9, cats: ['NL'] },
+    ]);
+    ok(
+      JSON.stringify(kinds) === '{"live":{"n":2,"g":{"News":2,"NL":1}},"radio":{"n":2,"g":{"Pop":1,"NL":1}}}',
+      'Live TV guide: TV channels and radio stations are counted apart, also in a category that has both'
+    );
+    // the time grid: what a row has at a moment, and where Left and Right go (window 9000 s, scrolled by 5400)
+    const cat0 = src.indexOf('  function gridCell('),
+      mat = src.indexOf('  function gridMove(');
+    const gm = new Function(
+      src.slice(cat0, src.indexOf('\n  }\n', cat0) + 4) +
+        src.slice(mat, src.indexOf('\n  }\n', mat) + 4) +
+        'return { cell: gridCell, move: gridMove };'
+    )();
+    const row = [
+        [0, 3600, 'A'],
+        [3600, 5400, 'B'],
+        [7200, 21600, 'Long'],
+        [21000, 23400, 'Overlaps'],
+      ],
+      mv = (at, w, d, list) => {
+        const m = gm.move(list || row, at, w, d, 9000, 5400, 0, 90000);
+        return m.at + '@' + m.t0;
+      };
+    ok(
+      gm.cell(row, 100)[2][2] === 'A' && gm.cell(row, 3600)[2][2] === 'B' && gm.cell(row, 6000).join() === '5400,7200,',
+      'time grid: the programme at a moment (its start belongs to it), and a gap between two'
+    );
+    ok(
+      gm.cell(row, 21300)[2][2] === 'Long' &&
+        gm.cell(row, 22000).slice(0, 2).join() === '21600,23400' &&
+        gm.cell(row, 30000)[1] === Infinity,
+      'time grid: programmes that overlap follow each other; after the last one there is nothing'
+    );
+    ok(
+      mv(100, 0, 1) === '3600@0' && mv(3600, 0, 1) === '5400@0' && mv(3600, 0, -1) === '0@0' && mv(0, 0, -1) === '0@0',
+      'time grid: Left and Right step through the programmes, and Left stops at the start'
+    );
+    ok(
+      mv(7200, 0, 1) === '7200@5400' && mv(7200, 5400, 1) === '10800@10800' && mv(10800, 10800, 1) === '21600@16200',
+      'time grid: a programme longer than the screen is scrolled through before the next one is chosen'
+    );
+    ok(mv(16200, 16200, -1) === '10800@10800' && mv(5400, 5400, -1) === '3600@0', 'time grid: Left scrolls back the same way');
+    ok(
+      mv(3600, 1800, -1, row.slice(1)) === '3600@1800' && mv(4000, 3600, -1, row.slice(1)) === '3600@0',
+      'time grid: Left does not choose the empty time before the first programme'
+    );
+    ok(
+      mv(0, 0, 1, []) === '5400@5400' && mv(90000, 90000, 1, []) === '90000@90000' && mv(5400, 5400, -1, []) === '0@0',
+      'time grid: a channel without a guide scrolls too, up to the last window'
     );
     // the search goes through every channel at each letter: the text of a channel and the name of a country are made once
     const cat = src.indexOf('  var cnames = {};'),

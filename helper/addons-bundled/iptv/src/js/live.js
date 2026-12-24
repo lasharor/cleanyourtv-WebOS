@@ -40,7 +40,11 @@ var LIVE = (function () {
     fac = { cc: [], lang: [], q: [] },
     searching = false,
     stats = false;
-  var L = { open: false, g: 0, col: 'c', ci: 0, list: [] },
+  /* the guide has three levels: the kind of media on top (m: 'live', 'movie', 'series', 'radio'), its categories on the right, and what is in
+     the category. col is where the remote is: 'm', 'g' (categories) or 'c' (the content); Back goes up one. CT is the category panel: i the
+     row, n the channels per category, last the category each kind was left at, up: the menu was reached from the content */
+  var CT = { i: 0, t: 0, n: null, last: {}, up: false };
+  var L = { open: false, g: 0, m: 'live', col: 'c', ci: 0, list: [] },
     FP = { open: false, i: 0 },
     M = { open: false, i: 0, items: [] },
     o = { on: false };
@@ -66,6 +70,17 @@ var LIVE = (function () {
   /* Replay (Blue in the guide on a channel whose server keeps past programmes): they are listed in place of the tab's channels */
   var RP = { on: false, ch: null, rows: null, err: '', ci: 0, playing: false },
     libOn = false;
+  /* the time grid, the other view of the guide: channels down, hours across. t0 is the left edge, at the moment the selection is on (it
+     stays when Up and Down change the channel), data the programmes read per guide id, ch the channel a replay was started from */
+  var GSPAN = 9000 /* seconds across the screen */,
+    GPAGE = 5400 /* seconds a scroll moves */,
+    GR = { view: false, t0: 0, at: 0, data: {}, n: 0, ch: null };
+  /* the banner of a TV channel with a guide: at and t0 as in the grid, num the channel it was made for, data the programmes per guide id
+     ({at: when they were read, list}); moved: Left or Right chose a programme, so OK is about that one */
+  var OB = { num: 0, t0: 0, at: 0, moved: false, data: {}, n: 0 };
+  try {
+    GR.view = ADDON === 'iptv' && localStorage.getItem('live.view') === 'grid';
+  } catch (e) {}
   /* the parental lock: categories locked on the phone page ask for the PIN; given once, it holds until Live TV closes */
   var LK = { locks: null, open: false },
     PN = { open: false, v: '', i: 0, fn: null, err: '' },
@@ -114,6 +129,43 @@ var LIVE = (function () {
     v.push({ src: url, type: '' });
     v.push({ src: url, type: 'application/x-mpegURL' });
     return v;
+  }
+  /* A try that does not start costs up to START_MS. The stream and the try a channel played with last time are kept (by its key, no address)
+     when they are not the first ones, and come first the next time. */
+  var TRIES = {},
+    tried = 0; /* streams of the channel that failed since it was chosen */
+  try {
+    TRIES = JSON.parse(localStorage.getItem('live.tries')) || {};
+  } catch (e) {}
+  function tryOrder(list, first) {
+    return first > 0 && first < list.length ? [list[first]].concat(list.slice(0, first), list.slice(first + 1)) : list;
+  }
+  function setStream(i, first) {
+    si = i;
+    variants = tryOrder(variantsFor(streams[i].url), first || 0);
+    vi = 0;
+  }
+  function keepTry(c) {
+    if (!c || !c.key || c.num !== cur || !started || !variants[vi]) return;
+    var d = variants[vi],
+      n = 0,
+      old = TRIES[c.key];
+    variantsFor(streams[si].url).forEach(function (x, i) {
+      if (x.src === d.src && x.type === d.type) n = i;
+    });
+    if (!si && !n) {
+      if (!old) return;
+      delete TRIES[c.key];
+    } else {
+      if (old && old[0] === si && old[1] === n) return;
+      delete TRIES[c.key]; /* written again at the end: the oldest goes first */
+      TRIES[c.key] = [si, n];
+      var ks = Object.keys(TRIES);
+      if (ks.length > 200) delete TRIES[ks[0]];
+    }
+    try {
+      localStorage.setItem('live.tries', JSON.stringify(TRIES));
+    } catch (e) {}
   }
 
   /* ---------- what the viewer did (kept in the service) ---------- */
@@ -210,6 +262,7 @@ var LIVE = (function () {
         var c = byNum[cur];
         playedT = setTimeout(function () {
           markPlayed(c);
+          keepTry(c);
         }, 3000);
       }
     }
@@ -322,11 +375,9 @@ var LIVE = (function () {
       startVariant();
       return;
     }
-    if (si < streams.length - 1) {
-      si++;
+    if (++tried < streams.length) {
       reloads = 0;
-      variants = variantsFor(streams[si].url);
-      vi = 0;
+      setStream((si + 1) % streams.length);
       startVariant();
       return;
     } /* the channel's next stream */
@@ -448,11 +499,12 @@ var LIVE = (function () {
     } catch (e) {}
     tuneAt = Date.now();
     streams = [{ url: c.url, q: c.q }].concat(c.alt);
-    si = 0;
     reloads = 0;
+    tried = 0;
     failed = false;
-    variants = variantsFor(c.url);
-    vi = 0;
+    var kept = (c.key && TRIES[c.key]) || [0, 0];
+    if (kept[0] < streams.length) setStream(kept[0], kept[1]);
+    else setStream(0);
     layer('lv-msg', false);
     clearTimeout(beginT);
     clearTimeout(spinT);
@@ -467,14 +519,11 @@ var LIVE = (function () {
       }
       layer('lv-spin', true);
       showTune();
-      beginT = setTimeout(function () {
-        startVariant();
-        loadEpg([c.id]);
-      }, defer);
-    } else {
-      startVariant();
-      loadEpg([c.id]);
-    }
+      beginT = setTimeout(startVariant, defer);
+    } else startVariant();
+    /* from the TV's own service, not the provider: at once, so the banner is complete while the picture starts */
+    loadEpg([c.id]);
+    lineFetch(c);
     if (!quiet) showOsd();
     else fillOsd();
   }
@@ -483,10 +532,9 @@ var LIVE = (function () {
     if (!c || i < 0 || i >= streams.length) return;
     gen++;
     failed = false;
-    si = i;
     reloads = 0;
-    variants = variantsFor(streams[si].url);
-    vi = 0;
+    tried = 0;
+    setStream(i);
     layer('lv-msg', false);
     startVariant();
   }
@@ -505,17 +553,130 @@ var LIVE = (function () {
     if (c.alt.length) a.push(c.alt.length + 1 + ' ' + t('streams'));
     return a.join('  ·  ');
   }
+  function setLogo(url) {
+    var lg = $('lv-ologo');
+    $('lv-osd').classList.toggle('lg', !!url);
+    if (!url) {
+      lg.style.display = 'none';
+      return;
+    }
+    lg.style.display = '';
+    if (lg.getAttribute('src') === url) return;
+    /* the last channel's logo does not stay beside the new name while the new one loads */
+    lg.style.visibility = 'hidden';
+    lg.onload = function () {
+      lg.style.visibility = '';
+    };
+    lg.src = url;
+  }
+  /* the programmes of the channel, and of the two on either side: Up and Down then show a complete banner at once */
+  function lineFetch(c) {
+    if (ADDON !== 'iptv' || c.num === -1) return;
+    var i = chans.indexOf(c),
+      now = Date.now(),
+      ids = chans
+        .slice(Math.max(0, i - 2), i + 3)
+        .map(function (x) {
+          return x.id;
+        })
+        .filter(function (id) {
+          return id && !(OB.data[id] && now - OB.data[id].at < 1800000);
+        });
+    if (!ids.length) return;
+    if (OB.n > 100) {
+      OB.data = {};
+      OB.n = 0;
+    }
+    var s = Math.floor(now / 1000);
+    api(LIVE_API + '/epg?ids=' + encodeURIComponent(ids.join(',')) + '&from=' + (s - 24 * 3600) + '&to=' + (s + 24 * 3600))
+      .then(function (x) {
+        ids.forEach(function (id) {
+          OB.data[id] = { at: now, list: (x[id] && x[id].list) || [] };
+          OB.n++;
+        });
+        if (byNum[cur] && ids.indexOf(byNum[cur].id) >= 0) fillOsd();
+      })
+      .catch(function () {});
+  }
+  function lineList(c) {
+    return (c && c.num !== -1 && !(c.fl & 8) && OB.data[c.id] && OB.data[c.id].list) || [];
+  }
+  function lineNow() {
+    var c = byNum[cur];
+    OB.num = c ? c.num : 0;
+    OB.moved = false;
+    OB.at = Math.floor(Date.now() / 1000);
+    OB.t0 = half(OB.at);
+  }
+  /* the banner of a TV channel that has a guide: the programme (what is on, or the one Left and Right chose) and the hours around it */
+  function fillLine(c, list) {
+    var now = Math.floor(Date.now() / 1000);
+    if (OB.num !== c.num || (!OB.moved && (now >= OB.t0 + 5400 || now < OB.t0))) lineNow();
+    if (!OB.moved) OB.at = now;
+    var e = gridCell(list, OB.at),
+      p = e[2],
+      live = p && p[0] <= now && now < p[1],
+      f = facts(c);
+    $('lv-oname').textContent = c.num + '   ' + c.name;
+    $('lv-onow').textContent = p ? p[2] : t('No guide data');
+    $('lv-onext').textContent = p
+      ? (dayName(p[0]) === t('Today') ? '' : dayName(p[0]) + '  ') +
+        hm(p[0]) +
+        ' – ' +
+        hm(p[1]) +
+        (live ? '  ·  ' + t('%d min left').replace('%d', Math.ceil((p[1] - now) / 60)) : '') +
+        (p[1] <= now && hasReplay(c) ? '  ·  ' + t('Replay') : '')
+      : '';
+    $('lv-ofacts').textContent = f;
+    $('lv-odesc').textContent = (p && p[3]) || '';
+    $('lv-oclock').textContent = new Date().toLocaleTimeString(LOC, clockOpts());
+    setHtml($('lv-oline'), gridHours(OB.t0) + '<div class="gline">' + gridCells(c, list, OB, now, true) + '</div>' + gridLine(OB.t0, now));
+  }
+  /* Left and Right while watching: the banner, then the programmes in it. False when there is nothing to go through. */
+  function lineStep(d) {
+    var c = byNum[cur],
+      l = lineList(c);
+    if (!l.length || !$('lv-osd').classList.contains('on')) return false;
+    if (OB.num !== c.num) lineNow();
+    timeStep(OB, l, d, Math.floor(Date.now() / 1000) + 24 * 3600);
+    OB.moved = !timeOnNow(OB, l);
+    return true;
+  }
+  /* OK on a past programme chosen in the banner; false for anything else (OK opens the guide) */
+  function lineOk() {
+    var c = byNum[cur],
+      p = OB.moved && c && OB.num === cur && $('lv-osd').classList.contains('on') && gridCell(lineList(c), OB.at)[2];
+    if (!p || p[1] > Date.now() / 1000) return false;
+    playPast(c, p);
+    return true;
+  }
+  /* the channel watched before this one: S.recent has what played for a few seconds, the latest first */
+  function previous() {
+    for (var i = 0; i < S.recent.length; i++) {
+      var c = byKey[S.recent[i]];
+      if (c && c.url && c.num !== cur && !isLocked(c)) return c;
+    }
+    return null;
+  }
   function fillOsd() {
     var c = byNum[cur];
     if (!c) return;
+    var line = lineList(c),
+      tl = line.length > 0,
+      chosen = tl && OB.moved && OB.num === c.num && gridCell(line, OB.at)[2],
+      past = chosen && chosen[1] <= Date.now() / 1000 && hasReplay(c);
+    $('lv-osd').classList.toggle('tl', tl);
     var tracks = audioList().length > 1 || textList().length > 0;
     setHtml(
       $('lv-okeys'),
       keysHtml(
-        (c.key ? [['kg', t('Favourite')]] : []).concat([
-          ['ky', tracks ? t('Menu: audio, subtitles') : t('Menu')],
-          ['kb', t('Statistics')],
-        ])
+        (c.key ? [['kg', t('Favourite')]] : [])
+          .concat([
+            ['ky', tracks ? t('Menu: audio, subtitles') : t('Menu')],
+            ['kb', t('Statistics')],
+          ])
+          .concat(tl ? [['kt', t('Programmes'), '‹ ›']] : [])
+          .concat(c.num === -1 ? [] : [['kt', past ? t('Replay') : t('Guide'), 'OK']])
       )
     );
     if (c.num === -1) {
@@ -524,11 +685,12 @@ var LIVE = (function () {
     }
     $('lv-onum').textContent = c.num;
     $('lv-oname').textContent = c.name;
-    var lg = $('lv-ologo');
-    if (c.logo) {
-      lg.src = c.logo;
-      lg.style.display = '';
-    } else lg.style.display = 'none';
+    setLogo(c.logo);
+    if (tl) {
+      fillLine(c, line);
+      return;
+    }
+    $('lv-odesc').textContent = '';
     var e = epgNow[c.id],
       now = Math.floor(Date.now() / 1000),
       f = facts(c);
@@ -543,6 +705,7 @@ var LIVE = (function () {
     $('lv-ofacts').textContent = e && e.next ? f : '';
   }
   function showOsd() {
+    if (!$('lv-osd').classList.contains('on')) OB.num = 0; /* a new banner starts at now */
     fillOsd();
     layer('lv-osd', true);
     clearTimeout(osdT);
@@ -574,7 +737,11 @@ var LIVE = (function () {
       });
   }
   setInterval(function () {
-    if (o.on && byNum[cur]) loadEpg([byNum[cur].id]);
+    if (o.on && byNum[cur]) {
+      loadEpg([byNum[cur].id]);
+      lineFetch(byNum[cur]);
+    }
+    if (o.on && L.open && !searching && gridOn()) drawList(true); /* the line of now moves */
   }, 30000);
 
   /* ---------- the guide: tabs, favourites, recents, filters, search ---------- */
@@ -609,23 +776,19 @@ var LIVE = (function () {
     return !Q || chText(c).indexOf(Q) >= 0;
   }
   function baseList(g) {
-    if (g === 0) return chans;
-    if (g === 1)
-      return S.fav
-        .map(function (k) {
-          return byKey[k];
-        })
-        .filter(Boolean);
-    if (g === 2)
-      return S.recent
-        .map(function (k) {
-          return byKey[k];
-        })
-        .filter(Boolean);
-    if (exOf(g)) return chans.filter(isRadio); /* the Radio tab (Movies and Series never reach here) */
+    var radio = L.m === 'radio';
+    function ofKind(c) {
+      return c && isRadio(c) === radio;
+    }
+    function known(k) {
+      return byKey[k];
+    }
+    if (g === 1) return S.fav.map(known).filter(ofKind);
+    if (g === 2) return S.recent.map(known).filter(ofKind);
+    if (g === 0 || exOf(g)) return chans.filter(ofKind); /* every channel, or every station (Movies and Series never reach here) */
     var n = groups[g - gb()];
     return chans.filter(function (c) {
-      return c.cats.indexOf(n) >= 0;
+      return ofKind(c) && c.cats.indexOf(n) >= 0;
     });
   }
   function listFor(g) {
@@ -647,6 +810,219 @@ var LIVE = (function () {
         })
       )
       .concat(groups);
+  }
+  /* ---------- the menu on top and the categories on the right ---------- */
+  /* how many TV channels and radio stations there are, in all (n) and per category (g) */
+  function countKinds(list) {
+    var r = { live: { n: 0, g: {} }, radio: { n: 0, g: {} } };
+    list.forEach(function (c) {
+      var k = r[c.fl & 8 ? 'radio' : 'live'];
+      k.n++;
+      c.cats.forEach(function (x) {
+        k.g[x] = (k.g[x] || 0) + 1;
+      });
+    });
+    return r;
+  }
+  function counts() {
+    return CT.n || (CT.n = countKinds(chans));
+  }
+  function exIndex(k) {
+    for (var i = 0; i < EX.length; i++) if (EX[i].k === k) return i + 3;
+    return 0;
+  }
+  function isLib() {
+    return L.m === 'movie' || L.m === 'series';
+  }
+  function medias() {
+    var r = [];
+    if (counts().live.n || !EX.length) r.push({ k: 'live', name: ADDON === 'iptv' ? t('Live TV') : t('TV guide') });
+    ['movie', 'series', 'radio'].forEach(function (k) {
+      if (exIndex(k)) r.push(EX[exIndex(k) - 3]);
+    });
+    return r;
+  }
+  /* the rows of the panel: {n: name, c: how many, g: the tab} for channels, {n, row} for films and series */
+  function catRows() {
+    if (isLib())
+      return libRoot(L.m).map(function (r) {
+        return { n: r.name, row: r };
+      });
+    var k = counts()[L.m],
+      all = L.m === 'radio' ? { n: t('All stations'), c: k.n, g: exIndex('radio') } : { n: t('All channels'), c: k.n, g: 0 };
+    return [all, { n: t('Favourites'), c: baseList(1).length, g: 1 }, { n: t('Recent'), c: baseList(2).length, g: 2 }].concat(
+      groups
+        .map(function (n, i) {
+          return { n: n, c: k.g[n] || 0, g: i + gb() };
+        })
+        .filter(function (r) {
+          return r.c;
+        })
+    );
+  }
+  /* the row of the category that is open */
+  function catCur(rows) {
+    var st = isLib() && LB[L.m] ? LB[L.m].stack : [];
+    for (var i = 0; i < rows.length; i++) if (rows[i].row ? st[1] && st[1].cid === rows[i].row.lib.id : rows[i].g === L.g) return i;
+    return 0;
+  }
+  function catName() {
+    if (isLib()) {
+      var st = LB[L.m] ? LB[L.m].stack : [];
+      return st.length > 1 ? st[st.length - 1].title : '';
+    }
+    return L.m === 'radio' && L.g === exIndex('radio') ? t('All stations') : tabNames()[L.g] || '';
+  }
+  function calm() {
+    RP.on = false;
+    Q = '';
+    SC = 'here';
+  }
+  function setMedia(k) {
+    clearTimeout(CT.t);
+    CT.up = false;
+    calm();
+    CT.last[L.m] = L.g;
+    L.m = k;
+    L.g = k === 'live' ? CT.last.live || 0 : (k === 'radio' && CT.last.radio) || exIndex(k);
+    L.list = listFor(L.g);
+    L.ci = 0;
+    CT.i = catCur(catRows());
+    drawList();
+    fetchVisible();
+  }
+  function stepMedia(d) {
+    var ms = medias();
+    for (var i = 0; i < ms.length; i++) if (ms[i].k === L.m && ms[i + d]) return setMedia(ms[i + d].k);
+  }
+  function goCats() {
+    L.col = 'g';
+    CT.i = catCur(catRows());
+    drawList(true);
+    /* films and series with no category open yet: the one the remote is on shows */
+    if (isLib() && libTop(L.m) === LB[L.m].stack[0]) catMove(0);
+  }
+  /* moves in the panel; the content follows when the keys pause (films and series are asked from the provider, so a little later) */
+  function catMove(i) {
+    CT.i = Math.max(0, Math.min(i, catRows().length - 1));
+    drawCats();
+    clearTimeout(CT.t);
+    CT.t = setTimeout(
+      function () {
+        if (L.open && L.col === 'g') catOpen(false);
+      },
+      isLib() ? 500 : 120
+    );
+  }
+  /* shows the category the panel is on; into: and goes to its content */
+  function catOpen(into) {
+    clearTimeout(CT.t);
+    var r = catRows()[CT.i];
+    if (!r) return;
+    if (r.row && isLocked(r.row)) {
+      if (into)
+        askPin(function () {
+          catOpen(true);
+        });
+      else {
+        LB[L.m].stack.length = 1; /* the last category's films do not stay beside a locked one */
+        L.list = [];
+        drawList();
+      }
+      return;
+    }
+    if (Q || RP.on) calm();
+    if (r.row) {
+      var st = LB[L.m].stack;
+      if (!st[1] || st[1].cid !== r.row.lib.id) {
+        st.length = 1;
+        st.push(catLevel(r.row));
+      } else if (!into) st.length = 2;
+      L.list = listFor(L.g);
+      L.ci = Math.max(0, Math.min(libTop(L.m).ci || 0, L.list.length - 1));
+    } else {
+      L.g = r.g;
+      L.list = listFor(L.g);
+      L.ci = Math.max(0, L.list.indexOf(byNum[cur]));
+    }
+    if (into) L.col = 'c';
+    drawList();
+    fetchVisible();
+  }
+  function catLevel(row) {
+    var cont = row.lib.type === 'cont';
+    return {
+      title: row.name,
+      cid: row.lib.id,
+      req: cont ? '' : '/lib?kind=' + row.lib.kind + '&cat=' + encodeURIComponent(row.lib.id),
+      rows: cont ? row.lib.extra.rows : null,
+      ci: 0,
+    };
+  }
+  function drawCats() {
+    var open = L.col !== 'c',
+      N = 11;
+    $('lv-guide').classList.toggle('pan', open);
+    if (!open) {
+      setHtml($('lv-cats'), '');
+      return;
+    }
+    var rows = catRows(),
+      at = catCur(rows),
+      cs = Math.max(0, Math.min(CT.i - 5, rows.length - N)),
+      top = isLib() ? LB[L.m].stack[0] : null,
+      h = '<h3>' + lesc(t('Categories')) + '</h3>';
+    for (var i = cs; i < Math.min(rows.length, cs + N); i++)
+      h +=
+        '<div class="cat' +
+        (L.col === 'g' && i === CT.i ? ' f' : '') +
+        (i === at ? ' on' : '') +
+        '" data-c="' +
+        i +
+        '"><div class="cn">' +
+        lesc(rows[i].n) +
+        '</div>' +
+        (rows[i].row && isLocked(rows[i].row) ? LOCK : '') +
+        '<div class="cc">' +
+        (rows[i].c === undefined ? '' : rows[i].c) +
+        '</div></div>';
+    if (!rows.length)
+      h += '<div class="empty">' + lesc(top && !top.rows ? t('Loading...') : top && top.err ? t(top.err) : t('Nothing here.')) + '</div>';
+    setHtml($('lv-cats'), h);
+  }
+  /* the keys on the menu and in the panel; false: not one of theirs */
+  function catKey(k, held) {
+    var menu = L.col === 'm';
+    if (k === 461 || k === 27 || k === 8) {
+      if (!menu && medias().length > 1) {
+        L.col = 'm';
+        CT.up = false;
+        drawList(true);
+      } else if (ADDON !== 'iptv') o.exit(); /* the TV guide of the tuner has no player under it: the launcher goes back to the TV */
+      else closeList();
+    } else if (menu && (k === 37 || k === 39)) stepMedia(k === 37 ? -1 : 1);
+    else if (menu && (k === 13 || k === 40)) {
+      if (k === 40 && CT.up) {
+        L.col = 'c';
+        drawList(true);
+      } else goCats();
+    } else if (menu && k === 38) return true;
+    else if (k === 13 || k === 37) catOpen(true);
+    else if (k === 38 && CT.i === 0) {
+      if (!held && medias().length > 1) {
+        L.col = 'm';
+        CT.up = false;
+        drawList(true);
+      }
+    } else if (k === 38 || k === 40) catMove(CT.i + (k === 38 ? -1 : 1));
+    else if (k === 33 || k === 427) catMove(CT.i - 9);
+    else if (k === 34 || k === 428) catMove(CT.i + 9);
+    else if (k === 403) {
+      clearTimeout(CT.t);
+      L.col = 'c';
+      startSearch();
+    } else return k === 39 || k === 404 || k === 406; /* nothing here */
+    return true;
   }
   function gcolor() {
     var n = tabNames()[L.g],
@@ -674,17 +1050,22 @@ var LIVE = (function () {
   }
   function openList() {
     L.open = true;
+    L.col = 'c';
+    clearTimeout(CT.t);
     if (cur === -1 && forceG < 0) forceG = vodG;
     if (forceG < 0) RP.on = false;
     if (forceG >= 0 && forceG < tabNames().length) {
       /* back from a film: the Movies or Series tab, at the level and row it was chosen from */
       L.g = forceG;
       forceG = -1;
+      if (exOf(L.g)) L.m = exOf(L.g).k;
       L.list = listFor(L.g);
       var fx = exOf(L.g),
         fs = fx && fx.k !== 'radio' ? LB[fx.k] : null;
       L.ci = fs ? Math.max(0, Math.min(fs.stack[fs.stack.length - 1].ci || 0, L.list.length - 1)) : 0;
       if (RP.on) L.ci = Math.max(0, Math.min(RP.ci, L.list.length - 1));
+      else if (GR.ch) L.ci = Math.max(0, L.list.indexOf(GR.ch)); /* back from a replay started in the grid */
+      GR.ch = null;
       RP.playing = false;
       drawList();
       $('lv').classList.add('gd');
@@ -703,6 +1084,7 @@ var LIVE = (function () {
     try {
       tab = localStorage.getItem('live.tab') || '';
     } catch (e) {}
+    L.m = c && isRadio(c) ? 'radio' : 'live';
     L.g = c
       ? guideTab(
           tab,
@@ -724,9 +1106,12 @@ var LIVE = (function () {
       })
     )
       L.g = gb(); /* a guide with no streams (the TV's tuner): its own tab */
+    if (L.m === 'radio' && !L.g) L.g = exIndex('radio');
     if (startFav && S.fav.length && listFor(1).length) L.g = 1; /* chosen on the phone page */
     L.list = listFor(L.g);
     L.ci = Math.max(0, L.list.indexOf(c));
+    GR.ch = null;
+    gridNow();
     drawList();
     $('lv').classList.add('gd');
     layer('lv-guide', true);
@@ -734,6 +1119,8 @@ var LIVE = (function () {
   }
   function closeList() {
     L.open = false;
+    GR.data = {};
+    GR.n = 0;
     if (!RP.playing) RP.on = false;
     endSearch(false);
     FP.open = false;
@@ -772,15 +1159,9 @@ var LIVE = (function () {
     return a.join('  ·  ');
   }
   function drawList(keepWindow) {
-    var now = Math.floor(Date.now() / 1000),
-      names = tabNames();
-    $('lv-gtitle').textContent = RP.on
-      ? t('Replay') + ' · ' + RP.ch.name
-      : searching || Q
-        ? t('Search in') + ' ' + scopeName()
-        : ADDON === 'iptv'
-          ? t('Live TV')
-          : t('TV guide');
+    var now = Math.floor(Date.now() / 1000);
+    $('lv-gtitle').textContent = RP.on ? t('Replay') + ' · ' + RP.ch.name : searching || Q ? t('Search in') + ' ' + scopeName() : catName();
+    drawCats();
     /* the colour keys of the guide; Green and Yellow work on channels, not on films and series */
     var gx = exOf(L.g),
       onLib = RP.on || (gx && gx.k !== 'radio'),
@@ -791,36 +1172,22 @@ var LIVE = (function () {
         ? keysHtml([['kr', t('Search elsewhere')]])
         : keysHtml(
             [['kr', t('Search')]].concat(
-              onLib
+              onLib || L.col !== 'c'
                 ? []
                 : [
                     ['kg', t('Favourite')],
-                    ['ky', t('Filters')],
-                  ].concat(hasReplay(fc) ? [['kb', t('Replay')]] : [])
+                    ['ky', ADDON === 'iptv' ? t('View and filters') : t('Filters')],
+                  ].concat(hasReplay(fc) ? [['kb', t('Replay')]] : []),
+              L.col !== 'c' || RP.on ? [] : [['kt', t('Categories'), t('Back')]]
             )
           )
     );
     var d = new Date(),
       tabs = '';
-    if (L.g > 0)
+    medias().forEach(function (m) {
       tabs +=
-        '<div class="ctab m" data-g="' +
-        (L.g - 1) +
-        '">‹</div><div class="ctab" data-g="' +
-        (L.g - 1) +
-        '">' +
-        lesc(names[L.g - 1]) +
-        '</div>';
-    tabs += '<div class="ctab on">' + lesc(names[L.g]) + '</div>';
-    if (L.g < names.length - 1)
-      tabs +=
-        '<div class="ctab" data-g="' +
-        (L.g + 1) +
-        '">' +
-        lesc(names[L.g + 1]) +
-        '</div><div class="ctab m" data-g="' +
-        (L.g + 1) +
-        '">›</div>';
+        '<div class="ctab' + (m.k === L.m ? (L.col === 'm' ? ' on' : ' at') : '') + '" data-m="' + m.k + '">' + lesc(m.name) + '</div>';
+    });
     var ft = filterText();
     if (ft) tabs += '<div class="ctab f">' + lesc(t('Filters') + ': ' + ft) + '</div>';
     setHtml($('lv-gtabs'), tabs);
@@ -831,13 +1198,19 @@ var LIVE = (function () {
       h = '';
     if (keepWindow && L.cs !== undefined) cs = Math.max(0, Math.min(L.cs, L.list.length - N)); // hovering must not slide the rows under the pointer
     L.cs = cs;
+    var grid = gridOn() && L.list.length > 0;
+    $('lv-guide').classList.toggle('gr', grid);
+    if (grid) {
+      drawGrid(now, cs, N);
+      return;
+    }
     for (var j = cs; j < Math.min(L.list.length, cs + N); j++) {
       var c = L.list[j],
         e = epgNow[c.id],
         pn = e && e.now;
       h +=
         '<div class="crow' +
-        (j === L.ci ? ' f' : '') +
+        (j === L.ci && L.col === 'c' ? ' f' : '') +
         (c.num === cur ? ' cur' : '') +
         '" data-j="' +
         j +
@@ -873,7 +1246,9 @@ var LIVE = (function () {
                     : lt && lt.err
                       ? lt.err
                       : lt
-                        ? 'Nothing here.'
+                        ? LB[lx.k].stack.length < 2 && !Q
+                          ? 'Choose a category.'
+                          : 'Nothing here.'
                         : L.g === 1 && !S.fav.length
                           ? 'No favourites yet. Press the green button on a channel.'
                           : L.g === 2 && !S.recent.length
@@ -887,6 +1262,10 @@ var LIVE = (function () {
   }
   function drawDetail() {
     var c = L.list[L.ci];
+    if (c && gridOn()) {
+      drawGridDetail(c);
+      return;
+    }
     if (!c) {
       setHtml($('lv-detail'), '');
       return;
@@ -935,12 +1314,16 @@ var LIVE = (function () {
             return c.id;
           })
           .filter(function (i) {
-            return i && !epgNow[i];
+            return i && !(epgNow[i] && (!epgNow[i].now || epgNow[i].now[1] > Date.now() / 1000));
           });
       if (ids.length)
         loadEpg(ids, function () {
           if (L.open) drawList();
         });
+      if (gridOn()) {
+        gridFetch();
+        return;
+      }
       var c = L.list[L.ci];
       if (c && c.lib && (c.lib.type === 'movie' || c.lib.type === 'series') && !LI[vodKey(c)]) {
         var lk = vodKey(c);
@@ -969,6 +1352,215 @@ var LIVE = (function () {
     L.ci = 0;
     drawList();
     fetchVisible();
+  }
+
+  /* ---------- the time grid ---------- */
+  /* channels only: films, series, stations and a channel's Replay keep the list, and so does a search through all of them */
+  function gridOn() {
+    return GR.view && !RP.on && !exOf(L.g) && L.m !== 'radio' && !(SC === 'all' && (searching || Q));
+  }
+  function half(ts) {
+    return Math.floor(ts / 1800) * 1800;
+  }
+  /* what a channel's row has at a moment: [start, end, programme], or [start, end, null] where the guide says nothing. Of two programmes
+     that overlap the first one keeps its time. */
+  function gridCell(list, at) {
+    var end = -Infinity;
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (at < p[0]) return [end, p[0], null];
+      if (at < p[1]) return [Math.max(p[0], end), p[1], p];
+      end = Math.max(end, p[1]);
+    }
+    return [end, Infinity, null];
+  }
+  /* Left (d -1) or Right (d 1) from the moment at, in a window of span seconds that starts at t0: the new {at, t0}. The window scrolls by
+     page when the next programme is outside it; a programme longer than the window is scrolled through. lo and hi: the first and the last t0. */
+  function gridMove(list, at, t0, d, span, page, lo, hi) {
+    var c = gridCell(list, at),
+      n;
+    if (d > 0) {
+      if (c[1] < t0 + span - 1800) return { at: c[1], t0: t0 };
+      n = Math.max(t0, Math.min(t0 + page, hi));
+      if (c[1] < n + span - (n === hi ? 0 : 1800)) return { at: Math.max(c[1], n), t0: n };
+      return { at: Math.max(at, n), t0: n };
+    }
+    /* the time before the first programme known is not chosen */
+    var before = c[0] === -Infinity ? c[0] : gridCell(list, c[0] - 1)[0];
+    if (c[0] > t0) return { at: before === -Infinity ? at : Math.max(before, t0), t0: t0 };
+    n = Math.min(t0, Math.max(t0 - page, lo));
+    if (n === t0) return { at: at, t0: t0 };
+    return { at: c[0] <= n ? n : before === -Infinity ? c[0] : Math.max(before, n), t0: n };
+  }
+  function gridNow() {
+    GR.at = Math.floor(Date.now() / 1000);
+    GR.t0 = half(GR.at);
+  }
+  function gridAway() {
+    var now = Date.now() / 1000;
+    return now < GR.t0 || now >= GR.t0 + GSPAN;
+  }
+  function gridList(c) {
+    return (GR.data[c.id] && GR.data[c.id].list) || [];
+  }
+  /* Left or Right for st ({t0, at}: the grid, or the banner), to at most the moment end */
+  function timeStep(st, l, d, end) {
+    var now = Math.floor(Date.now() / 1000),
+      lo = Math.min(half(now), l.length ? half(l[0][0]) : Infinity),
+      m = gridMove(l, st.at, st.t0, d, GSPAN, GPAGE, lo, half(end) - GSPAN);
+    st.t0 = m.t0;
+    st.at = m.at;
+    /* on what is on now the selection is at now, so Up and Down go to what is on now too */
+    if (timeOnNow(st, l)) st.at = now;
+  }
+  function timeOnNow(st, l) {
+    var c = gridCell(l, st.at),
+      now = Math.floor(Date.now() / 1000);
+    return c[0] <= now && now < c[1] && now >= st.t0 && now < st.t0 + GSPAN;
+  }
+  function gridStep(d) {
+    timeStep(GR, gridList(L.list[L.ci]), d, Math.floor(Date.now() / 1000) + 36 * 3600);
+  }
+  /* the pointer on a programme that starts, or shows from, at */
+  function gridAt(at) {
+    var c = gridCell(gridList(L.list[L.ci]), at),
+      now = Math.floor(Date.now() / 1000);
+    GR.at = c[0] <= now && now < c[1] && !gridAway() ? now : at;
+  }
+  function gridSet(view) {
+    GR.view = view;
+    try {
+      localStorage.setItem('live.view', view ? 'grid' : 'list');
+    } catch (e) {}
+    gridNow();
+  }
+  /* a past programme: plays again when the channel has Replay */
+  function playPast(c, p) {
+    var go = function () {
+      GR.ch = c;
+      pick(replayRows(c, [p])[0]);
+    };
+    if (!hasReplay(c)) toastL(t('This channel has no replay.'));
+    else if (isLocked(c)) askPin(go);
+    else go();
+  }
+  /* OK: a past programme of a channel with Replay plays again, anything else opens the channel */
+  function gridPick() {
+    var c = L.list[L.ci],
+      p = c && gridCell(gridList(c), GR.at)[2];
+    if (!p || p[1] > Date.now() / 1000) pick(c);
+    else playPast(c, p);
+  }
+  function gridFetch() {
+    var now = Math.floor(Date.now() / 1000),
+      ids = L.list
+        .slice(L.cs, L.cs + 7)
+        .map(function (c) {
+          return c.id;
+        })
+        .filter(function (id) {
+          return id && !GR.data[id];
+        });
+    if (!ids.length) return;
+    if (GR.n > 300) {
+      GR.data = {}; /* a long walk through a big playlist: start again rather than keep it all */
+      GR.n = 0;
+    }
+    api(LIVE_API + '/epg?ids=' + encodeURIComponent(ids.join(',')) + '&from=' + (now - 24 * 3600) + '&to=' + (now + 40 * 3600))
+      .then(function (x) {
+        if (!L.open) return;
+        ids.forEach(function (id) {
+          GR.data[id] = x[id] || { list: [] };
+          GR.n++;
+        });
+        if (gridOn()) drawList(true);
+      })
+      .catch(function () {});
+  }
+  function gridX(t0, ts) {
+    return ((ts - t0) / GSPAN) * 100;
+  }
+  function gridHours(t0) {
+    var h = '<div class="ghead"><div class="gday">' + lesc(dayName(t0)) + '</div><div class="gline">';
+    for (var k = t0; k < t0 + GSPAN; k += 1800) h += '<span style="left:' + gridX(t0, k) + '%">' + hm(k) + '</span>';
+    return h + '</div></div>';
+  }
+  function gridLine(t0, now) {
+    return now >= t0 && now < t0 + GSPAN ? '<div class="gnow"><i style="left:' + gridX(t0, now) + '%"></i></div>' : '';
+  }
+  /* the programmes of a channel in the window of st ({t0, at}); sel: this row has the selection */
+  function gridCells(c, l, st, now, sel) {
+    var t1 = st.t0 + GSPAN,
+      h = '';
+    for (var at = st.t0; at < t1; ) {
+      var e = gridCell(l, at),
+        p = e[2],
+        a = Math.max(e[0], st.t0),
+        b = Math.min(e[1], t1),
+        name = '';
+      /* a programme of a few minutes has no room for its name: it shows when it is selected */
+      if (p) name = b - a >= 600 ? p[2] : '';
+      else if (b - a >= 3600) name = c.id && !l.length && !GR.data[c.id] ? '…' : t('No guide data');
+      h +=
+        '<div class="gc' +
+        (sel && st.at >= e[0] && st.at < e[1] ? ' f' : '') +
+        (!p ? ' no' : e[1] <= now ? ' past' : e[0] <= now ? ' live' : '') +
+        (name ? '' : ' sm') +
+        '" data-at="' +
+        a +
+        '" style="left:' +
+        gridX(st.t0, a) +
+        '%;width:' +
+        (gridX(st.t0, b) - gridX(st.t0, a)) +
+        '%"><div>' +
+        lesc(name) +
+        '</div></div>';
+      at = b;
+    }
+    return h;
+  }
+  function drawGrid(now, cs, n) {
+    var h = gridHours(GR.t0);
+    for (var j = cs; j < Math.min(L.list.length, cs + n); j++) {
+      var c = L.list[j],
+        sel = j === L.ci && L.col === 'c';
+      h +=
+        '<div class="grow' +
+        (sel ? ' f' : '') +
+        (c.num === cur ? ' cur' : '') +
+        '" data-j="' +
+        j +
+        '"><div class="gch"><div class="n">' +
+        c.num +
+        '</div>' +
+        (c.logo ? '<img class="lg" src="' + lesc(c.logo) + '" alt="">' : '') +
+        '<div class="nm">' +
+        lesc(c.name) +
+        '</div>' +
+        (isLocked(c) ? LOCK : isFav(c) ? STAR : '') +
+        '</div><div class="gline">' +
+        gridCells(c, gridList(c), GR, now, sel) +
+        '</div></div>';
+    }
+    setHtml($('lv-rows'), h + gridLine(GR.t0, now));
+    drawGridDetail(L.list[L.ci]);
+  }
+  /* the strip above the grid: the selected programme */
+  function drawGridDetail(c) {
+    var e = gridCell(gridList(c), GR.at),
+      p = e[2],
+      now = Date.now() / 1000,
+      day = p && dayName(p[0]) !== t('Today') ? dayName(p[0]) + '  ' : '';
+    setHtml(
+      $('lv-detail'),
+      '<div class="dp">' +
+        lesc(p ? p[2] : c.name) +
+        '</div><div class="dt">' +
+        (p ? lesc(day + hm(p[0]) + ' – ' + hm(p[1]) + '  ·  ' + c.name) : lesc(c.id && !GR.data[c.id] ? '…' : t('No guide data'))) +
+        (p && p[1] <= now && hasReplay(c) ? '<span class="bd">' + lesc(t('Replay')) + '</span>' : '') +
+        '</div>' +
+        (p && p[3] ? '<div class="dd">' + lesc(p[3]) + '</div>' : '')
+    );
   }
 
   /* ---------- Radio, Movies and Series: the tabs after Recent ---------- */
@@ -1065,26 +1657,14 @@ var LIVE = (function () {
       return top.rows.filter(function (r) {
         return rowText(r).indexOf(Q) >= 0;
       });
-    /* what was left half-way, newest first, at the top of Movies and Series */
-    var cr = LB[k].stack.length === 1 ? contRows(k) : [];
-    if (!cr.length) return top.rows;
-    return [
-      libRow(
-        k,
-        'cont',
-        'cont',
-        t('Continue watching'),
-        '',
-        cr
-          .slice(0, 3)
-          .map(function (r) {
-            return r.name;
-          })
-          .join(', '),
-        '',
-        { rows: cr }
-      ),
-    ].concat(top.rows);
+    return LB[k].stack.length > 1 ? top.rows : []; /* the categories themselves are in the panel */
+  }
+  /* the categories of Movies or Series, with what was left half-way, newest first, on top */
+  function libRoot(k) {
+    libTop(k);
+    var rows = LB[k].stack[0].rows || [],
+      cr = contRows(k);
+    return cr.length ? [libRow(k, 'cont', 'cont', t('Continue watching'), '', '', '', { rows: cr })].concat(rows) : rows;
   }
   function contRows(kind) {
     var all = vodAll(),
@@ -1134,6 +1714,7 @@ var LIVE = (function () {
         L.ci = Math.max(0, Math.min(L.ci, L.list.length - 1));
         drawList();
         fetchVisible();
+        if (L.col === 'g' && LB[k].stack.length === 1) catMove(CT.i);
       }
     }
     api(LIVE_API + top.req).then(
@@ -1188,7 +1769,9 @@ var LIVE = (function () {
     var k = ch.lib.kind;
     if (ch.lib.type === 'series' && !(exOf(L.g) && exOf(L.g).k === k)) {
       /* a series found by a search elsewhere: open it in the Series tab, with the search put away */
-      for (var xi = 0; xi < EX.length; xi++) if (EX[xi].k === k) L.g = xi + 3;
+      CT.last[L.m] = L.g;
+      L.m = k;
+      L.g = exIndex(k);
       if (searching) endSearch(false);
       Q = '';
       SC = 'here';
@@ -1196,14 +1779,9 @@ var LIVE = (function () {
     }
     var s = LB[k];
     libTop(k).ci = L.ci;
-    if (ch.lib.type === 'season' || ch.lib.type === 'cont') {
-      /* the episodes of one season, already read with the series; or what was left half-way */
-      s.stack.push({
-        title: ch.lib.type === 'cont' ? ch.name : s.stack[s.stack.length - 1].title + ' · ' + ch.name,
-        req: '',
-        rows: ch.lib.type === 'cont' ? ch.lib.extra.rows : ch.lib.extra.eps,
-        ci: 0,
-      });
+    if (ch.lib.type === 'season') {
+      /* the episodes of one season, already read with the series */
+      s.stack.push({ title: s.stack[s.stack.length - 1].title + ' · ' + ch.name, req: '', rows: ch.lib.extra.eps, ci: 0 });
       Q = '';
       L.list = listFor(L.g);
       L.ci = 0;
@@ -1212,15 +1790,11 @@ var LIVE = (function () {
       return;
     }
     if (ch.lib.type === 'cat' || ch.lib.type === 'series') {
-      s.stack.push({
-        title: ch.name,
-        req:
-          ch.lib.type === 'cat'
-            ? '/lib?kind=' + k + '&cat=' + encodeURIComponent(ch.lib.id)
-            : '/lib/info?kind=series&id=' + encodeURIComponent(ch.lib.id),
-        rows: null,
-        ci: 0,
-      });
+      s.stack.push(
+        ch.lib.type === 'cat'
+          ? catLevel(ch)
+          : { title: ch.name, req: '/lib/info?kind=series&id=' + encodeURIComponent(ch.lib.id), rows: null, ci: 0 }
+      );
       Q = '';
       L.list = listFor(L.g);
       L.ci = 0;
@@ -1232,10 +1806,10 @@ var LIVE = (function () {
     closeList();
     playVod(ch, ch.lib.type === 'ep' ? epSeq(k) : null);
   }
-  /* Back in the Movies or Series tab goes up a level first */
+  /* Back in Movies or Series goes up a level first (a season, a series); from a category's list it goes to the panel */
   function libBack() {
     var x = exOf(L.g);
-    if (!x || x.k === 'radio' || !LB[x.k] || LB[x.k].stack.length < 2) return false;
+    if (!x || x.k === 'radio' || !LB[x.k] || LB[x.k].stack.length < 3) return false;
     LB[x.k].stack.pop();
     L.list = listFor(L.g);
     L.ci = Math.max(0, Math.min(libTop(x.k).ci || 0, L.list.length - 1));
@@ -1434,11 +2008,8 @@ var LIVE = (function () {
   function fillVodOsd(c) {
     $('lv-onum').textContent = '';
     $('lv-oname').textContent = c.name;
-    var lg = $('lv-ologo');
-    if (c.logo) {
-      lg.src = c.logo;
-      lg.style.display = '';
-    } else lg.style.display = 'none';
+    setLogo(c.logo);
+    $('lv-odesc').textContent = '';
     var len = video ? video.duration : 0,
       ct = video ? video.currentTime : 0,
       known = len > 0 && isFinite(len);
@@ -1559,16 +2130,17 @@ var LIVE = (function () {
     return [''].concat(fac[k]);
   }
   function filterRows() {
-    return [
+    var view = ADDON === 'iptv' ? [{ k: 'view', label: t('View'), val: GR.view ? t('Time grid') : t('List') }] : [];
+    return view.concat([
       { k: 'cc', label: t('Country'), val: F.cc ? cname(F.cc) : t('All') },
       { k: 'lang', label: t('Language'), val: F.lang || t('All') },
       { k: 'q', label: t('Quality'), val: F.q || t('All') },
       { k: 'clear', label: t('Clear filters'), val: '' },
-    ];
+    ]);
   }
   function drawFilter() {
     var r = filterRows(),
-      h = '<h3>' + lesc(t('Filters')) + '</h3>';
+      h = '<h3>' + lesc(ADDON === 'iptv' ? t('View and filters') : t('Filters')) + '</h3>';
     for (var i = 0; i < r.length; i++)
       h +=
         '<div class="mrow' +
@@ -1585,6 +2157,13 @@ var LIVE = (function () {
     setHtml($('lv-filter'), h);
   }
   function stepFilter(k, d) {
+    if (k === 'view') {
+      gridSet(!GR.view);
+      drawList();
+      fetchVisible();
+      drawFilter();
+      return;
+    }
     var v = fvals(k),
       i = v.indexOf(F[k]);
     i = (i + d + v.length) % v.length;
@@ -1596,7 +2175,7 @@ var LIVE = (function () {
     if (k === 38) {
       if (FP.i > 0) FP.i--;
     } else if (k === 40) {
-      if (FP.i < 3) FP.i++;
+      if (FP.i < filterRows().length - 1) FP.i++;
     } else if (k === 37 || k === 39) {
       var r = filterRows()[FP.i];
       if (r.k !== 'clear') stepFilter(r.k, k === 37 ? -1 : 1);
@@ -1629,6 +2208,27 @@ var LIVE = (function () {
         fn: function () {
           toggleFav(c);
           drawMenu();
+        },
+      });
+    var pv = previous();
+    if (pv)
+      it.push({
+        label: t('Previous channel'),
+        sub: pv.name,
+        fn: function () {
+          M.open = false;
+          layer('lv-menu', false);
+          play(pv.num);
+        },
+      });
+    if (ADDON === 'iptv')
+      it.push({
+        label: t('TV guide'),
+        fn: function () {
+          M.open = false;
+          layer('lv-menu', false);
+          gridSet(true);
+          openList();
         },
       });
     var au = audioList(),
@@ -1785,6 +2385,13 @@ var LIVE = (function () {
   }
 
   function digit(d) {
+    /* 0 on its own: the channel watched before (no channel number starts with it) */
+    if (d === 0 && !numBuf) {
+      var pv = previous();
+      if (pv) play(pv.num);
+      else showOsd();
+      return;
+    }
     numBuf += d;
     if (numBuf.length > 5) numBuf = numBuf.slice(-5);
     $('lv-numin').textContent = numBuf;
@@ -1963,7 +2570,7 @@ var LIVE = (function () {
   function keysHtml(list) {
     return list
       .map(function (k) {
-        return '<span><i class="' + k[0] + '"></i>' + lesc(k[1]) + '</span>';
+        return '<span><i class="' + k[0] + '">' + lesc(k[2] || '') + '</i>' + lesc(k[1]) + '</span>';
       })
       .join('');
   }
@@ -2385,6 +2992,8 @@ var LIVE = (function () {
               if (c.key) byKey[c.key] = c;
             });
             EX = [];
+            CT.n = null;
+            CT.last = {};
             LB = {};
             LI = {};
             loadedRev = x.rev === undefined ? -1 : x.rev;
@@ -2560,31 +3169,28 @@ var LIVE = (function () {
     }
     if (L.open) {
       var n7 = 7;
+      if (L.col !== 'c' && catKey(k, e.repeat)) return;
       if (k === 38) {
         if (L.ci > 0) L.ci--;
+        else if (!e.repeat && !RP.on && !Q && medias().length > 1) {
+          L.col = 'm';
+          CT.up = true;
+        }
       } else if (k === 40) {
         if (L.ci < L.list.length - 1) L.ci++;
       } else if (k === 33 || k === 427) {
         L.ci = Math.max(0, L.ci - n7);
       } else if (k === 34 || k === 428) {
         L.ci = Math.min(L.list.length - 1, L.ci + n7);
-      } else if (k === 37) {
-        if (L.g > 0) {
-          RP.on = false;
-          L.g--;
-          L.list = listFor(L.g);
-          L.ci = 0;
-        }
+      } else if ((k === 37 || k === 39) && gridOn() && L.list.length) {
+        gridStep(k === 37 ? -1 : 1);
       } else if (k === 39) {
-        if (L.g < tabNames().length - 1) {
-          RP.on = false;
-          L.g++;
-          L.list = listFor(L.g);
-          L.ci = 0;
-        }
+        if (!RP.on) goCats();
+        return;
       } else if (k === 13) {
         if (L.list[L.ci]) {
-          pick(L.list[L.ci]);
+          if (gridOn()) gridPick();
+          else pick(L.list[L.ci]);
           return;
         }
       } else if (k === 458) {
@@ -2629,9 +3235,12 @@ var LIVE = (function () {
           return;
         }
         if (libBack()) return;
-        /* the TV guide of the tuner has no player under it to go back to: Back leaves the page (the launcher goes back to the TV) */
-        if (ADDON !== 'iptv') o.exit();
-        else closeList();
+        if (gridOn() && gridAway()) {
+          gridNow();
+          drawList();
+          return;
+        }
+        goCats();
         return;
       } else if (k >= 48 && k <= 57) {
         closeList();
@@ -2652,14 +3261,17 @@ var LIVE = (function () {
     } else if (cur === -1 && (k === 461 || k === 27 || k === 8)) return leaveVod();
     if (k === 13) {
       if (failed) play(cur);
-      else openList();
+      else if (!lineOk()) openList();
     } else if (k === 404) toggleFav(byNum[cur]);
     else if (k === 405) openMenu();
     else if (k === 406) setStats(!stats);
     else if (k === 38 || k === 33 || k === 427) step(1);
     else if (k === 40 || k === 34 || k === 428) step(-1);
     else if (k === 458) openList();
-    else if (k === 457 || k === 37 || k === 39) showOsd();
+    else if (k === 37 || k === 39) {
+      lineStep(k === 37 ? -1 : 1);
+      showOsd();
+    } else if (k === 457) showOsd();
     else if (k >= 48 && k <= 57) digit(k - 48);
     else if (k >= 96 && k <= 105) digit(k - 96);
     else if (k === 461 || k === 27 || k === 8) o.exit();
@@ -2704,7 +3316,24 @@ var LIVE = (function () {
         drawMenu();
       }
     } else if (L.open) {
-      el = near(ev, '.crow');
+      el = near(ev, '.cat');
+      if (el && (L.col !== 'g' || num(el, 'data-c') !== CT.i)) {
+        L.col = 'g';
+        catMove(num(el, 'data-c'));
+      }
+      /* with the panel open the pointer can cross the content on its way: only a click takes it there */
+      if (L.col !== 'c') return;
+      el = near(ev, '.gc');
+      if (el) {
+        var gj = num(near(ev, '.grow'), 'data-j');
+        if (gj !== L.ci || !el.classList.contains('f')) {
+          L.ci = gj;
+          gridAt(num(el, 'data-at'));
+          drawList(true);
+        }
+        return;
+      }
+      el = near(ev, '.crow,.grow');
       if (el && num(el, 'data-j') !== L.ci) {
         L.ci = num(el, 'data-j');
         drawList(true);
@@ -2716,7 +3345,7 @@ var LIVE = (function () {
     heldP = false;
     clearTimeout(holdP);
     if (!o.on || !loaded || searching || FP.open || M.open) return;
-    var el = L.open ? near(ev, '.crow') : null;
+    var el = L.open ? near(ev, '.crow,.grow') : null;
     if (L.open && !el) return;
     holdP = setTimeout(function () {
       heldP = true;
@@ -2780,18 +3409,37 @@ var LIVE = (function () {
       return;
     }
     if (L.open) {
+      el = near(ev, '.cat');
+      if (el) {
+        CT.i = num(el, 'data-c');
+        catOpen(true);
+        return;
+      }
+      if (near(ev, '#lv-gtitle')) {
+        if (!RP.on) goCats();
+        return;
+      }
+      if (near(ev, '.crow,.grow')) L.col = 'c';
+      el = near(ev, '.grow');
+      if (el) {
+        /* a programme: as OK on it; the channel's name: the channel */
+        L.ci = num(el, 'data-j');
+        el = near(ev, '.gc');
+        if (el) {
+          gridAt(num(el, 'data-at'));
+          gridPick();
+        } else pick(L.list[L.ci]);
+        return;
+      }
       el = near(ev, '.crow');
       if (el) {
         pick(L.list[num(el, 'data-j')]);
         return;
       }
       el = near(ev, '.ctab');
-      if (el && el.hasAttribute('data-g')) {
-        L.g = num(el, 'data-g');
-        L.list = listFor(L.g);
-        L.ci = 0;
-        drawList();
-        fetchVisible();
+      if (el && el.hasAttribute('data-m')) {
+        if (el.getAttribute('data-m') !== L.m) setMedia(el.getAttribute('data-m'));
+        goCats();
       } else if (el && el.classList.contains('f')) {
         FP.open = true;
         FP.i = 0;
@@ -2814,7 +3462,7 @@ var LIVE = (function () {
       if (FP.open) {
         if (now - wheelAt < 90) return;
         wheelAt = now;
-        FP.i = Math.max(0, Math.min(3, FP.i + d));
+        FP.i = Math.max(0, Math.min(filterRows().length - 1, FP.i + d));
         drawFilter();
         return;
       }
@@ -2828,6 +3476,11 @@ var LIVE = (function () {
       if (L.open) {
         if (now - wheelAt < 70) return;
         wheelAt = now;
+        if (L.col !== 'c') {
+          L.col = 'g';
+          catMove(CT.i + d);
+          return;
+        }
         L.ci = Math.max(0, Math.min(L.list.length - 1, L.ci + d));
         drawList();
         fetchVisible();
