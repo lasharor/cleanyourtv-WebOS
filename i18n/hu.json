@@ -906,14 +906,10 @@
   "Set a PIN under Options to lock categories.": "Állítson be PIN-kódot a Beállításokban a kategóriák zárolásához.",
   "View": "Nézet",
   "List": "Lista",
-  "Time grid": "Időrács",
   "Category": "Kategória",
-  "View and filters": "Nézet és szűrők",
   "TV guide": "Tévéműsor",
   "Previous channel": "Előző csatorna",
-  "Programmes": "Műsorok",
   "%d min left": "Még %d perc",
-  "Categories": "Kategóriák",
   "All stations": "Minden állomás",
   "Choose a category.": "Válassz egy kategóriát."
 }

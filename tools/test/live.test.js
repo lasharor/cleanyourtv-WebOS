@@ -707,7 +707,16 @@ run(async () => {
       get_vod_streams: [
         { stream_id: 100, name: 'Film (2020)', stream_icon: 'c.jpg', rating: '7.25', container_extension: 'mkv', category_id: '7' },
       ],
-      get_vod_info: { info: { plot: 'A plot', genre: 'Action', releasedate: '2020-05-01', duration: '01:50:00', movie_image: 'p.jpg' } },
+      get_vod_info: {
+        info: {
+          plot: 'A plot',
+          genre: 'Action',
+          releasedate: '2020-05-01',
+          duration: '01:50:00',
+          movie_image: 'p.jpg',
+          backdrop_path: ['w.jpg', 'x.jpg'],
+        },
+      },
       get_series_categories: [{ category_id: '9', category_name: 'Drama' }],
       get_series: [{ series_id: 5, name: 'Show', cover: 's.jpg', rating: '8', releaseDate: '2019-01-01' }],
       get_series_info: {
@@ -814,7 +823,10 @@ run(async () => {
       "films: a category's films with rating, year and the stream address"
     );
     r = await ask('/api/live/lib/info?kind=movie&id=100');
-    ok(r.j.plot === 'A plot' && r.j.genre === 'Action' && r.j.year === '2020' && r.j.cover === 'p.jpg', "films: one film's details");
+    ok(
+      r.j.plot === 'A plot' && r.j.genre === 'Action' && r.j.year === '2020' && r.j.cover === 'p.jpg' && r.j.back === 'w.jpg',
+      "films: one film's details"
+    );
     r = await ask('/api/live/lib?kind=series&cat=9');
     ok(
       r.j.items && r.j.items[0][0] === '5' && r.j.items[0][4] === '2019' && r.j.items[0][5] === '',
@@ -823,6 +835,7 @@ run(async () => {
     r = await ask('/api/live/lib/info?kind=series&id=5');
     ok(
       r.j.plot === 'Show plot' &&
+        r.j.back === '' &&
         r.j.episodes.length === 2 &&
         r.j.episodes[0][0] === 1 &&
         r.j.episodes[0][3] === xs.url + '/series/u/p%26q/501.mp4' &&

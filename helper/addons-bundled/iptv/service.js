@@ -914,7 +914,7 @@ async function libSearch(x, kind, q, unlocked) {
       .map(o => [o[1][0], o[1][1], o[1][3], o[1][4], o[1][5], k === 'series' ? '' : xtStream(x, 'movie', o[1][0], o[1][6])]),
   };
 }
-// A film: {plot, genre, year, duration, cover}. A series: the same and its episodes as [season, number, title, url, plot, duration].
+// A film: {plot, genre, year, duration, cover, back}. A series: the same and its episodes as [season, number, title, url, plot, duration].
 async function libInfo(x, kind, id) {
   const series = kind === 'series';
   return libCached((series ? 'si:' : 'vi:') + id, async () => {
@@ -926,6 +926,7 @@ async function libInfo(x, kind, id) {
       year: yearOf(i.releasedate || i.releaseDate || i.release_date || i.year),
       duration: str(i.duration, 20),
       cover: str(i.movie_image || i.cover_big || i.cover, 500),
+      back: str(Array.isArray(i.backdrop_path) ? i.backdrop_path[0] : i.backdrop_path, 500), // a wide picture
     };
     if (series) {
       const eps = [];
