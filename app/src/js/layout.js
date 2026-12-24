@@ -319,16 +319,21 @@ function readRunning() {
   );
 }
 var loadBusy = false,
-  loadRetryT = 0;
+  loadRetryT = 0,
+  loadFail = null; /* since when /api/apps has been failing: {at, last, n, why}, or null */
 function load() {
   if (loadBusy) return;
   loadBusy = true;
   clearTimeout(loadRetryT);
   loadRetryT = 0;
   readRunning();
+  var asked = Date.now();
   return api('/api/apps')
     .then(function (x) {
       loadBusy = false;
+      if (loadFail)
+        logLine('launcher: service back after ' + (Date.now() - loadFail.at) + ' ms, ' + loadFail.n + ' failed, first: ' + loadFail.why);
+      loadFail = null;
       if (x.version && oldSvc(x.version) && !warned) {
         warned = true;
         toast('The service (' + x.version + ') is older than this launcher needs: update it in the CleanYourTV manager');
@@ -373,11 +378,18 @@ function load() {
         perfMark('launcher ready ' + Math.round(performance.now()));
       }
     })
-    .catch(function () {
+    .catch(function (e) {
       loadBusy = false;
-      toast(t('Helper not reachable, retrying...'));
+      /* one failure is normal (at a start, Home can be up before the service listens): retry quickly, and say something only when
+         it stays away. A long gap since the last failure (Home was hidden) starts the count again */
+      var now = Date.now();
+      if (!loadFail || asked - loadFail.last > 10000) loadFail = { at: now, n: 0, why: String((e && e.message) || e) };
+      loadFail.n++;
+      loadFail.last = now;
+      var away = now - loadFail.at >= 15000;
+      if (away) toast(t('Helper not reachable, retrying...'));
       clearTimeout(loadRetryT);
-      loadRetryT = setTimeout(load, 3000);
+      loadRetryT = setTimeout(load, away ? 3000 : 700);
     });
 }
 
