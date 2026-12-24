@@ -244,6 +244,12 @@ document.addEventListener('keydown', function (e) {
   /* the page strip has the focus (issue 346): its keys first */
   if (PAGER.stripI >= 0) {
     if (PAGER.stripKey(k)) {
+      if (k === 13 && !PAGER.on) {
+        /* OK on Home, where we are: the focus is on a tile now, and the rest of this press (OK held repeats) must not open it */
+        downEnter = true;
+        lastEnter = Date.now();
+        swallowUp = true;
+      }
       e.preventDefault();
       return;
     }

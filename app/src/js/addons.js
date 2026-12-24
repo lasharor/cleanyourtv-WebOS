@@ -219,6 +219,7 @@ var PAGER = {
     var to = PAGER.index(id),
       from = PAGER.index(PAGER.id);
     if (to < 0) return;
+    if (PAGER.stripI >= 0) setFocus(r, c); /* turned from the strip (a colour key, a click): Home has its tile focused when you come back */
     var home = $('homepage'),
       old = PAGER.frame(),
       fwd = to > from;

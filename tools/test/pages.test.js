@@ -414,6 +414,12 @@ run(async () => {
       /PAGER\.stripI >= 0/.test(inputSrc) && /PAGER\.stripEnter\(\)/.test(inputSrc) && /rows\.length - 1/.test(inputSrc),
       'input.js hands the keys to the strip and enters it from the last row'
     );
+    ok(
+      /if \(k === 13 && !PAGER\.on\) \{[^}]*downEnter = true;[^}]*swallowUp = true;/.test(inputSrc),
+      'OK held on the Home pill does not open the tile that gets the focus back'
+    );
+    const goSrc = addonsSrc.slice(addonsSrc.indexOf('  go: function'), addonsSrc.indexOf('  home: function'));
+    ok(/if \(PAGER\.stripI >= 0\) setFocus\(r, c\)/.test(goSrc), 'a colour key pressed in the strip gives the focus back to the tile');
     ok(/PAGER\.stripLeave\(\)/.test(themeSrc), 'a tile taking the focus (the pointer over it) takes it back from the strip');
     ok(/#pagestrip \.pg\.f,\s*#pagestrip \.pg:hover/.test(cssSrc), 'a pill shows a ring for the focus and for the pointer');
   }
