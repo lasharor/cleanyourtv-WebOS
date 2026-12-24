@@ -88,12 +88,12 @@ When the playlist address is an Xtream Codes one (`…/get.php?username=…&pass
 
 While a film or an episode plays:
 
-| Key | Does |
-|---|---|
-| OK, Play/Pause | Pause / play (the banner stays while paused) |
-| Left / Right, Rewind / Forward | Back 10 s / forward 30 s |
-| Back, Stop | Back to the list it was chosen from; the live channel plays again behind it |
-| Up / Down | Show the banner (time played and length) |
+| Key                            | Does                                                                        |
+| ------------------------------ | --------------------------------------------------------------------------- |
+| OK, Play/Pause                 | Pause / play (the banner stays while paused)                                |
+| Left / Right, Rewind / Forward | Back 10 s / forward 30 s                                                    |
+| Back, Stop                     | Back to the list it was chosen from; the live channel plays again behind it |
+| Up / Down                      | Show the banner (time played and length)                                    |
 
 The place you left a film or an episode is kept on the TV (the last 60 titles) and it starts there next time; the list shows it as a badge.
 **Continue watching**, at the top of **Movies** and of **Series**, lists what was left half-way, the latest first (a title watched past 95%
@@ -126,21 +126,25 @@ that only plays a playlist or external boxes. The two switches are independent, 
 
 ## Keys
 
-| Key | Watching | In the guide (OK) |
-|---|---|---|
-| Up / Down, CH+ / CH- | Next / previous channel | Move; CH+ / CH- page |
-| Left / Right | Channel banner (now and next) | Previous / next tab |
-| Digits | Jump to a channel number (playlist order) | Same |
-| OK | Open the guide | Play the channel |
-| Guide | Open the guide | Close the guide |
-| Green | Add / remove favourite | Add / remove favourite |
-| Yellow | Player menu (the rows that apply, in this order: favourite, audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | Filters |
-| Blue | Statistics | Replay of the channel, when its server keeps one |
-| Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
-| Back | Return to the launcher | Clear filters and search, then close the guide |
+| Key                  | Watching                                                                                                                                                              | In the guide (OK)                                                                 |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Up / Down, CH+ / CH- | Next / previous channel                                                                                                                                               | Move; CH+ / CH- page                                                              |
+| Left / Right         | Channel banner (now and next)                                                                                                                                         | Previous / next tab                                                               |
+| Digits               | Jump to a channel number (playlist order)                                                                                                                             | Same                                                                              |
+| OK                   | Open the guide                                                                                                                                                        | Play the channel                                                                  |
+| Guide                | Open the guide                                                                                                                                                        | Close the guide                                                                   |
+| Green                | Add / remove favourite                                                                                                                                                | Add / remove favourite                                                            |
+| Yellow               | Player menu (the rows that apply, in this order: favourite, audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | Filters                                                                           |
+| Blue                 | Statistics                                                                                                                                                            | Replay of the channel, when its server keeps one                                  |
+| Red                  |                                                                                                                                                                       | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
+| Back                 | Return to the launcher                                                                                                                                                | Clear filters and search, then close the guide                                    |
 
 The colour keys that do something are shown at the bottom of the guide and in the banner while watching, each with its coloured square.
 On **Movies** and **Series** the guide shows only Red, since Green and Yellow do nothing there.
+
+On Home, the row of pages at the bottom (Home, Live TV, ...) can also be reached without the colour keys: press Down from the last row of
+tiles, move with Left and Right, and OK turns to that page; Up or Back returns to the tiles (a row at the top of the screen is left with Down).
+The Magic Remote pointer highlights a page it hovers over and turns to it on a click.
 
 **Sleep timer.** The Yellow menu also has **Sleep timer** (15, 30, 60, 90 or 120 minutes, then off). A minute before
 the end a message counts down, and any key switches the timer off (the TV stays on); at the end the TV turns off (a full power-off, as the manager's power button).

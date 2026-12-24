@@ -67,6 +67,12 @@
   color: var(--ink2);
   white-space: nowrap;
 }
+/* the D-pad focus (issue 346) and the pointer over a page show a ring and a little growth, as the buttons of the top bar do */
+#pagestrip .pg.f,
+#pagestrip .pg:hover {
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--focus, #fff);
+  transform: scale(1.07);
+}
 #pagestrip .pg i {
   display: block;
   flex: none;
