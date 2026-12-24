@@ -396,6 +396,16 @@ function inputsMenu() {
               launch(d.appId);
             },
           };
+        /* an entry without a port number (issue 311): its own label, with no port and no "HDMI undefined" */
+        if (!/^\d+$/.test(String(d.port)))
+          return {
+            icon: 'hdmi',
+            label: d.label || d.id || t('Input'),
+            sub: d.activate ? t('Active') : '',
+            fn: function () {
+              launch(d.appId);
+            },
+          };
         var port = 'HDMI ' + d.port,
           named = d.label && d.label !== port && d.label !== 'HDMI ' + d.port,
           parts = [];

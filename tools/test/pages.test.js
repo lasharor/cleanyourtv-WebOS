@@ -681,4 +681,54 @@ run(async () => {
   );
   ok(!/weather|wx|forecast/i.test(csjs) && !/weather|wx|forecast/i.test(cscss), 'the card sheet names no card (it is generic)');
   ok(/e\.source !== CS\.frame\.contentWindow/.test(csjs), 'the card sheet listens only to its own frame');
+
+  // issue 311: an input the TV lists without a port number shows its own label, never "HDMI undefined"; HDMI ports look as before
+  const portless = { id: 'TV', appId: 'com.webos.app.livetv', label: 'TV' },
+    hdmi2 = { id: 'HDMI_2', appId: 'com.webos.app.hdmi2', port: 2, label: 'HDMI 2', hdmiPlugIn: false },
+    named3 = { id: 'HDMI_3', appId: 'com.webos.app.hdmi3', port: 3, label: 'Console', hdmiPlugIn: true, activate: true },
+    devices = [portless, hdmi2, named3];
+  const picker = rd('picker/app/index.html'),
+    pickSb = { t: s => s };
+  vm.runInNewContext(picker.slice(picker.indexOf('var liveOn=true;'), picker.indexOf('function setData(')), pickSb);
+  const chips = pickSb.buildInputs(devices);
+  ok(
+    chips[0].label === 'TV' && chips[0].sub === '' && !chips[0].dim && chips[0].id === 'com.webos.app.livetv',
+    'picker: an input without a port shows its label, no port and no "Nothing connected"'
+  );
+  ok(
+    JSON.stringify(chips[1]) ===
+      JSON.stringify({ id: 'com.webos.app.hdmi2', icon: 'hdmi', label: 'HDMI 2', sub: 'Nothing connected', dim: true, active: false }) &&
+      JSON.stringify(chips[2]) ===
+        JSON.stringify({ id: 'com.webos.app.hdmi3', icon: 'hdmi', label: 'Console', sub: 'HDMI 3 · Connected', dim: false, active: true }),
+    'picker: HDMI ports look as before'
+  );
+  ok(
+    !/undefined/.test(JSON.stringify(pickSb.buildInputs([{ appId: 'x.y' }]))),
+    'picker: an entry with neither port nor label shows no "undefined"'
+  );
+  const wmenus = rd('app/src/js/menus.js');
+  let inputRows = null;
+  const menuSb = {
+    t: s => s,
+    api: () => ({ then: f => f({ devices }) }),
+    openMenu: (title, items) => (inputRows = items),
+    launch: () => {},
+    inputMenu: () => {},
+  };
+  vm.runInNewContext(wmenus.slice(wmenus.indexOf('function inputsMenu('), wmenus.indexOf('/* The Bluetooth button')), menuSb);
+  menuSb.inputsMenu();
+  const rows = inputRows.map(r => ({ label: r.label, sub: r.sub, dim: !!r.dim, hold: !!r.hold }));
+  ok(
+    JSON.stringify(rows[0]) === JSON.stringify({ label: 'TV', sub: '', dim: false, hold: false }),
+    'launcher: an input without a port shows its label, no port, and cannot be pinned as an HDMI port'
+  );
+  ok(
+    JSON.stringify(rows.slice(1)) ===
+      JSON.stringify([
+        { label: 'HDMI 2', sub: '', dim: true, hold: true },
+        { label: 'Console', sub: 'HDMI 3 · Connected · Active', dim: false, hold: true },
+      ]),
+    'launcher: HDMI ports look as before'
+  );
+  ok(!/undefined/.test(JSON.stringify(inputRows.map(r => [r.label, r.sub]))), 'launcher: no "undefined" in the Inputs list');
 });
