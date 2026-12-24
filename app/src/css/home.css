@@ -264,6 +264,10 @@ body {
   font-weight: 700;
   letter-spacing: -0.028em;
   line-height: 1.05;
+  /* the line is lower than the letters, and overflow cuts what sticks out (g, y, an accent on a capital): room inside the box, taken
+     back by the margins, so nothing moves */
+  padding: 0.35em 0 0.25em;
+  margin: -0.35em 0 -0.25em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

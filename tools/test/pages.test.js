@@ -447,6 +447,15 @@ run(async () => {
     /inset 0 0 0 1px rgba\(255, 230, 238, 0\.3[0-9]?\)/.test(glassCard) && /0 10px 34px rgba\(0, 0, 0, 0\.[45][0-9]?\)/.test(glassCard),
     'and its edge and shadow keep the card a shape on a dark scene'
   );
+  // the large app name is cut at its box (for the ellipsis), and its line is lower than its letters: the tails of g and y were cut off.
+  // The box has room above and below, and margins of the same size keep the name where it was.
+  const nameCss = (homeCss.match(/^#name \{([^}]*)\}/m) || [])[1] || '',
+    room = /padding:\s*([\d.]+)em 0 ([\d.]+)em;/.exec(nameCss) || [],
+    back = /margin:\s*-([\d.]+)em 0 -([\d.]+)em;/.exec(nameCss) || [];
+  ok(
+    room[1] >= 0.15 && room[2] >= 0.15 && room[1] === back[1] && room[2] === back[2],
+    'the app name above the dock has room for g, y and accents, and stays where it was'
+  );
   // A card page that draws its own panel (the weather forecast, stocks, Spotify) stood as a panel in a panel on glass cards: the launcher's
   // panel the size of the place, and the card's own the size of its content inside it. A page that says surface "own" gets no panel of
   // the launcher and no blurred scene behind it, and fills its place.
