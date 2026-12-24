@@ -79,7 +79,7 @@
     "tileFrost": 0,
     "lift": 12,
     "focusScale": 1.07,
-    "iconScale": 1.32
+    "iconScale": 1
   },
   "grid": {
     "mode": "push",
@@ -93,7 +93,7 @@
     "x": 128,
     "width": 1664,
     "focusScale": 1.1,
-    "iconScale": 1.22
+    "iconScale": 1
   },
   "tile": {
     "gloss": 0.26,
