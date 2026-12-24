@@ -16,6 +16,13 @@
    "preview": "aerial/preview.jpg"
   },
   {
+   "id": "aurora-glass",
+   "name": "Aurora Glass",
+   "author": "Shivam",
+   "description": "Deep aurora dark with frosted-glass surfaces, a stacked greeting clock, a centred glass dock and a push-up app grid.",
+   "preview": "aurora-glass/preview.jpg"
+  },
+  {
    "id": "big-tiles",
    "name": "Big Tiles",
    "author": "CleanYourTV",

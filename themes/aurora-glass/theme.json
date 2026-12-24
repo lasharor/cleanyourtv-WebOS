@@ -1,0 +1,117 @@
+{
+  "name": "Aurora Glass",
+  "author": "Shivam",
+  "description": "Deep aurora dark with frosted-glass surfaces, a stacked greeting clock, a centred glass dock and a push-up app grid.",
+  "extends": "classic",
+  "colors": {
+    "night": "#05060f",
+    "panel": "#121626",
+    "ink": "#eef2ff",
+    "accent": "#5de4c7",
+    "focus": "",
+    "pill": "#ffffff"
+  },
+  "surface": {
+    "pillAlpha": 0.12,
+    "pillRing": 0.4,
+    "pillRadius": 30,
+    "menuAlpha": 0.86,
+    "rowRadius": 24
+  },
+  "type": {
+    "font": "default",
+    "scale": 1
+  },
+  "clock": {
+    "show": true,
+    "date": true,
+    "greeting": true,
+    "layout": "stack",
+    "anchor": "top",
+    "align": "left",
+    "x": 100,
+    "y": 64,
+    "scale": 1.5,
+    "dateScale": 0.8,
+    "style": "text"
+  },
+  "bar": {
+    "show": true,
+    "style": "pill",
+    "labels": "auto",
+    "anchor": "top",
+    "align": "right",
+    "x": 100,
+    "y": 70,
+    "size": 60,
+    "gap": 14
+  },
+  "strip": {
+    "show": true,
+    "style": "pills",
+    "labels": "current",
+    "colors": "colour",
+    "anchor": "bottom",
+    "align": "center",
+    "y": 26,
+    "size": 0.95
+  },
+  "shelf": {
+    "show": true,
+    "align": "left",
+    "x": 128,
+    "y": 392,
+    "scale": 1.15,
+    "dockAlign": true
+  },
+  "dock": {
+    "anchor": "top",
+    "align": "center",
+    "y": 532,
+    "count": 4,
+    "w": 396,
+    "h": 214,
+    "gap": 30,
+    "radius": 30,
+    "panel": 0.18,
+    "panelPad": 30,
+    "tileAlpha": 1,
+    "tileFrost": 0,
+    "lift": 8,
+    "focusScale": 1.06,
+    "iconScale": 1
+  },
+  "grid": {
+    "mode": "push",
+    "dockUp": 196,
+    "align": "center",
+    "cols": 6,
+    "tileH": 150,
+    "gapX": 26,
+    "gapY": 30,
+    "radius": 26,
+    "x": 128,
+    "width": 1664,
+    "focusScale": 1.1,
+    "iconScale": 1
+  },
+  "tile": {
+    "gloss": 0.3,
+    "border": 0.4,
+    "ringWidth": 0,
+    "ringOffset": 10,
+    "iconScale": 1
+  },
+  "effects": {
+    "glow": 0.5,
+    "focusIcon": false,
+    "glowColor": "accent",
+    "speed": 1,
+    "wallpaper": "aurora-glass.png",
+    "wallpaperDim": 0.12,
+    "scenes": "off"
+  },
+  "cards": {
+    "style": "glass"
+  }
+}
