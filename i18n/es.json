@@ -1916,5 +1916,15 @@
  "Remove the PIN": "Quitar el PIN",
  "Lock": "Bloquear",
  "Set a PIN under Options to lock categories.": "Configura un PIN en Opciones para bloquear categorías.",
- "AI chat (OpenRouter)": "Chat de IA (OpenRouter)"
+ "AI chat (OpenRouter)": "Chat de IA (OpenRouter)",
+ "View": "Vista",
+ "List": "Lista",
+ "Time grid": "Parrilla horaria",
+ "Category": "Categoría",
+ "View and filters": "Vista y filtros",
+ "Previous channel": "Canal anterior",
+ "Programmes": "Programas",
+ "Categories": "Categorías",
+ "All stations": "Todas las emisoras",
+ "Choose a category.": "Elige una categoría."
 }

@@ -163,8 +163,9 @@
   max-width: 1100px;
 }
 #lv.gd #lv-spin,
+#lv.gd #lv-osd,
 #lv.gd #lv-tune {
-  visibility: hidden; /* the guide list covers the middle of the screen */
+  visibility: hidden; /* the guide covers the screen, and it is not quite opaque */
 }
 #lv-tune {
   left: 0;
@@ -369,14 +370,19 @@ svg.st {
 #lv-gtop > * + * {
   margin-left: 36px;
 }
+/* the category that is open, or where the search looks */
 #lv-gtitle {
-  font-size: 56px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  flex: none;
+  flex: 1;
+  min-width: 0;
+  font-size: 30px;
+  font-weight: 600;
+  color: var(--ink2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 #lv-gtabs {
-  flex: 1;
+  flex: none;
   display: flex;
   overflow: hidden;
   align-items: center;
@@ -404,11 +410,67 @@ svg.st {
   background: var(--acc);
   color: var(--acc-ink);
 }
-.ctab.m {
-  background: none;
-  box-shadow: none;
-  color: var(--ink2);
-  padding: 0 6px;
+.ctab.at {
+  box-shadow: inset 0 0 0 3px var(--ink);
+  font-weight: 700;
+}
+/* the categories, on the right */
+#lv-cats {
+  display: none;
+  position: absolute;
+  left: 1070px;
+  top: 160px;
+  width: 754px;
+  height: 840px;
+  padding: 26px 28px;
+  border-radius: 40px;
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 30px 60px rgba(0, 0, 0, 0.5);
+}
+.pan #lv-cats {
+  display: block;
+}
+.pan:not(.gr) #lv-detail {
+  display: none;
+}
+#lv-cats h3 {
+  margin: 0 0 14px 14px;
+  font-size: 30px;
+  font-weight: 700;
+}
+#lv-cats .cat {
+  display: flex;
+  align-items: center;
+  height: 62px;
+  margin-bottom: 4px;
+  padding: 0 24px;
+  border-radius: 20px;
+  font-size: 28px;
+}
+#lv-cats .cat.on {
+  background: var(--panel2);
+  font-weight: 700;
+}
+#lv-cats .cat.f {
+  background: var(--acc);
+  color: var(--acc-ink);
+}
+#lv-cats .cn {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lv-cats .cc {
+  flex: none;
+  margin-left: 20px;
+  font-size: 24px;
+  font-weight: 400;
+  opacity: 0.62;
+  font-variant-numeric: tabular-nums;
 }
 /* the colour keys and what they do: under the guide, and in the banner while watching */
 .keys {
@@ -638,6 +700,259 @@ svg.st {
 #lv-detail .up .tt {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* the time grid (View in the Yellow panel): the selected programme in a strip on top, then channels down and hours across */
+.gr #lv-rows {
+  top: 344px;
+  width: 1728px;
+}
+.gr #lv-detail {
+  left: 96px;
+  top: 158px;
+  width: 1728px;
+}
+.gr #lv-detail .dp {
+  margin: -4px 0 0;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gr #lv-detail .dt {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+}
+.gr #lv-detail .dt .bd {
+  margin-left: 16px;
+}
+.gr #lv-detail .dd {
+  max-width: 1400px;
+  max-height: 70px;
+  margin-top: 8px;
+}
+.ghead,
+.grow {
+  display: flex;
+  height: 76px;
+  margin-bottom: 8px;
+}
+.ghead {
+  height: 36px;
+  font-size: 24px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+.gday,
+.gch {
+  width: 340px;
+  flex: none;
+}
+.gday {
+  padding-left: 18px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.gline {
+  position: relative;
+  flex: 1;
+  margin-left: 12px;
+}
+.ghead span {
+  position: absolute;
+}
+.gch {
+  display: flex;
+  align-items: center;
+  padding: 0 14px 0 18px;
+  border-radius: 20px;
+  background: var(--panel2);
+}
+.gch > * + * {
+  margin-left: 12px;
+}
+.gch .n {
+  min-width: 44px;
+  font-size: 22px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.gch .lg {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  flex: none;
+}
+.gch .nm {
+  flex: 1;
+  min-width: 0;
+  font-size: 24px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grow.f .gch {
+  box-shadow: inset 0 0 0 2px var(--ink2);
+}
+.grow.cur .n {
+  color: var(--acc);
+  font-weight: 700;
+}
+.gc {
+  position: absolute;
+  top: 0;
+  height: 76px;
+  padding-right: 6px; /* the space to the next programme */
+}
+.gc > div {
+  height: 100%;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+  font-size: 26px;
+  line-height: 76px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gc.sm > div {
+  padding: 0;
+}
+.gc.live > div {
+  background: var(--panel2);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.22);
+}
+.gc.past > div,
+.gc.no > div {
+  color: var(--ink2);
+}
+.gc.no > div {
+  background: none;
+}
+.gc.f > div {
+  background: var(--acc);
+  color: var(--acc-ink);
+  box-shadow: none;
+}
+.gnow {
+  position: absolute;
+  left: 352px;
+  right: 0;
+  top: 36px;
+  bottom: 0;
+  pointer-events: none;
+}
+.gnow i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: #e5484d;
+}
+
+/* the banner of a channel with a guide: what is on, and the programmes around it (the cells of the time grid) */
+#lv-oline,
+#lv-oclock,
+#lv-osd .desc {
+  display: none;
+}
+#lv-osd.tl {
+  height: 402px;
+  bottom: 48px;
+  align-items: flex-start;
+  padding-top: 28px;
+}
+#lv-osd.tl .num {
+  display: none; /* in the line of the name */
+}
+#lv-osd.tl .info {
+  margin-left: 0;
+}
+#lv-osd.tl.lg .info {
+  margin-left: 186px;
+}
+#lv-osd.tl .logo {
+  position: absolute;
+  left: 36px;
+  top: 36px;
+}
+#lv-osd.tl .name {
+  max-width: 1150px;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink2);
+}
+#lv-osd.tl .now {
+  max-width: 1150px;
+  margin-top: 0;
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+#lv-osd.tl .facts {
+  position: absolute;
+  right: 44px;
+  top: 96px;
+}
+#lv-osd.tl .desc {
+  display: block;
+  height: 34px;
+  margin-top: 4px;
+  font-size: 26px;
+  line-height: 34px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#lv-osd.tl .pbar {
+  display: none;
+}
+#lv-osd.tl #lv-oclock {
+  display: block;
+  position: absolute;
+  right: 44px;
+  top: 32px;
+  font-size: 50px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+#lv-osd.tl #lv-oline {
+  display: block;
+  position: relative;
+  height: 116px;
+  margin-top: 14px;
+}
+#lv-oline .ghead {
+  position: relative;
+  margin-bottom: 4px;
+}
+#lv-oline .gday {
+  display: none;
+}
+#lv-oline .gline {
+  margin-left: 0;
+}
+#lv-oline .gnow {
+  left: 0;
+}
+#lv-oline .gc:not(.f) > div {
+  background: var(--panel2);
+}
+.keys .kt {
+  width: auto;
+  height: auto;
+  padding: 1px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 19px;
+  font-weight: 700;
+  font-style: normal;
 }
 
 /* the parental PIN: four dots and a keypad the arrows move on (digits on the remote type at once) */

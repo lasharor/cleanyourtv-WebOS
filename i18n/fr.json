@@ -1916,5 +1916,15 @@
  "Remove the PIN": "Supprimer le code PIN",
  "Lock": "Verrouiller",
  "Set a PIN under Options to lock categories.": "Définissez un code PIN dans Options pour verrouiller des catégories.",
- "AI chat (OpenRouter)": "Chat IA (OpenRouter)"
+ "AI chat (OpenRouter)": "Chat IA (OpenRouter)",
+ "View": "Affichage",
+ "List": "Liste",
+ "Time grid": "Grille horaire",
+ "Category": "Catégorie",
+ "View and filters": "Affichage et filtres",
+ "Previous channel": "Chaîne précédente",
+ "Programmes": "Programmes",
+ "Categories": "Catégories",
+ "All stations": "Toutes les stations",
+ "Choose a category.": "Choisissez une catégorie."
 }

@@ -1614,11 +1614,20 @@ async function handle(req, res, u, body) {
     );
   }
   if (u === '/api/live/epg') {
+    // with from and to (seconds): every programme that is on between them, for the time grid
     const out = {},
-      now = Math.floor(Date.now() / 1000);
+      now = Math.floor(Date.now() / 1000),
+      from = parseInt(q.get('from'), 10),
+      to = parseInt(q.get('to'), 10),
+      span = q.get('from') !== null || q.get('to') !== null;
+    if (span && !(from > 0 && to > from && to - from <= 72 * 3600)) return json({ error: 'bad request' }, 400);
     for (const id of (q.get('ids') || '').split(',').filter(Boolean).slice(0, 60)) {
       const list = epg && epg.byId[id];
       if (!list) continue;
+      if (span) {
+        out[id] = { list: list.filter(p => p[1] > from && p[0] < to) };
+        continue;
+      }
       const i = list.findIndex(p => p[1] > now);
       if (i < 0) continue;
       if (q.get('full')) out[id] = { list: list.slice(i, i + 8) };

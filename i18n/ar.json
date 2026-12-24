@@ -948,5 +948,17 @@
  "Save the PIN": "حفظ الرمز",
  "Remove the PIN": "إزالة الرمز",
  "Lock": "قفل",
- "Set a PIN under Options to lock categories.": "عيّن رمز PIN في الخيارات لقفل الفئات."
+ "Set a PIN under Options to lock categories.": "عيّن رمز PIN في الخيارات لقفل الفئات.",
+ "View": "العرض",
+ "List": "قائمة",
+ "Time grid": "جدول زمني",
+ "Category": "الفئة",
+ "View and filters": "العرض والفلاتر",
+ "TV guide": "دليل التلفزيون",
+ "Previous channel": "القناة السابقة",
+ "Programmes": "البرامج",
+ "%d min left": "بقي %d دقيقة",
+ "Categories": "الفئات",
+ "All stations": "كل المحطات",
+ "Choose a category.": "اختر فئة."
 }
