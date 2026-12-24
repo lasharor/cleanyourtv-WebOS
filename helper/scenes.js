@@ -2,10 +2,12 @@
 // add-on that provides "scenes" (docs/development/addons.md) can bring other photos for them, chosen by the add-on (the Seasons add-on:
 // by the date and the TV's country). Nothing happens without such an add-on: the launcher asks, gets an empty list, and keeps the
 // five landscapes. The photos are files the add-on keeps on the TV; the launcher loads them from here, so it needs no network for them.
-//   POST /api/scenes {cc, day}                 the scenes of the first add-on that has some: {addon, scenes: [{id, credit, darkSky}]}
+//   POST /api/scenes {cc, day}                 the scenes of the first add-on that has some:
+//                                              {addon, scenes: [{id, credit, darkSky, front?, clock?, date?}]}
 //                                              (cc: the TV's country, two or three letters, as the launcher reads it; day: false while
 //                                              the sun is down, so an add-on can answer with photos of the evening)
-//   GET  /api/scenes/photo/<add-on>/<id>/<image|glass>   a photo, or its blurred copy for the glass clock and the glass cards
+//   GET  /api/scenes/photo/<add-on>/<id>/<image|glass|front>   a photo, its blurred copy for the glass clock and the glass cards,
+//                                              or its cut-out
 //   POST /api/scenes/place {q}                 the coordinates of a place by name: {enabled, place: {name, lat, lon}} or {enabled, place: null}. The
 //                                              launcher asks with the city its own time zone names, so the scenes can follow the sun
 //                                              on a TV without a weather card. Only when options.sunPlace is on (manager > Features >
@@ -13,9 +15,11 @@
 //                                              the TV. Open-Meteo's geocoding, the same the weather card uses; only the name leaves the
 //                                              TV, once: the answer is kept in config.json (scenesPlace) until the switch goes off
 // The object `scenes` on the module an add-on returns from create():
-//   list({cc, day})   -> [{id, credit, darkSky}] (or a promise of it): the scenes to show now, at most 20; id: letters, digits, - _ .
-//                     day is false while the sun is down where the TV is; an add-on that does not care simply ignores it
-//   file(id, kind)    -> the absolute path of the photo (kind "image") or of its blurred copy ("glass"): a JPEG, PNG or WebP, or ''
+//   list({cc, day})   -> [{id, credit, darkSky, front, clock, date}] (or a promise of it): the scenes to show now, at most 20;
+//                     id: letters, digits, - _ . ; day is false while the sun is down where the TV is; an add-on that does not care
+//                     simply ignores it. front, clock {top, size} and date {top} are optional, as for a theme's own scenes
+//   file(id, kind)    -> the absolute path of the photo (kind "image"), of its blurred copy ("glass") or of its cut-out ("front",
+//                     only asked for when list() says front: true): a JPEG, PNG or WebP, or ''
 const fs = require('fs'),
   path = require('path');
 const web = require('./web');
@@ -29,6 +33,19 @@ const line = (v, n) =>
   String(v || '')
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .slice(0, n);
+// a number of an add-on's scene, rounded; anything else or out of range is left out, so the launcher's default applies
+const within = (v, lo, hi) => (typeof v === 'number' && v >= lo && v <= hi ? Math.round(v) : null);
+// what a scene of list() becomes: only known keys, the optional ones only when the add-on set them
+function sceneOf(x) {
+  const out = { id: x.id, credit: line(x.credit, 120), darkSky: x.darkSky === true };
+  if (x.front === true) out.front = true;
+  const top = x.clock ? within(x.clock.top, 0, 900) : null,
+    size = x.clock ? within(x.clock.size, 120, 700) : null,
+    date = x.date ? within(x.date.top, 0, 900) : null;
+  if (top !== null || size !== null) out.clock = { top, size };
+  if (date !== null) out.date = { top: date };
+  return out;
+}
 
 function create(ctx) {
   const weather = require('./weather').create({ path: require('./paths').WEATHER });
@@ -61,7 +78,7 @@ function create(ctx) {
       const scenes = (Array.isArray(l) ? l : [])
         .filter(x => x && typeof x === 'object' && typeof x.id === 'string' && ID.test(x.id) && !seen[x.id] && (seen[x.id] = 1))
         .slice(0, MAX)
-        .map(x => ({ id: x.id, credit: line(x.credit, 120), darkSky: x.darkSky === true }));
+        .map(sceneOf);
       if (scenes.length) return { addon: s.id, scenes };
     }
     return { scenes: [] };
@@ -115,7 +132,7 @@ function create(ctx) {
   }
 
   async function handle(req, res, u, body) {
-    const m = /^\/api\/scenes\/photo\/([^/]+)\/([^/]+)\/(image|glass)$/.exec(u);
+    const m = /^\/api\/scenes\/photo\/([^/]+)\/([^/]+)\/(image|glass|front)$/.exec(u);
     if (m) {
       if (req.method !== 'GET' || !ADDON.test(m[1]) || !ID.test(m[2])) return web.notFound(res);
       return photo(res, m[1], m[2], m[3]);

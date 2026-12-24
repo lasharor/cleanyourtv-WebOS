@@ -188,12 +188,24 @@ switched-on add-ons that provide it, in order, and takes the first one with a no
 
 | Member | What it does |
 |---|---|
-| `list({cc, day})` | The scenes to show now (or a promise of them): `[{id, credit, darkSky}]`, at most 20. `id`: letters, digits, `-`, `_`, `.`; `credit`: a short line Home shows in the bottom corner (the photographer); `darkSky`: a bright sky, so the top buttons turn dark. `cc` is the TV's country as the launcher reads it (two or three letters, or empty). `day` is `false` while it is evening or night where the TV stands and `true` the rest of the time, so an add-on can answer with photos of that hour; an add-on that has only one set may ignore it. |
-| `file(id, kind)` | The absolute path of the photo (`kind` `image`, 1920 x 1080) or of its blurred copy for the glass clock and the glass cards (`glass`): a JPEG, PNG or WebP on the TV, at most 8 MB, or `''`. |
+| `list({cc, day})` | The scenes to show now (or a promise of them): `[{id, credit, darkSky, front, clock, date}]`, at most 20. `id`: letters, digits, `-`, `_`, `.`; `credit`: a short line Home shows in the bottom corner (the photographer); `darkSky`: a bright sky, so the top buttons turn dark. `cc` is the TV's country as the launcher reads it (two or three letters, or empty). `day` is `false` while it is evening or night where the TV stands and `true` the rest of the time, so an add-on can answer with photos of that hour; an add-on that has only one set may ignore it. `front`, `clock` and `date` are optional, see below. |
+| `file(id, kind)` | The absolute path of the photo (`kind` `image`, 1920 x 1080), of its blurred copy for the glass clock and the glass cards (`glass`) or of its cut-out (`front`, asked for only when the scene says `front: true`): a JPEG, PNG or WebP on the TV, at most 8 MB, or `''`. |
+
+A scene can be laid out like a [theme's own scene](../themes.md#scenes-and-the-glass-clock):
+
+| Key | What it does |
+|---|---|
+| `front` | `true`: there is a cut-out, the foreground of the photo on a transparent background (PNG or WebP, the same framing as the photo), drawn over the clock so that scenery stands in front of the digits. |
+| `clock.top` | Distance from the top of the screen to the clock in px, 0 to 900 (default 150). |
+| `clock.size` | Font size of the clock digits in px, 120 to 700 (default 400). |
+| `date.top` | Distance from the top of the screen to the date line in px, 0 to 900 (default 96). |
+
+A number outside its range is ignored and the default applies. An older version of CleanYourTV ignores these keys and shows the photo
+alone.
 
 The launcher asks `POST /api/scenes {cc, day}` when the theme starts the couch scenes, every 30 minutes (every minute while no add-on
-has scenes) and when day turns into evening, and draws them as custom scenes: no cut-out, the clock in front of the photo with a darker shade at the top. The photos come
-from `GET /api/scenes/photo/<add-on>/<id>/<image|glass>`, so the launcher needs no network for them; an add-on that downloads them keeps
+has scenes) and when day turns into evening, and draws them as custom scenes, with a darker shade at the top of the photo. The photos come
+from `GET /api/scenes/photo/<add-on>/<id>/<image|glass|front>`, so the launcher needs no network for them; an add-on that downloads them keeps
 them on the TV. Without such an add-on the list is empty and nothing changes.
 
 Whether it is day the launcher works out itself, from the sun over the place the TV stands: it takes the place from the weather card

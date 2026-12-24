@@ -18,7 +18,8 @@
    Scenes of an add-on (with the couch scenes): an add-on that provides "scenes" (the Seasons add-on, helper/scenes.js) can bring other
    photos for the couch scenes. The launcher asks POST /api/scenes {cc} (the TV's country) when the theme starts the couch scenes and
    every 30 minutes; a list comes back only when such an add-on runs, and then its photos take the place of the five landscapes, drawn
-   as custom scenes (no cut-out, a darker shade at the top) with the photographer in the bottom corner. Without one nothing changes. */
+   as custom scenes (a darker shade at the top; a cut-out and the clock and date position when the add-on gives them) with the
+   photographer in the bottom corner. Without one nothing changes. */
 var SCENES = (function () {
   /* part: which part of the day each landscape belongs to, for a theme that follows the sun (effects.sceneSun) */
   var COUCH = [
@@ -119,6 +120,9 @@ var SCENES = (function () {
                   id: 'x-' + x.id,
                   image: r.addon + '/' + x.id + '/image',
                   glass: r.addon + '/' + x.id + '/glass',
+                  front: x.front ? r.addon + '/' + x.id + '/front' : '',
+                  clock: x.clock || null,
+                  date: x.date || null,
                   credit: x.credit || '',
                   darkSky: !!x.darkSky,
                   addon: true,
@@ -313,6 +317,10 @@ var SCENES = (function () {
         show(nextFrom(cur));
       }, secs * 1000);
   }
+  /* what build() and ready() take from a scene besides its id: a change of it builds the scenes anew */
+  function layoutOf(s) {
+    return JSON.stringify([s.front, s.clock, s.date]);
+  }
   /* the theme decides: scenes on or off, how long each stays, the glass clock with or without them */
   function apply(th) {
     lastTh = th;
@@ -332,7 +340,7 @@ var SCENES = (function () {
       newCustom !== custom ||
       newLib.length !== lib.length ||
       newLib.some(function (s, i) {
-        return s.id !== lib[i].id;
+        return s.id !== lib[i].id || layoutOf(s) !== layoutOf(lib[i]);
       });
     if (libChanged) {
       reset();
