@@ -16,6 +16,13 @@
    "preview": "aerial/preview.jpg"
   },
   {
+   "id": "aurora-glass",
+   "name": "Aurora Glass",
+   "author": "Shivam",
+   "description": "Near-black aurora glass: an inline clock, large glass dock tiles and a dense app grid below, with a white focus ring.",
+   "preview": "aurora-glass/preview.jpg"
+  },
+  {
    "id": "big-tiles",
    "name": "Big Tiles",
    "author": "CleanYourTV",
