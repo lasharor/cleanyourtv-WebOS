@@ -154,7 +154,7 @@
       "files": {
         "addon.json": "31320aa0f93fdaf8b4991166e780e5f31e2160b547d2260ba9682a435b5bdae1",
         "devicename.js": "a0ef58074f9c4ef9fd66e7c7a51259b184167304f95e0d36d4bb544db6750d14",
-        "page/index.html": "0aa3bb1cf573a3c90b311475fbbf5912e10ee8ab6f5639e3a1b18999e7e7e9dc",
+        "page/index.html": "4515fbe7b6c13094f1a6c22259d8bfab37fde600ab289451f0640fce67ddb3c0",
         "page.js": "fde899bbe67cbf25b20062bb0f060bb051e1f7b4cc1d324de55857e614a3d5a7",
         "pwa/icon-180.png": "57040c5ec7e1dfc01918b2295df594dbc034b85df865140e27829873f02c4aff",
         "pwa/icon-512.png": "08849f214ae06fda96123a5e13ec69f9f30a6b7d13e776e20f21c669af3581e4",
@@ -248,7 +248,7 @@
       ],
       "files": {
         "addon.json": "eea21c2528a9abb5997d7ad2d146b6840081bc4b48dc9a94fd6541533df28a4d",
-        "page/index.html": "4d91123521798a062830b7258e9f38c18937419398bafd327c9fc68d60856ca7",
+        "page/index.html": "c7453fcda0787c42857e6f0ab3f88cca1c78d9dc9b388db7957e596c2d053314",
         "service.js": "9ec8b88db4b510e9de7181f0a8b88e3aca73889e9d2c92bd94c6812753becf5a",
         "src/index.html": "a97da7e3f223e4830404f92b5184cc647777cf4934acd13a960cecddd980e560",
         "tuner.js": "8c22501e09f98da5269c2fd0451f5d769931282d058094324dd8e5e340dfbd40"

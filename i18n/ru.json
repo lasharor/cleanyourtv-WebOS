@@ -939,14 +939,10 @@
  "Set a PIN under Options to lock categories.": "Задайте PIN-код в разделе «Параметры», чтобы блокировать категории.",
  "View": "Вид",
  "List": "Список",
- "Time grid": "Сетка по времени",
  "Category": "Категория",
- "View and filters": "Вид и фильтры",
  "TV guide": "Телепрограмма",
  "Previous channel": "Предыдущий канал",
- "Programmes": "Передачи",
  "%d min left": "Осталось %d мин",
- "Categories": "Категории",
  "All stations": "Все станции",
  "Choose a category.": "Выберите категорию."
 }
