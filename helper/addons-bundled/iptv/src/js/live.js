@@ -52,10 +52,10 @@ var LIVE = (function () {
   /* the tabs after Recent: Radio (stations of the playlist), Movies and Series (an Xtream account, read from the service a level at a time).
      A film or an episode plays as channel -1 (byNum[-1]), with pause, seeking and the place it was left kept per title. */
   /* what the phone page (Manage your content) changed: rev of the channel list read, the guide on Favourites, the code on screen */
-  /* where the search looks: 'here' (the tab, or the level of Movies or Series, it was started in), 'channels' (every channel) or
-     'all' (every channel, film and series); Red while typing goes to the next. SR holds the films and series found for 'all'. */
-  var SC = 'here',
-    SR = { q: '', rows: [], busy: false, t: 0 };
+  /* the search goes through everything. Its screen is one of the kinds of media (L.m 'search'): what was found, per kind, takes the place
+     of the categories. text is what was typed, q the same folded, rows the results per kind, k the kind that shows, at the row a film or
+     a series was chosen from, from where the search was started, busy while the service still looks */
+  var SR = { text: '', q: '', rows: {}, k: '', at: 0, from: null, busy: false, t: 0 };
   var loadedRev = -1,
     startFav = false,
     MG = { open: false, t: 0 };
@@ -756,7 +756,7 @@ var LIVE = (function () {
     if (F.cc && c.cc !== F.cc) return false;
     if (F.lang && c.lang !== F.lang) return false;
     if (F.q && c.q !== F.q) return false;
-    return !Q || chText(c).indexOf(Q) >= 0;
+    return true;
   }
   function baseList(g) {
     var radio = L.m === 'radio';
@@ -779,7 +779,7 @@ var LIVE = (function () {
       return (RP.rows || []).filter(function (r) {
         return !Q || rowText(r).indexOf(Q) >= 0;
       });
-    if (SC !== 'here' && (searching || Q)) return searchList();
+    if (L.m === 'search') return SR.rows[SR.k] || [];
     var x = exOf(g);
     if (x && x.k !== 'radio') return libList(x.k);
     return baseList(g).filter(passes);
@@ -856,9 +856,7 @@ var LIVE = (function () {
       closeList();
       openManage();
     } else if (k === 'search') {
-      GR.view = false;
-      L.col = 'c';
-      startSearch(exIndex('movie') ? 'all' : 'channels');
+      startSearch();
     } else if (k === 'guide') {
       GR.view = true;
       if (L.m !== 'live') setMedia('live');
@@ -874,6 +872,7 @@ var LIVE = (function () {
   }
   /* the rows of the panel: {n: name, c: how many, g: the tab} for channels, {n, row} for films and series */
   function catRows() {
+    if (L.m === 'search') return foundRows();
     if (isLib())
       return libRoot(L.m).map(function (r) {
         return { n: r.name, row: r };
@@ -893,7 +892,8 @@ var LIVE = (function () {
   /* the row of the category that is open */
   function catCur(rows) {
     var st = isLib() && LB[L.m] ? LB[L.m].stack : [];
-    for (var i = 0; i < rows.length; i++) if (rows[i].row ? st[1] && st[1].cid === rows[i].row.lib.id : rows[i].g === L.g) return i;
+    for (var i = 0; i < rows.length; i++)
+      if (rows[i].k ? rows[i].k === SR.k : rows[i].row ? st[1] && st[1].cid === rows[i].row.lib.id : rows[i].g === L.g) return i;
     return 0;
   }
   function catName() {
@@ -906,12 +906,12 @@ var LIVE = (function () {
   function calm() {
     RP.on = false;
     Q = '';
-    SC = 'here';
   }
   function setMedia(k) {
     clearTimeout(CT.t);
     calm();
     CT.last[L.m] = L.g;
+    if (LB[k] && LB[k].stack[1] && LB[k].stack[1].found) LB[k].stack.length = 1; /* opened from the search before */
     L.m = k;
     L.g = k === 'live' ? CT.last.live || 0 : (k === 'radio' && CT.last.radio) || exIndex(k);
     L.list = listFor(L.g);
@@ -957,7 +957,12 @@ var LIVE = (function () {
       return;
     }
     if (Q || RP.on) calm();
-    if (r.row) {
+    if (r.k) {
+      if (SR.k !== r.k) L.ci = 0;
+      SR.k = r.k;
+      L.list = listFor(L.g);
+      L.ci = Math.max(0, Math.min(L.ci, L.list.length - 1));
+    } else if (r.row) {
       var st = LB[L.m].stack;
       if (!st[1] || st[1].cid !== r.row.lib.id) {
         st.length = 1;
@@ -1008,11 +1013,16 @@ var LIVE = (function () {
         (rows[i].row && isLocked(rows[i].row) ? LOCK : '') +
         (rows[i].c === undefined ? '' : '<div class="cc">' + rows[i].c + '</div>') +
         '</div>';
-    if (L.col === 'g' && !rows.length)
+    if (L.col === 'g' && !rows.length && L.m !== 'search')
       h = '<div class="empty">' + lesc(top && !top.rows ? t('Loading...') : top && top.err ? t(top.err) : t('Nothing here.')) + '</div>';
     setHtml($('lv-cats'), h);
   }
   /* the keys on the menu and in the panel; false: not one of theirs */
+  /* from the categories to the menu, from what was found to where the search was started */
+  function levelUp() {
+    if (L.m === 'search') leaveSearch();
+    else goMenu();
+  }
   /* the keys in the menu and in the categories; false: not one of theirs */
   function catKey(k) {
     var menu = L.col === 'm',
@@ -1027,13 +1037,11 @@ var LIVE = (function () {
       if (menu) menuPick();
       else catOpen(true);
     } else if (k === 461 || k === 27 || k === 8 || (k === 37 && !menu)) {
-      if (!menu) goMenu();
+      if (!menu) levelUp();
       else if (ADDON !== 'iptv') o.exit(); /* the TV guide of the tuner has no player under it: the launcher goes back to the TV */
       else closeList();
     } else if (k === 403) {
-      clearTimeout(CT.t);
-      L.col = 'c';
-      startSearch(menu && exIndex('movie') ? 'all' : '');
+      startSearch();
     } else return k === 37 || k === 404 || k === 405 || k === 406; /* nothing here */
     return true;
   }
@@ -1052,6 +1060,7 @@ var LIVE = (function () {
   }
   /* remembers the tab a channel is chosen from, so the guide opens on it again */
   function keepTab() {
+    if (L.m === 'search') return;
     try {
       localStorage.setItem('live.tab', L.g < 3 ? String(L.g) : exOf(L.g) ? 'x:' + exOf(L.g).k : 'g:' + groups[L.g - gb()]);
     } catch (e) {}
@@ -1073,6 +1082,7 @@ var LIVE = (function () {
       var fx = exOf(L.g),
         fs = fx && fx.k !== 'radio' ? LB[fx.k] : null;
       L.ci = fs ? Math.max(0, Math.min(fs.stack[fs.stack.length - 1].ci || 0, L.list.length - 1)) : 0;
+      if (L.m === 'search') L.ci = Math.max(0, Math.min(SR.at, L.list.length - 1));
       if (RP.on) L.ci = Math.max(0, Math.min(RP.ci, L.list.length - 1));
       else if (GR.ch) L.ci = Math.max(0, L.list.indexOf(GR.ch)); /* back from a replay started in the grid */
       GR.ch = null;
@@ -1102,7 +1112,7 @@ var LIVE = (function () {
           groups,
           c,
           function (g) {
-            return listFor(g).indexOf(c) >= 0;
+            return !(exOf(g) && L.m === 'live') && listFor(g).indexOf(c) >= 0; /* a TV channel is not in Radio, the tab used last */
           },
           EX.map(function (x) {
             return x.k;
@@ -1133,7 +1143,7 @@ var LIVE = (function () {
     GR.data = {};
     GR.n = 0;
     if (!RP.playing) RP.on = false;
-    endSearch(false);
+    hideInput();
     FP.open = false;
     layer('lv-filter', false);
     $('lv').classList.remove('gd', 'sm');
@@ -1164,13 +1174,13 @@ var LIVE = (function () {
     if (F.cc) a.push(cname(F.cc));
     if (F.lang) a.push(F.lang);
     if (F.q) a.push(F.q);
-    if (Q) a.push('“' + Q + '”');
+    if (Q && RP.on) a.push('“' + Q + '”');
     return a.join('  ·  ');
   }
   /* films and series show as posters, everything else as rows */
   function posterOn() {
     var c = L.list[0];
-    return !RP.on && isLib() && SC !== 'all' && !!c && !!c.lib && (c.lib.type === 'movie' || c.lib.type === 'series');
+    return !RP.on && (isLib() || L.m === 'search') && !!c && !!c.lib && (c.lib.type === 'movie' || c.lib.type === 'series');
   }
   /* how many posters are beside each other: fewer next to the categories */
   function across() {
@@ -1182,14 +1192,14 @@ var LIVE = (function () {
       pan = L.col === 'g',
       grid = gridOn() && L.list.length > 0,
       posters = posterOn(),
-      rowsLib = !posters && !pan && !menu && (ADDON !== 'iptv' || RP.on || isLib() || (SC === 'all' && (searching || Q))),
+      rowsLib = !posters && !pan && !menu && (ADDON !== 'iptv' || RP.on || isLib() || (L.m === 'search' && SR.k === 'prog')),
       cl = $('lv-guide').classList;
     cl.toggle('mn', menu);
     cl.toggle('pan', pan);
     cl.toggle('gr', grid);
     cl.toggle('po', posters && !menu);
     cl.toggle('lb', rowsLib);
-    cl.toggle('op', ADDON !== 'iptv' || (!menu && !grid && (posters || rowsLib || isLib())));
+    cl.toggle('op', ADDON !== 'iptv' || (!menu && !grid && (posters || rowsLib || isLib() || L.m === 'search')));
     $('lv').classList.toggle('sm', grid); /* the picture goes to the corner of the grid */
     var kind = '';
     menuRows().forEach(function (r) {
@@ -1198,27 +1208,31 @@ var LIVE = (function () {
     $('lv-gtitle').textContent = menu
       ? ''
       : (searching ? '' : '‹   ') +
-        (RP.on ? t('Replay') + ' · ' + RP.ch.name : searching || Q ? t('Search in') + ' ' + scopeName() : pan ? kind : catName() || kind);
+        (RP.on
+          ? t('Replay') + ' · ' + RP.ch.name
+          : L.m === 'search'
+            ? (pan ? t('Search') : foundName(SR.k)) + foundText()
+            : pan
+              ? kind
+              : catName() || kind);
     var ft = menu || searching || isLib() ? '' : filterText();
     setHtml($('lv-gtabs'), ft ? '<div class="ctab f">' + lesc(t('Filters') + ': ' + ft) + '</div>' : '');
     $('lv-gclock').textContent = new Date().toLocaleTimeString(LOC, clockOpts());
     var chan = !pan && !RP.on && !isLib() && !rowsLib;
     setHtml(
       $('lv-gkeys'),
-      menu || pan
+      menu || pan || searching
         ? ''
-        : searching
-          ? keysHtml([['kr', t('Search elsewhere')]])
-          : keysHtml(
-              [['kr', t('Search')]].concat(
-                chan || ADDON !== 'iptv'
-                  ? [
-                      ['kg', t('Favourite')],
-                      ['ky', t('Options')],
-                    ]
-                  : []
-              )
+        : keysHtml(
+            [['kr', t('Search')]].concat(
+              chan || ADDON !== 'iptv'
+                ? [
+                    ['kg', t('Favourite')],
+                    ['ky', t('Options')],
+                  ]
+                : []
             )
+          )
     );
     drawCats();
     if (!posters || pan || menu) drawBack('');
@@ -1271,25 +1285,31 @@ var LIVE = (function () {
         '<div class="empty">' +
         lesc(
           t(
-            RP.on && !RP.rows
-              ? 'Loading...'
-              : RP.on && RP.err
-                ? RP.err
-                : RP.on
-                  ? 'Nothing to replay.'
-                  : lt && !lt.rows
-                    ? 'Loading...'
-                    : lt && lt.err
-                      ? lt.err
-                      : lt
-                        ? LB[lx.k].stack.length < 2 && !Q
-                          ? 'Choose a category.'
-                          : 'Nothing here.'
-                        : L.g === 1 && !S.fav.length
-                          ? 'No favourites yet. Press the green button on a channel.'
-                          : L.g === 2 && !S.recent.length
-                            ? 'Nothing watched yet.'
-                            : 'No channels match.'
+            !RP.on && L.m === 'search'
+              ? SR.busy
+                ? 'Searching...'
+                : SR.q
+                  ? 'Nothing found.'
+                  : ''
+              : RP.on && !RP.rows
+                ? 'Loading...'
+                : RP.on && RP.err
+                  ? RP.err
+                  : RP.on
+                    ? 'Nothing to replay.'
+                    : lt && !lt.rows
+                      ? 'Loading...'
+                      : lt && lt.err
+                        ? lt.err
+                        : lt
+                          ? LB[lx.k].stack.length < 2
+                            ? 'Choose a category.'
+                            : 'Nothing here.'
+                          : L.g === 1 && !S.fav.length
+                            ? 'No favourites yet. Press the green button on a channel.'
+                            : L.g === 2 && !S.recent.length
+                              ? 'Nothing watched yet.'
+                              : 'No channels match.'
           )
         ) +
         '</div>';
@@ -1428,6 +1448,12 @@ var LIVE = (function () {
     }, 160);
   }
   function relist() {
+    if (L.m === 'search' && !RP.on) {
+      /* the filters are about channels */
+      var f = findChannels(chans.filter(passes), SR.q);
+      SR.rows.live = f.live;
+      SR.rows.radio = f.radio;
+    }
     L.list = listFor(L.g);
     L.ci = 0;
     drawList();
@@ -1437,7 +1463,7 @@ var LIVE = (function () {
   /* ---------- the time grid ---------- */
   /* channels only: films, series, stations and a channel's Replay keep the list, and so does a search through all of them */
   function gridOn() {
-    return GR.view && L.col === 'c' && !RP.on && !exOf(L.g) && L.m !== 'radio' && !(SC === 'all' && (searching || Q));
+    return GR.view && L.col === 'c' && !RP.on && !exOf(L.g) && L.m === 'live';
   }
   function half(ts) {
     return Math.floor(ts / 1800) * 1800;
@@ -1725,10 +1751,6 @@ var LIVE = (function () {
       libLoad(k);
       return [];
     }
-    if (Q)
-      return top.rows.filter(function (r) {
-        return rowText(r).indexOf(Q) >= 0;
-      });
     return LB[k].stack.length > 1 ? top.rows : []; /* the categories themselves are in the panel */
   }
   /* the categories of Movies or Series, with what was left half-way, newest first, on top */
@@ -1832,6 +1854,14 @@ var LIVE = (function () {
       );
       return;
     }
+    if (ch.lib && ch.lib.type === 'air') {
+      /* a programme found in the guide: its channel; one that is on later says when */
+      var ap = ch.lib.extra.p;
+      pick(ch.lib.extra.c);
+      if (!L.open && ap[0] > Date.now() / 1000) toastL(ap[2] + ': ' + progTime(ap, Date.now() / 1000));
+      return;
+    }
+    if (L.m === 'search') SR.at = L.ci;
     if (!ch.lib) {
       keepTab();
       closeList();
@@ -1839,18 +1869,16 @@ var LIVE = (function () {
       return;
     }
     var k = ch.lib.kind;
-    if (ch.lib.type === 'series' && !(exOf(L.g) && exOf(L.g).k === k)) {
-      /* a series found by a search elsewhere: open it in the Series tab, with the search put away */
-      CT.last[L.m] = L.g;
+    if (L.m === 'search' && ch.lib.type === 'series') {
+      /* a series that was found opens in Series, on top of a level that leads back to the search */
       L.m = k;
       L.g = exIndex(k);
-      if (searching) endSearch(false);
-      Q = '';
-      SC = 'here';
       libTop(k);
+      LB[k].stack.length = 1;
+      LB[k].stack.push({ title: t('Search'), req: '', rows: [], ci: 0, found: true });
     }
     var s = LB[k];
-    libTop(k).ci = L.ci;
+    if (L.m !== 'search') libTop(k).ci = L.ci;
     if (ch.lib.type === 'season') {
       /* the episodes of one season, already read with the series */
       s.stack.push({ title: s.stack[s.stack.length - 1].title + ' · ' + ch.name, req: '', rows: ch.lib.extra.eps, ci: 0 });
@@ -1883,6 +1911,16 @@ var LIVE = (function () {
     var x = exOf(L.g);
     if (!x || x.k === 'radio' || !LB[x.k] || LB[x.k].stack.length < 3) return false;
     LB[x.k].stack.pop();
+    if (libTop(x.k).found) {
+      LB[x.k].stack.pop();
+      L.m = 'search';
+      L.g = 0;
+      L.list = listFor(0);
+      L.ci = Math.max(0, Math.min(SR.at, L.list.length - 1));
+      drawList();
+      fetchVisible();
+      return true;
+    }
     L.list = listFor(L.g);
     L.ci = Math.max(0, Math.min(libTop(x.k).ci || 0, L.list.length - 1));
     drawList();
@@ -1896,7 +1934,7 @@ var LIVE = (function () {
       cover = (inf && inf.cover) || c.logo,
       pos = vodPos(vodKey(c)),
       line = [
-        c.lib.type === 'prog' ? c.lib.extra.ch : '',
+        c.lib.type === 'prog' || c.lib.type === 'air' ? c.lib.extra.ch : '',
         c.lib.sub,
         (inf && inf.genre) || '',
         (inf && inf.duration) || '',
@@ -1910,7 +1948,7 @@ var LIVE = (function () {
         lesc(line.join('   ·   ')) +
         '</div>' +
         (plot ? '<div class="dd">' + lesc(plot) + '</div>' : '') +
-        (!posterOn() && cover && c.lib.type !== 'prog' ? '<img class="lbc" src="' + lesc(cover) + '" alt="">' : '')
+        (!posterOn() && cover && c.lib.type !== 'prog' && c.lib.type !== 'air' ? '<img class="lbc" src="' + lesc(cover) + '" alt="">' : '')
     );
     if (posterOn() && vod) drawBack((inf && inf.back) || cover || '', !(inf && inf.back));
   }
@@ -2105,103 +2143,181 @@ var LIVE = (function () {
     } catch (e) {}
     return s;
   }
-  /* Red starts a search in the tab it is pressed in (All channels: every channel); Red again while typing widens it */
-  function startSearch(scope) {
+  /* Red, or Search in the menu: everything is searched, from wherever it was pressed. In a Replay list it narrows that list. */
+  function startSearch() {
+    if (!RP.on) {
+      clearTimeout(CT.t);
+      if (L.m !== 'search') {
+        CT.last[L.m] = L.g;
+        SR.from = { m: L.m, g: L.g, ci: L.ci, col: L.col };
+        F = { cc: '', lang: '', q: '' };
+        L.m = 'search';
+        L.g = 0;
+        setFound('');
+      }
+      L.col = 'g';
+    }
     searching = true;
-    if (scope) SC = scope;
-    else if (!Q) SC = L.g === 0 ? 'channels' : 'here';
     var i = $('lv-search');
-    i.value = Q;
+    i.value = RP.on ? Q : SR.text;
+    i.placeholder = t('Search');
     i.style.display = 'block';
     i.focus();
-    searchShown();
+    if (RP.on) relist();
+    else showFound();
   }
-  function nextScope() {
-    var lib = EX.some(function (x) {
-      return x.k === 'movie';
+  function hideInput() {
+    searching = false;
+    $('lv-search').style.display = 'none';
+    $('lv-search').blur();
+  }
+  /* the keyboard is done: the remote goes to the kinds that were found; into (OK): to the results at once when there is only one */
+  function endSearch(into) {
+    if (!searching) return;
+    hideInput();
+    if (!L.open) return;
+    if (RP.on) relist();
+    else if (!SR.q) leaveSearch();
+    else if (into && !SR.busy && catRows().length === 1) catOpen(true);
+    else showFound();
+  }
+  function leaveSearch() {
+    var f = SR.from || { m: 'live', g: 0, ci: 0, col: 'm' };
+    clearTimeout(SR.t);
+    clearTimeout(CT.t);
+    setFound('');
+    L.m = f.m;
+    L.g = f.g;
+    L.col = f.col;
+    L.list = listFor(L.g);
+    L.ci = Math.max(0, Math.min(f.ci, L.list.length - 1));
+    if (f.col === 'm') {
+      goMenu();
+      menuRows().forEach(function (r, i) {
+        if (r.k === 'search') CT.mi = i;
+      });
+      drawCats();
+      return;
+    }
+    CT.i = catCur(catRows());
+    drawList();
+    fetchVisible();
+  }
+  function foundName(k) {
+    if (k === 'live') return t('Channels');
+    return k === 'prog' ? t('Programmes') : exIndex(k) ? EX[exIndex(k) - 3].name : t('Search');
+  }
+  function foundText() {
+    return SR.text ? '   “' + SR.text + '”' : '';
+  }
+  function foundRows() {
+    return ['live', 'prog', 'movie', 'series', 'radio']
+      .filter(function (k) {
+        return SR.rows[k] && SR.rows[k].length;
+      })
+      .map(function (k) {
+        return { n: foundName(k), c: SR.rows[k].length, k: k };
+      });
+  }
+  /* channels and stations that have every word: those with a name that starts with the first one, those with the words in the name, and
+     those that are in a category, country or language called so */
+  function findChannels(list, q) {
+    var words = q.split(/\s+/),
+      r = { live: [[], [], []], radio: [[], [], []] };
+    list.forEach(function (c) {
+      var x = chText(c),
+        rank = x.indexOf(words[0]) === 0 ? 0 : 1;
+      for (var i = 0; i < words.length; i++) {
+        var at = x.indexOf(words[i]);
+        if (at < 0) return;
+        if (at >= c.name.length) rank = 2;
+      }
+      r[c.fl & 8 ? 'radio' : 'live'][rank].push(c);
     });
-    var order = L.g === 0 ? ['channels'] : ['here', 'channels'];
-    if (lib) order.push('all');
-    SC = order[(order.indexOf(SC) + 1) % order.length];
-    searchFetch();
-    searchShown();
+    return { live: [].concat.apply([], r.live), radio: [].concat.apply([], r.radio) };
   }
-  function scopeName() {
-    if (SC === 'all') return t('Channels, films and series');
-    if (SC === 'channels') return t('All channels');
-    return tabNames()[L.g] || '';
+  function setFound(text) {
+    SR.text = text;
+    SR.q = fold(text);
+    SR.rows = {};
+    SR.k = '';
+    SR.at = 0;
+    SR.busy = false;
+    if (SR.q) SR.rows = findChannels(chans.filter(passes), SR.q);
   }
-  function searchShown() {
-    $('lv-search').placeholder = t('Search in') + ' ' + scopeName() + '  ·  ' + t('Red: search elsewhere');
-    if (L.open) relist();
+  /* draws what there is so far; the kind that shows stays, unless it has nothing */
+  function showFound() {
+    if (!L.open || L.m !== 'search' || RP.on) return;
+    var rows = catRows();
+    if (rows.length && !(SR.rows[SR.k] || []).length) {
+      SR.k = rows[0].k;
+      L.ci = 0;
+    }
+    L.list = listFor(0);
+    L.ci = Math.max(0, Math.min(L.ci, L.list.length - 1));
+    CT.i = catCur(rows);
+    drawList(true);
+    fetchVisible();
   }
-  /* channels found, then the films and series the service found (scope 'all') */
-  function searchList() {
-    var ch = chans.filter(passes);
-    return SC === 'all' && Q ? ch.concat(SR.q === Q ? SR.rows : []) : ch;
-  }
+  /* the programmes, films and series, from the service, one after the other */
   function searchFetch() {
     clearTimeout(SR.t);
-    if (SC !== 'all' || Q.length < 2 || SR.q === Q) return;
-    SR.t = setTimeout(function () {
-      var q = Q,
-        got = [];
-      function one(kind, cb) {
-        api(LIVE_API + '/lib/search?kind=' + kind + '&q=' + encodeURIComponent(q) + (LK.open ? '&unlocked=1' : '')).then(
-          function (r) {
-            (r && r.items ? r.items : []).forEach(function (i) {
-              got.push(
-                libRow(
-                  kind,
-                  kind === 'series' ? 'series' : 'movie',
-                  i[0],
-                  i[1],
-                  i[2],
-                  [t(kind === 'series' ? 'Series' : 'Movies'), i[4], i[3] ? '★ ' + i[3] : ''].filter(Boolean).join('  ·  '),
-                  i[5]
-                )
-              );
-            });
-            cb();
-          },
-          function () {
-            cb();
-          }
-        );
+    var q = SR.q,
+      jobs = [];
+    if (ADDON === 'iptv') jobs.push('prog');
+    if (exIndex('movie')) jobs.push('movie', 'series');
+    if (q.length < 2 || !jobs.length) return;
+    SR.busy = true;
+    function next() {
+      if (q !== SR.q) return;
+      var kind = jobs.shift();
+      if (!kind) {
+        SR.busy = false;
+        showFound();
+        return;
       }
-      one('movie', function () {
-        one('series', function () {
-          if (q !== Q) return;
-          SR.q = q;
-          SR.rows = got;
-          if (L.open) {
-            var keep = L.ci;
-            L.list = listFor(L.g);
-            L.ci = Math.min(keep, Math.max(0, L.list.length - 1));
-            drawList();
-            fetchVisible();
-          }
-        });
-      });
-    }, 450);
-  }
-  function endSearch(keep) {
-    if (!searching) return;
-    searching = false;
-    var i = $('lv-search');
-    if (!keep) {
-      Q = '';
-      i.value = '';
+      api(
+        LIVE_API +
+          (kind === 'prog' ? '/search?q=' : '/lib/search?kind=' + kind + '&q=') +
+          encodeURIComponent(q) +
+          (kind !== 'prog' && LK.open ? '&unlocked=1' : '')
+      ).then(function (r) {
+        if (q !== SR.q) return;
+        SR.rows[kind] = ((r && r.items) || []).map(kind === 'prog' ? airRow : filmRow).filter(Boolean);
+        showFound();
+        next();
+      }, next);
+      function filmRow(i) {
+        return libRow(kind, kind, i[0], i[1], i[2], [i[4], i[3] ? '★ ' + i[3] : ''].filter(Boolean).join('  ·  '), i[5]);
+      }
     }
-    i.style.display = 'none';
-    i.blur();
-    if (!Q) SC = 'here';
-    if (L.open) relist();
+    SR.t = setTimeout(next, 450);
+  }
+  /* a programme found in the guide, with its channel */
+  function airRow(i) {
+    var c = byNum[i[0]],
+      p = i.slice(1);
+    return (
+      c &&
+      libRow('air', 'air', c.key + '@' + p[0], p[2], c.logo, progTime(p, Math.floor(Date.now() / 1000)) + '  ·  ' + c.name, '', {
+        c: c,
+        p: p,
+        plot: p[3],
+      })
+    );
   }
   $('lv-search').addEventListener('input', function () {
-    Q = fold(this.value.trim());
+    var v = this.value.trim();
+    if (RP.on) {
+      Q = fold(v);
+      relist();
+      return;
+    }
+    if (fold(v) === SR.q) return;
+    setFound(v);
     searchFetch();
-    if (L.open) relist();
+    L.ci = 0;
+    showFound();
   });
 
   /* filters */
@@ -3224,13 +3340,9 @@ var LIVE = (function () {
       if (k === 13) {
         e.preventDefault();
         endSearch(true);
-      } else if (k === 461 || k === 27) {
+      } else if (k === 461 || k === 27 || k === 403) {
         e.preventDefault();
-        if (Q) endSearch(false);
-        else endSearch(true);
-      } else if (k === 403) {
-        e.preventDefault();
-        nextScope();
+        endSearch();
       }
       return;
     }
@@ -3313,7 +3425,6 @@ var LIVE = (function () {
       } else if (k === 461 || k === 27 || k === 8) {
         if (Q || F.cc || F.lang || F.q) {
           Q = '';
-          SC = 'here';
           F = { cc: '', lang: '', q: '' };
           if (RP.on) {
             L.list = listFor(L.g);
@@ -3455,7 +3566,7 @@ var LIVE = (function () {
     }
     if (!o.on) return;
     if (searching) {
-      if (ev.target.id !== 'lv-search') endSearch(true);
+      if (ev.target.id !== 'lv-search') endSearch();
       return;
     }
     if (!loaded) return;
@@ -3509,7 +3620,7 @@ var LIVE = (function () {
       }
       if (near(ev, '#lv-gtitle')) {
         /* the title with its arrow: one level up */
-        if (L.col === 'g') goMenu();
+        if (L.col === 'g') levelUp();
         else if (RP.on) closeReplay();
         else if (!libBack()) goCats();
         return;

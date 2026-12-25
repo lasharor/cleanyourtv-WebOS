@@ -137,7 +137,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Green | Add / remove favourite | Add / remove favourite |
 | Yellow | Player menu (the rows that apply, in this order: favourite, previous channel, TV guide (the time grid), audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | Options: favourite, Replay, filters |
 | Blue | Statistics | Replay of the channel, when its server keeps one |
-| Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
+| Red | | [Search](#search) everything (the TV's keyboard) |
 | Back | Return to the launcher | Clear filters and search, bring the time grid back to now, then one level up: the categories, the menu, and out of the guide |
 
 The colour keys that do something are shown at the bottom of the channel list, each with its coloured frame.
@@ -173,11 +173,24 @@ OK while watching opens the guide on the content, at the channel that plays.
 
 The number, the logo, the name and what is on (with how far it is) are shown for each channel, and a badge when it has
 [Replay](#films-series-and-radio-xtream-codes). **Options** (Yellow) make the channel a favourite, open its Replay, and narrow the list by
-country, language and quality when the playlist names them (for example `NL`, `EN`, `HD`). **Search** (Red) looks where you are: the category you pressed it in, or the level of Movies or Series you are
-at; from **All channels**, every channel; from the menu, everywhere. Red again while typing widens it to every channel, then (with an Xtream account) to
-**channels, films and series** together; the guide's title says where it looks. Case and accents do not matter. OK on a series found
-this way opens its episodes under **Series**. The guide opens on the category you last chose a channel from (in **All channels** you
+country, language and quality when the playlist names them (for example `NL`, `EN`, `HD`).
+
+The guide opens on the category you last chose a channel from (in **All channels** you
 stay in **All channels**), or on the channel's category when that one does not hold the playing channel.
+
+### Search
+
+**Red** anywhere in the guide, or **Search** in the menu, looks through everything: channels, the programme guide, and (with an Xtream
+account) films and series. Type on the TV's keyboard; what is found shows while you type, per kind, on the left with its number:
+
+- **Channels** and **Radio**: every word is in the name, the category, the country or the language. Names that start with it come first.
+- **Programmes**: what is on now or later, by its title, in order of time (at most 100). The channels that share a guide count once. OK
+  plays the channel, also when the programme is on later; a message then says when.
+- **Movies** and **Series**: by title (at most 60 of each).
+
+Programmes, films and series are searched from two letters on. OK or Back closes the keyboard; then Up / Down choose a kind and Right or
+OK goes into it. Back from a film or a series returns to the results, and Back from the results to where you were. Case and accents do not
+matter. In a [Replay](#films-series-and-radio-xtream-codes) list, Red searches that list only.
 
 ### The channel banner
 

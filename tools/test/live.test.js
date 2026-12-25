@@ -293,6 +293,18 @@ run(async () => {
         bad.every(x => x.error === 'bad request'),
         'guide, ' + label + ': a range that is empty, longer than three days or half given is refused'
       );
+      const chNow = (await lcall('/api/live/channels')).channels,
+        seek = async w => (await lcall('/api/live/search?q=' + encodeURIComponent(w))).items,
+        hit = await seek('wiadomości'),
+        later = await seek('POG');
+      ok(
+        hit.length === 1 && chNow.find(c => c[0] === hit[0][0])[1] === 'TVP 1' && hit[0][1] === nowP[0] && hit[0][3] === 'Wiadomosci',
+        'guide, ' + label + ': the search finds a programme that is on, with its channel, without case or accents'
+      );
+      ok(
+        later.length === 1 && later[0][1] === nextP[0] && !(await seek('nothing like it')).length && !(await seek(' ')).length,
+        'guide, ' + label + ': and one that is on later; nothing for other words or none'
+      );
     }
     {
       // text cut between two chunks, entities, a description with a line break, a programme without content, a channel on its own
@@ -576,7 +588,9 @@ run(async () => {
       pcode =
         src.slice(cat, src.indexOf('\n  }\n', src.indexOf('function passes(', cat)) + 4) +
         '\n' +
-        src.slice(fat, src.indexOf('\n  }\n', fat) + 4);
+        src.slice(fat, src.indexOf('\n  }\n', fat) + 4) +
+        '\n' +
+        src.slice(src.indexOf('  function findChannels('), src.indexOf('\n  }\n', src.indexOf('  function findChannels(')) + 4);
     let made = 0;
     const IntlStub = {
       DisplayNames: function () {
@@ -590,7 +604,7 @@ run(async () => {
       'LOC',
       'var F = {}, Q = "";\n' +
         pcode +
-        '\nreturn function (q, l) { Q = fold(q); return l.filter(passes).map(function (c) { return c.num; }).join(","); };'
+        '\nreturn function (q, l, k) { return findChannels(l, fold(q))[k || "live"].map(function (c) { return c.num; }).join(","); };'
     )({ Intl: IntlStub }, IntlStub, 'nl');
     const chl = [
       { num: 1, name: 'NPO 1', cc: 'NL', lang: 'Dutch', cats: ['General'] },
@@ -603,8 +617,19 @@ run(async () => {
         find('belgie', chl) === '2' &&
         find('nederland', chl) === '1,3' &&
         find('sport', chl) === '3' &&
-        find('', chl) === '1,2,3,4',
-      'Live TV search: by name, country, language and category, without accents'
+        find('1 npo', chl) === '1' &&
+        find('xyz', chl) === '',
+      'Live TV search: by name, country, language and category, every word, without accents'
+    );
+    const rk = [
+      { num: 1, name: 'Cinema', cc: '', lang: '', cats: ['Sport'] },
+      { num: 2, name: 'Extra Sport', cc: '', lang: '', cats: [] },
+      { num: 3, name: 'Sport FM', cc: '', lang: '', cats: [], fl: 8 },
+      { num: 4, name: 'Sport 1', cc: '', lang: '', cats: [] },
+    ];
+    ok(
+      find('sport', rk) === '4,2,1' && find('sport', rk, 'radio') === '3',
+      'Live TV search: names that start with the word first, then names that have it, then categories; stations apart'
     );
     ok(made === 3, 'Live TV search: a country name is looked up once, not for every channel at every letter (' + made + ')');
     // audio and subtitle tracks are named by their language; container handler names say nothing. The names come from Intl.DisplayNames,

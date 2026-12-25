@@ -1880,13 +1880,10 @@
  "set up a playlist first": "set up a playlist first",
  "<li>Phone or computer on the <b>same Wi-Fi</b> as the TV.</li><li>Scan the code with the camera.</li><li>Enter the <b>code</b> below, then hide what you do not watch.</li>": "<li>Phone or computer on the <b>same Wi-Fi</b> as the TV.</li><li>Scan the code with the camera.</li><li>Enter the <b>code</b> below, then hide what you do not watch.</li>",
  "Search in": "Search in",
- "Channels, films and series": "Channels, films and series",
- "Red: search elsewhere": "Red: search elsewhere",
  "Season": "Season",
  "Specials": "Specials",
  "episodes": "episodes",
  "Menu: audio, subtitles": "Menu: audio, subtitles",
- "Search elsewhere": "Search elsewhere",
  "Audio language": "Audio language",
  "Subtitles": "Subtitles",
  "Track": "Track",
@@ -1916,5 +1913,6 @@
  "Category": "Category",
  "List": "List",
  "Previous channel": "Previous channel",
- "All stations": "All stations"
+ "All stations": "All stations",
+ "Programmes": "Programmes"
 }
