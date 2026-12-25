@@ -890,5 +890,10 @@
  "%d min left": "Còn %d phút",
  "All stations": "Tất cả các đài",
  "Choose a category.": "Chọn một danh mục.",
- "Programmes": "Chương trình"
+ "Programmes": "Chương trình",
+ "This is the order on the TV. Type a number or use the arrows to move a channel.": "Đây là thứ tự trên TV. Nhập số hoặc dùng mũi tên để di chuyển kênh.",
+ "Leave out the channels that are only a title between the others": "Bỏ các kênh chỉ là tiêu đề giữa những kênh khác",
+ "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Chỉ đánh số kênh yêu thích: 1, 2, 3… theo thứ tự trong thẻ Yêu thích",
+ "No favourite has this number": "Không có kênh yêu thích nào mang số này",
+ "Up / Down: move. OK: done. Back: cancel.": "Lên / Xuống: di chuyển. OK: xong. Quay lại: hủy."
 }
