@@ -849,6 +849,12 @@ run(async () => {
         const a = u.searchParams.get('action');
         hits.api.push(a + (u.searchParams.get('category_id') ? ':' + u.searchParams.get('category_id') : ''));
         r.setHeader('content-type', 'application/json');
+        if (J.raw && !u.searchParams.get('category_id') && /streams|series/.test(a)) {
+          // in small pieces, so that texts, escapes and letters of two bytes are cut anywhere
+          const b = Buffer.from(J.raw);
+          for (let i = 0; i < b.length; i += 7) r.write(b.slice(i, i + 7));
+          return r.end();
+        }
         return r.end(JSON.stringify(J[a] || []));
       }
       r.writeHead(404);
@@ -951,6 +957,32 @@ run(async () => {
         (await ask('/api/live/lib/search?kind=series&q=show')).j.items[0][0] === '5' &&
         (await ask('/api/live/lib/search?kind=movie&q=')).j.items.length === 0,
       'search: nothing for other words or an empty search; series too'
+    );
+    // the whole list is read an entry at a time while it arrives (xtEach): pieces cut anywhere, objects, empty, broken
+    const filmRow = (n, name) => ({ name, stream_id: n, category_id: '1', info: { a: [{}] } }),
+      odd = [filmRow(1, 'Odd "a" }] \\'), filmRow(2, 'Odd é {[ \u20ac'), null, 5, 'x', { name: 'Odd, no id' }, filmRow(3, 'Odd \\"')],
+      readRaw = async raw => {
+        J.raw = raw;
+        try {
+          return (
+            await live.xtEach(live.xtreamOf(xurl), 'get_vod_streams', s => (s && s.name && s.stream_id !== undefined ? s.name : null))
+          ).join('|');
+        } catch (e) {
+          return 'ERR';
+        }
+      },
+      want = 'Odd "a" }] \\|Odd é {[ \u20ac|Odd \\"',
+      broken = [];
+    if ((await readRaw(JSON.stringify(odd))) !== want) broken.push('pieces');
+    if ((await readRaw(JSON.stringify(Object.assign({}, odd), null, 1))) !== want) broken.push('object');
+    if ((await readRaw('[]')) !== '' || (await readRaw('null')) !== '') broken.push('empty');
+    for (const raw of ['<html>{}</html>', JSON.stringify(odd).slice(0, -9), '[{"name":}]'])
+      if ((await readRaw(raw)) !== 'ERR') broken.push(raw.slice(0, 12));
+    delete J.raw;
+    ok(
+      !broken.length,
+      'a huge list is read an entry at a time while it arrives, whatever the pieces or the shape' +
+        (broken.length ? ': ' + broken.join(', ') : '')
     );
     // Replay: a channel the server keeps (tv_archive) says how many days; its past programmes, newest first; the address of one
     ok(
