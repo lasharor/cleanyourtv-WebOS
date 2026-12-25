@@ -119,6 +119,15 @@ run(async () => {
   r = await pre.apply(true);
   ok(!get(t, 'netflix').isEnabled && t.closed.sort().join() === 'netflix,youtube.leanback.v4', 'closePreloaded: disabled and closed');
 
+  // AirPlay opens the TV's default app when it is closed: it is switched off, never closed
+  t = tv();
+  t.apps.push(Object.assign({}, t.apps[1], { id: 'airplay' }));
+  t.running.push('airplay');
+  pre = P.create({ config: memoryConfig(), luna: t.luna, baseFile: path.join(tmp, 'base-airplay.json') });
+  await call(pre, '/api/preload', 'POST', { id: 'airplay', enabled: false });
+  r = await pre.apply(true);
+  ok(get(t, 'airplay').isEnabled === false && !t.closed.length && !r.closed.length, 'AirPlay: switched off, but not closed');
+
   // no preload manager (older webOS): the older list still closes what runs
   t = tv();
   t.front = 'x';

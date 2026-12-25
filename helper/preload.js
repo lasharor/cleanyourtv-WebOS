@@ -32,6 +32,10 @@ const WAKE = 45000; // a gap this long between two ticks: the TV was suspended
 const WAKE_AGAIN = 30000; // LG may set its policy a while after the wake
 const SAFE = /^com\.(cleanyourtv\.|webos\.app\.(home|hdmi|livetv|tvhotkey))/; // never Home, inputs, Live TV or our own apps are closed
 
+// Switched off like the others, but never closed: when it is closed, LG's AirPlay asks for the "default app" (launchDefaultApp), and the TV
+// goes to Home or to LG's Live TV in the middle of whatever is on (seen on an OLED C2, webOS 10.3.1)
+const NO_CLOSE = ['airplay'];
+
 const isId = id => typeof id === 'string' && /^[A-Za-z0-9._-]{1,80}$/.test(id);
 // the ids from a request: strings that look like app ids, once each, never one of SAFE
 const clean = list => (Array.isArray(list) ? list : []).filter((id, i, a) => isId(id) && !SAFE.test(id) && a.indexOf(id) === i);
@@ -148,7 +152,7 @@ function create(ctx) {
   // apps running in the background but not in front are closed (never one of SAFE)
   async function close(ids) {
     const closed = [];
-    const todo = ids.filter(id => isId(id) && !SAFE.test(id));
+    const todo = ids.filter(id => isId(id) && !SAFE.test(id) && NO_CLOSE.indexOf(id) < 0);
     if (!todo.length) return closed;
     const r = await luna(AM + 'running', {});
     if (!r || !Array.isArray(r.running)) return closed;
