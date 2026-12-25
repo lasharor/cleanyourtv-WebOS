@@ -962,6 +962,12 @@ run(async () => {
         const a = u.searchParams.get('action');
         hits.api.push(a + (u.searchParams.get('category_id') ? ':' + u.searchParams.get('category_id') : ''));
         r.setHeader('content-type', 'application/json');
+        if (J.raw && !u.searchParams.get('category_id') && /streams|series/.test(a)) {
+          // in small pieces, so that texts, escapes and letters of two bytes are cut anywhere
+          const b = Buffer.from(J.raw);
+          for (let i = 0; i < b.length; i += 7) r.write(b.slice(i, i + 7));
+          return r.end();
+        }
         return r.end(JSON.stringify(J[a] || []));
       }
       r.writeHead(404);
@@ -1058,6 +1064,32 @@ run(async () => {
         { name: 'Other', stream_id: 901, tmdb_id: '604', category_id: '1', container_extension: 'mkv' },
       ];
       J.get_series = [{ name: 'Cops', series_id: 910, tmdb_id: '77', category_id: '1', cast: 'Zoé First, Ann Other, N/A', director: 'NA' }];
+      // the whole list is read an entry at a time while it arrives
+      const film = (n, name) => ({ name, stream_id: n, category_id: '1', category_ids: [1, [2]], info: { a: [{}] } }),
+        odd = [film(1, 'Odd "a" }] \\'), film(2, 'Odd é {[ \u20ac'), null, 5, 'x', { name: 'Odd, no id' }, film(3, 'Odd \\"')],
+        names = async raw => {
+          J.raw = raw;
+          live.manageSet({ tmdb: '' }); // forgets the list
+          const n = hits.api.length,
+            l = await Promise.all([find('kind=movie&q=odd'), find('kind=movie&q=odd')]);
+          ok(hits.api.slice(n).filter(a => a === 'get_vod_streams').length === 1, 'two searches at once read the list once');
+          return l.map(x => (x || []).map(i => i[1]).join('|'));
+        },
+        want = 'Odd "a" }] \\|Odd é {[ \u20ac|Odd \\"';
+      ok(
+        (await names(JSON.stringify(odd))).every(x => x === want),
+        'a list in pieces: every entry, whatever its texts hold'
+      );
+      ok((await names(JSON.stringify(Object.assign({}, odd), null, 1)))[0] === want, 'a list written as an object is read the same way');
+      ok((await names('[]'))[0] === '' && (await names('null'))[0] === '', 'an empty list has nothing');
+      for (const raw of ['<html>{}</html>', JSON.stringify(odd).slice(0, -9), '[{"name":}]']) {
+        J.raw = raw;
+        live.manageSet({ tmdb: '' });
+        const e = (await ask('/api/live/lib/search?kind=movie&q=odd')).j;
+        ok(!!e.error && !(e.items || []).length, 'a list that is cut off or no list at all is an error, not a short list');
+      }
+      delete J.raw;
+      live.manageSet({ tmdb: '' });
       const vi = J.get_vod_info,
         si = J.get_series_info;
       J.get_vod_info = { info: { name: 'Matrix', director: 'Boss Name', cast: 'Zoé First, Ann Other' } };

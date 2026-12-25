@@ -91,7 +91,8 @@ When the playlist address is an Xtream Codes one (`…/get.php?username=…&pass
   series lists its seasons (one OK further, a season's episodes; a series of one season lists its episodes at once). **Back**
   goes up a level. Films and series show as posters, with the title, the year,
   the genre, the length and the plot of the selected one above them, over its wide picture when the provider has one. Nothing is
-  read until Movies, Series or a category is opened, and an answer is kept for half an hour.
+  read until Movies, Series or a category is opened, and an answer is kept for half an hour (the list of every film or series, which a search reads, for three
+  minutes).
 
 While a film or an episode plays:
 

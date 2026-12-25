@@ -4,7 +4,8 @@ const http = require('http'),
   https = require('https'),
   fs = require('fs'),
   os = require('os'),
-  crypto = require('crypto');
+  crypto = require('crypto'),
+  { StringDecoder } = require('string_decoder');
 const nc = require('../../netcompat'),
   { URL, URLSearchParams } = nc;
 const manageUi = require('./manage');
@@ -718,6 +719,66 @@ async function xtApi(x, action, extra) {
     throw new Error('the server did not answer the Xtream API');
   }
 }
+// The same for the long lists (every film of the account can be 50 MB): each entry is parsed when it has arrived and handed to keep(),
+// so neither the whole text nor every field of every entry is ever in memory. → what keep() gave, without the empty answers
+async function xtEach(x, action, keep) {
+  const s = await get(xtUrl(x, action));
+  return new Promise((res, rej) => {
+    const out = [],
+      dec = new StringDecoder('utf8'),
+      bad = () => {
+        over = true;
+        s.destroy();
+        rej(new Error('the server did not answer the Xtream API'));
+      };
+    let over = false,
+      head = '', // what came before the list opened
+      part = '', // the start of an entry that goes on in the next piece
+      depth = 0,
+      quoted = false,
+      escaped = false;
+    const read = t => {
+      let from = depth > 1 ? 0 : -1;
+      if (!depth && head.length < 1000) head += t;
+      for (let i = 0; i < t.length; i++) {
+        const c = t.charCodeAt(i);
+        if (quoted) {
+          if (escaped) escaped = false;
+          else if (c === 92) escaped = true;
+          else if (c === 34) quoted = false;
+        } else if (c === 34) quoted = true;
+        else if (c === 91 || c === 123) {
+          if (depth++ === 1) from = i;
+        } else if ((c === 93 || c === 125) && --depth === 1) {
+          const v = keep(JSON.parse(part + t.slice(from, i + 1)));
+          if (v) out.push(v);
+          part = '';
+          from = -1;
+        }
+      }
+      if (from >= 0) part += t.slice(from);
+    };
+    s.on('data', c => {
+      if (over) return;
+      try {
+        read(dec.write(c));
+      } catch (_) {
+        bad();
+      }
+    });
+    s.on('end', () => {
+      if (over) return;
+      if (depth || !/^\s*([[{]|null\s*$|false\s*$)/.test(head)) return bad();
+      over = true;
+      res(out);
+    });
+    s.on('error', rej);
+    s.on('aborted', () => rej(new Error('the connection was lost')));
+    s.on('close', () => {
+      if (!over) rej(new Error('the connection was closed'));
+    });
+  });
+}
 const arr = v => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.keys(v).map(k => v[k]) : []);
 const str = (v, n) =>
   String(v === null || v === undefined ? '' : v)
@@ -941,23 +1002,44 @@ async function guideSearch(q, now) {
 }
 // the whole list, kept small: [id, name, folded name, cover, rating, year, file type, category id, TMDB id, names of the cast and the
 // director] (a big account lists tens of thousands). The names are only in a list of series, and only kept without a TMDB key.
-const libAll = (x, k) =>
-  libCached(k + ':all' + (manage.tmdb ? '' : ':names'), async () =>
-    arr(await xtApi(x, k === 'series' ? 'get_series' : 'get_vod_streams'))
-      .filter(s => s && s.name && (k === 'series' ? s.series_id : s.stream_id) !== undefined)
-      .map(s => [
-        String(k === 'series' ? s.series_id : s.stream_id),
-        str(s.name),
-        fold(s.name),
-        str(k === 'series' ? s.cover : s.stream_icon, 500),
-        rateOf(s.rating),
-        yearOf(k === 'series' ? s.releaseDate || s.release_date || s.year : s.year || s.releasedate || s.name),
-        str(s.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4',
-        catOf(s),
-        tmdbOf(s),
-        manage.tmdb ? '' : namesOf(s.director).concat(namesOf(s.cast)).join(', '),
-      ])
+// It is let go when nobody searched for a while: it is by far the largest thing here. Two searches at once read it once.
+const LIB_ALL_MS = 3 * 60 * 1000,
+  libReading = {},
+  libTimer = {};
+function libAll(x, k) {
+  const key = k + ':all' + (manage.tmdb ? '' : ':names'),
+    names = !manage.tmdb,
+    was = libReading[key],
+    share = sharer();
+  if (was && was.source === source) return was.p;
+  const p = libCached(key, () =>
+    xtEach(x, k === 'series' ? 'get_series' : 'get_vod_streams', s =>
+      s && s.name && (k === 'series' ? s.series_id : s.stream_id) !== undefined
+        ? [
+            String(k === 'series' ? s.series_id : s.stream_id),
+            str(s.name),
+            fold(str(s.name)),
+            str(k === 'series' ? s.cover : s.stream_icon, 500),
+            share(rateOf(s.rating)),
+            share(yearOf(k === 'series' ? s.releaseDate || s.release_date || s.year : s.year || s.releasedate || s.name)),
+            share(str(s.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4'),
+            share(catOf(s)),
+            tmdbOf(s),
+            names ? namesOf(s.director).concat(namesOf(s.cast)).join(', ') : '',
+          ]
+        : null
+    )
   );
+  const me = (libReading[key] = { source, p });
+  const done = () => {
+    if (libReading[key] === me) delete libReading[key];
+    clearTimeout(libTimer[key]);
+    libTimer[key] = setTimeout(() => delete libCache[key], LIB_ALL_MS);
+    libTimer[key].unref();
+  };
+  p.then(done, done);
+  return p;
+}
 // what the viewer may see of that list: not the hidden categories, nor the locked ones until the PIN is given
 async function libShown(x, kind, unlocked) {
   const catName = {},
