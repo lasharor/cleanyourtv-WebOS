@@ -2400,11 +2400,7 @@ var LIVE = (function () {
     if (cur !== -1 || !c || !video || !started) return;
     var d = video.duration,
       ct = video.currentTime;
-    if (!(ct > 30)) {
-      /* too early to be worth a place; a place kept from before is forgotten (the viewer went back to the start) */
-      if (vodPos(c.vod)) vodKeep(c.vod, 0);
-      return;
-    }
+    if (!(ct > 30)) return; /* too early to be worth a place; one kept from before stays, so the title stays in Continue watching */
     var seen = d > 0 && isFinite(d) && ct > d * 0.95;
     vodKeep(c.vod, seen ? 0 : ct, c);
     seriesAt(c, seen);
