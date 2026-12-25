@@ -337,6 +337,92 @@ run(async () => {
     );
     ok(sb.bar({ app: 'com.example.app', label: 'Phone remote' }) === 'Phone remote', 'a button you added keeps the name it has');
   }
+  // issue 346: the D-pad reaches the page strip (Down from the last row, Left and Right between the pills, OK turns, Up or Back leave), and
+  // the pills show a ring for the pointer and the focus
+  {
+    const addonsSrc = fs.readFileSync(path.join(root, 'app', 'src', 'js', 'addons.js'), 'utf8'),
+      inputSrc = fs.readFileSync(path.join(root, 'app', 'src', 'js', 'input.js'), 'utf8'),
+      themeSrc = fs.readFileSync(path.join(root, 'app', 'src', 'js', 'theme.js'), 'utf8'),
+      cssSrc = fs.readFileSync(path.join(root, 'app', 'src', 'css', 'addons.css'), 'utf8');
+    const pagerSrc = addonsSrc.slice(addonsSrc.indexOf('var addonBar'), addonsSrc.indexOf("window.addEventListener('message'"));
+    const mk = () => ({
+      className: 'pg',
+      classList: {
+        toggle(n, on) {
+          const l = this.owner.className.split(' ').filter(x => x && x !== n);
+          if (on) l.push(n);
+          this.owner.className = l.join(' ');
+        },
+      },
+    });
+    const pills = [mk(), mk(), mk()];
+    pills.forEach(e => (e.classList.owner = e));
+    const strip = {
+      style: { display: 'flex' },
+      childNodes: pills,
+      anchor: 'bottom',
+      getAttribute: n => (n === 'data-anchor' ? strip.anchor : null),
+    };
+    const focused = [];
+    const sb = {
+      $: id => (id === 'pagestrip' ? strip : null),
+      PAGES: [{ id: 'iptv' }, { id: 'weather' }],
+      LOOSE: [],
+      rows: [[{ classList: { remove() {} } }], [{ classList: { remove() {} } }]],
+      r: 1,
+      c: 0,
+      setFocus: (nr, nc) => focused.push([nr, nc]),
+      JSON,
+    };
+    vm.runInNewContext(pagerSrc + ';this.P = PAGER;', sb);
+    sb.PAGES = [{ id: 'iptv' }, { id: 'weather' }]; // the script declares its own, empty list
+    const P = sb.P,
+      went = [];
+    P.go = id => went.push(id);
+    P.id = '';
+    ok(P.stripShown(), 'the strip can be reached when it shows and a page is in the book');
+    strip.style.display = 'none';
+    ok(!P.stripShown(), 'a hidden strip cannot be reached');
+    strip.style.display = 'flex';
+    P.stripEnter();
+    ok(P.stripI === 0 && /\bf\b/.test(pills[0].className), 'entering puts the focus on the pill of the page that shows (Home)');
+    ok(
+      P.stripKey(39) && P.stripI === 1 && /\bf\b/.test(pills[1].className) && !/\bf\b/.test(pills[0].className),
+      'Right moves to the next pill'
+    );
+    P.stripKey(39);
+    P.stripKey(39);
+    ok(P.stripI === 2, 'Right stops at the last pill');
+    P.stripKey(37);
+    P.stripKey(37);
+    P.stripKey(37);
+    ok(P.stripI === 0, 'Left stops at the first pill');
+    P.stripKey(39);
+    ok(
+      P.stripKey(13) && went.length === 1 && went[0] === 'iptv' && P.stripI === -1,
+      'OK turns to the page of that pill and leaves the strip'
+    );
+    P.stripEnter();
+    ok(P.stripKey(38) && P.stripI === -1 && focused.length === 2 && focused[1][0] === 1, 'Up leaves the strip for the tile it came from');
+    P.stripEnter();
+    ok(P.stripKey(461) && P.stripI === -1, 'Back leaves the strip');
+    ok(!/\bf\b/.test(pills.map(e => e.className).join(' ')), 'no pill keeps the ring after leaving');
+    strip.anchor = 'top';
+    P.stripEnter();
+    ok(P.stripKey(38) === true && P.stripI >= 0 && P.stripKey(40) && P.stripI === -1, 'a strip at the top is left with Down, not Up');
+    ok(
+      /PAGER\.stripI >= 0/.test(inputSrc) && /PAGER\.stripEnter\(\)/.test(inputSrc) && /rows\.length - 1/.test(inputSrc),
+      'input.js hands the keys to the strip and enters it from the last row'
+    );
+    ok(
+      /if \(k === 13 && !PAGER\.on\) \{[^}]*downEnter = true;[^}]*swallowUp = true;/.test(inputSrc),
+      'OK held on the Home pill does not open the tile that gets the focus back'
+    );
+    const goSrc = addonsSrc.slice(addonsSrc.indexOf('  go: function'), addonsSrc.indexOf('  home: function'));
+    ok(/if \(PAGER\.stripI >= 0\) setFocus\(r, c\)/.test(goSrc), 'a colour key pressed in the strip gives the focus back to the tile');
+    ok(/PAGER\.stripLeave\(\)/.test(themeSrc), 'a tile taking the focus (the pointer over it) takes it back from the strip');
+    ok(/#pagestrip \.pg\.f,\s*#pagestrip \.pg:hover/.test(cssSrc), 'a pill shows a ring for the focus and for the pointer');
+  }
   const pages = [
     'app',
     'manager/app',
@@ -595,4 +681,54 @@ run(async () => {
   );
   ok(!/weather|wx|forecast/i.test(csjs) && !/weather|wx|forecast/i.test(cscss), 'the card sheet names no card (it is generic)');
   ok(/e\.source !== CS\.frame\.contentWindow/.test(csjs), 'the card sheet listens only to its own frame');
+
+  // issue 311: an input the TV lists without a port number shows its own label, never "HDMI undefined"; HDMI ports look as before
+  const portless = { id: 'TV', appId: 'com.webos.app.livetv', label: 'TV' },
+    hdmi2 = { id: 'HDMI_2', appId: 'com.webos.app.hdmi2', port: 2, label: 'HDMI 2', hdmiPlugIn: false },
+    named3 = { id: 'HDMI_3', appId: 'com.webos.app.hdmi3', port: 3, label: 'Console', hdmiPlugIn: true, activate: true },
+    devices = [portless, hdmi2, named3];
+  const picker = rd('picker/app/index.html'),
+    pickSb = { t: s => s };
+  vm.runInNewContext(picker.slice(picker.indexOf('var liveOn=true;'), picker.indexOf('function setData(')), pickSb);
+  const chips = pickSb.buildInputs(devices);
+  ok(
+    chips[0].label === 'TV' && chips[0].sub === '' && !chips[0].dim && chips[0].id === 'com.webos.app.livetv',
+    'picker: an input without a port shows its label, no port and no "Nothing connected"'
+  );
+  ok(
+    JSON.stringify(chips[1]) ===
+      JSON.stringify({ id: 'com.webos.app.hdmi2', icon: 'hdmi', label: 'HDMI 2', sub: 'Nothing connected', dim: true, active: false }) &&
+      JSON.stringify(chips[2]) ===
+        JSON.stringify({ id: 'com.webos.app.hdmi3', icon: 'hdmi', label: 'Console', sub: 'HDMI 3 · Connected', dim: false, active: true }),
+    'picker: HDMI ports look as before'
+  );
+  ok(
+    !/undefined/.test(JSON.stringify(pickSb.buildInputs([{ appId: 'x.y' }]))),
+    'picker: an entry with neither port nor label shows no "undefined"'
+  );
+  const wmenus = rd('app/src/js/menus.js');
+  let inputRows = null;
+  const menuSb = {
+    t: s => s,
+    api: () => ({ then: f => f({ devices }) }),
+    openMenu: (title, items) => (inputRows = items),
+    launch: () => {},
+    inputMenu: () => {},
+  };
+  vm.runInNewContext(wmenus.slice(wmenus.indexOf('function inputsMenu('), wmenus.indexOf('/* The Bluetooth button')), menuSb);
+  menuSb.inputsMenu();
+  const rows = inputRows.map(r => ({ label: r.label, sub: r.sub, dim: !!r.dim, hold: !!r.hold }));
+  ok(
+    JSON.stringify(rows[0]) === JSON.stringify({ label: 'TV', sub: '', dim: false, hold: false }),
+    'launcher: an input without a port shows its label, no port, and cannot be pinned as an HDMI port'
+  );
+  ok(
+    JSON.stringify(rows.slice(1)) ===
+      JSON.stringify([
+        { label: 'HDMI 2', sub: '', dim: true, hold: true },
+        { label: 'Console', sub: 'HDMI 3 · Connected · Active', dim: false, hold: true },
+      ]),
+    'launcher: HDMI ports look as before'
+  );
+  ok(!/undefined/.test(JSON.stringify(inputRows.map(r => [r.label, r.sub]))), 'launcher: no "undefined" in the Inputs list');
 });

@@ -152,6 +152,7 @@ function applyShelfPref() {
 }
 
 function setFocus(nr, nc, first) {
+  if (PAGER.stripI >= 0) PAGER.stripLeave(); /* a tile takes the focus back from the page strip */
   var old = rows[r] && rows[r][c];
   if (old) old.classList.remove('f');
   r = nr;

@@ -241,6 +241,23 @@ document.addEventListener('keydown', function (e) {
     if (menuKey(k)) e.preventDefault();
     return;
   }
+  /* the page strip has the focus (issue 346): its keys first */
+  if (PAGER.stripI >= 0) {
+    if (PAGER.stripKey(k)) {
+      if (k === 13 && !PAGER.on) {
+        /* OK on Home, where we are: the focus is on a tile now, and the rest of this press (OK held repeats) must not open it */
+        downEnter = true;
+        lastEnter = Date.now();
+        swallowUp = true;
+      }
+      e.preventDefault();
+      return;
+    }
+  } else if (PAGES.length && PAGER.stripShown() && k === (PAGER.stripTop() ? 38 : 40) && r === (PAGER.stripTop() ? 0 : rows.length - 1)) {
+    PAGER.stripEnter();
+    e.preventDefault();
+    return;
+  }
   if ((TH.overlay || TH.push) && r >= 2 && (k === 461 || k === 27 || k === 8)) {
     setFocus(1, Math.min(c, rows[1].length - 1));
     e.preventDefault();
