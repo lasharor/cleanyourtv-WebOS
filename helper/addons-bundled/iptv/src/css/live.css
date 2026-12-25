@@ -235,56 +235,157 @@
   white-space: pre;
   color: #cfe;
 }
+/* the panel of options (Yellow), over the right side from top to bottom */
 #lv-menu,
 #lv-filter {
-  right: 72px;
-  top: 140px;
-  width: 660px;
-  padding: 30px 20px 18px;
-  border-radius: 24px;
-  background: var(--panel);
+  right: 0;
+  top: 0;
+  width: 700px;
+  height: 1080px;
+  padding: 64px 40px 0 48px;
+  background: linear-gradient(90deg, rgba(var(--night-rgb), 0.92) 0, rgb(var(--night-rgb)) 30%);
+  border-left: 2px solid rgba(255, 255, 255, 0.1);
+  transform: translateX(36px);
+}
+#lv .layer#lv-menu,
+#lv .layer#lv-filter {
+  transition:
+    opacity 0.18s linear,
+    transform 0.18s ease-out;
+}
+#lv-menu.on,
+#lv-filter.on {
+  transform: none;
+}
+#lv-menu .mo,
+#lv-filter .mo {
+  margin-left: 24px;
+  font-size: 24px;
+  line-height: 32px;
+  color: var(--ink2);
 }
 #lv-menu h3,
 #lv-filter h3 {
-  font-size: 34px;
-  margin: 0 0 14px 10px;
+  max-height: 96px;
+  margin: 6px 0 30px 24px;
+  font-size: 38px;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 48px;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .mrow {
   display: flex;
+  position: relative;
   align-items: center;
-  height: 76px;
-  margin-bottom: 6px;
-  padding: 0 28px;
+  height: 72px;
+  margin-bottom: 4px;
+  padding: 0 24px;
   border-radius: 14px;
-  font-size: 29px;
+  font-size: 28px;
   font-weight: 500;
 }
+.mrow.sep {
+  margin-top: 29px;
+}
+.mrow.sep:before {
+  content: "";
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: -15px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.mrow svg {
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mrow > svg {
+  margin-right: 24px;
+  opacity: 0.76;
+}
+.mrow .mk {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-right: 24px;
+}
+.mrow .mk svg {
+  stroke-width: 2.6;
+}
+.mrow .mm {
+  flex: none;
+  margin: 0 -6px 0 10px;
+  opacity: 0.5;
+}
+.mrow .mm svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.4;
+}
 .mrow .ml {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .mrow .mv {
-  color: var(--ink2);
   flex: none;
-  max-width: 55%;
+  max-width: 46%;
   margin-left: 20px;
+  font-size: 25px;
+  font-weight: 400;
+  color: var(--ink2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* a switch */
+.mrow .sw {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 34px;
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.mrow .sw:after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background: #fff;
+}
+.mrow .sw.on {
+  background: #30a46c;
+}
+.mrow .sw.on:after {
+  left: 30px;
 }
 .mrow.f {
   background: var(--acc);
   color: var(--acc-ink);
 }
+.mrow.f > svg {
+  opacity: 1;
+}
 .mrow.f .mv {
   color: inherit;
-  opacity: 0.62;
+  opacity: 0.66;
+}
+.mrow.f .sw:not(.on) {
+  background: rgba(11, 12, 16, 0.32);
 }
 .bds {
   display: flex;

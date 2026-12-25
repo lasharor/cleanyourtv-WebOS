@@ -1171,6 +1171,9 @@ run(async () => {
     });
     r = { j: await sx.list() };
     ok(r.j.tracks.length === 2 && r.j.on === -1, 'subtitles: a playing film lists its tracks from the log');
+    pipes.push({ type: 'media', id: '_Z' });
+    ok((await sx.list()).tracks.length === 2, "subtitles: another player of the TV, without a name, does not hide the film's tracks");
+    pipes.pop();
     calls.length = 0;
     r = { j: await sx.set(1) };
     ok(
@@ -1213,7 +1216,7 @@ run(async () => {
     );
     let n = 0;
     const sw = sb.create({
-      luna: async () => (++n > 2 ? pipes.concat([{ type: 'media', id: '_C' }]) : pipes),
+      luna: async () => (++n > 2 ? pipes.concat([{ type: 'media', id: '_C', appId: 'com.webos.app.home' }]) : pipes),
       run: async () => ({ out: '{"returnValue":true}\n{"sourceInfo":{"subtitleTrackInfo":[{"language":"de"}]}}\n' }),
       logFile: logf,
       sleep: async () => {},
