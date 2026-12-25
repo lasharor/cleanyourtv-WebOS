@@ -1441,6 +1441,60 @@ run(async () => {
       (await set({ kind: 'live', names: [5], hidden: true })).status === 400 && (await set({ nope: 1 })).status === 400,
       'a bad change is refused'
     );
+    // the order of the favourites, from the page and from the TV; numbers only for them
+    const favsNow = async () => (await ask('/api/live/state')).j.fav,
+      fmOne = cj.channels.find(c => c[2] === 'FM One')[6],
+      un = '0000000000';
+    await set({ fav: fmOne, on: true });
+    const f0 = await favsNow();
+    await set({ favOrder: [laune, un, laune, fmOne] });
+    const f1 = await favsNow();
+    ok(
+      f0.join() === [fmOne, laune].join() && f1.join() === [laune, fmOne].join(),
+      'favourites: a new one comes first; the page changes the order, what is no favourite is ignored'
+    );
+    await ask('/api/live/state', 'POST', { op: 'order', keys: [fmOne] });
+    ok(
+      (await favsNow()).join() === [fmOne, laune].join() && (await ask('/api/live/state', 'POST', { op: 'order' })).code === 400,
+      'favourites: the TV changes the order too, one it does not name stays'
+    );
+    await set({ favNum: true });
+    await set({ fav: fmOne, on: false });
+    await set({ fav: fmOne, on: true });
+    const fd = (await H('GET', base + '/m/data', null, C)).json();
+    ok(
+      (await favsNow()).join() === [laune, fmOne].join() &&
+        fd.favNum === true &&
+        fd.favs.map(f => f[1] + f[3]).join() === 'La Unefalse,FM Onetrue' &&
+        (await ask('/api/live/channels')).j.favNum === true,
+      'favourites with numbers: a new one comes last; the page lists them in order'
+    );
+    // channels that are only a title between the others
+    extra =
+      '\n#EXTINF:-1 group-title="BE| Belgique",\u2022\u25cf\u2605---|BE| SPORT FHD |BE|---\u2605\u25cf\u2022\nhttp://h/t1.ts' +
+      '\n#EXTINF:-1 group-title="BE| Belgique",==== KIDS\nhttp://h/t2.ts\n#EXTINF:-1 group-title="BE| Belgique",--------\nhttp://h/t3.ts' +
+      '\n#EXTINF:-1 group-title="BE| Belgique",|BE| 100% (DD+ 5.1)\nhttp://h/r1.ts\n#EXTINF:-1 group-title="BE| Belgique",Canal+\nhttp://h/r2.ts';
+    await ask('/api/live/refresh', 'POST');
+    let all = [];
+    for (let i = 0; i < 40 && !all.some(c => c[2] === 'Canal+'); i++) {
+      await sleep(100);
+      all = (await ask('/api/live/channels')).j.channels;
+    }
+    await set({ clean: true });
+    const kept = (await ask('/api/live/channels')).j.channels,
+      cd = (await H('GET', base + '/m/data', null, C)).json();
+    ok(
+      all.length === kept.length + 3 &&
+        cd.clean === true &&
+        cd.titles.length === 3 &&
+        kept.map(c => c[2]).join() === 'La Une,|BE| 100% (DD+ 5.1),Canal+,FM One' &&
+        kept.map(c => c[0]).join() === '1,2,3,4',
+      'title channels are left out when asked, real names with signs stay, and TV channels count without a gap: ' +
+        kept.map(c => c[2]).join()
+    );
+    await set({ clean: false });
+    await set({ favNum: false });
+    extra = '';
     // new categories: marked new, and hidden when asked to
     await set({ kind: 'live', autoHideNew: true });
     extra = '\n#EXTINF:-1 tvg-id="n1" group-title="XXX| New",Brand New\nhttp://h/9.ts';

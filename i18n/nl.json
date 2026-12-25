@@ -1914,5 +1914,10 @@
  "Previous channel": "Vorige zender",
  "All stations": "Alle radiozenders",
  "Choose a category.": "Kies een categorie.",
- "Programmes": "Programma's"
+ "Programmes": "Programma's",
+ "This is the order on the TV. Type a number or use the arrows to move a channel.": "Dit is de volgorde op de tv. Typ een nummer of gebruik de pijlen om een zender te verplaatsen.",
+ "Leave out the channels that are only a title between the others": "Zenders weglaten die alleen een titel tussen de andere zijn",
+ "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Alleen nummers voor favorieten: 1, 2, 3… in de volgorde van het tabblad Favorieten",
+ "No favourite has this number": "Geen favoriet heeft dit nummer",
+ "Up / Down: move. OK: done. Back: cancel.": "Omhoog / Omlaag: verplaatsen. OK: klaar. Terug: annuleren."
 }

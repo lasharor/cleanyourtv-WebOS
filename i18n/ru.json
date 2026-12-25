@@ -942,5 +942,10 @@
  "%d min left": "Осталось %d мин",
  "All stations": "Все станции",
  "Choose a category.": "Выберите категорию.",
- "Programmes": "Передачи"
+ "Programmes": "Передачи",
+ "This is the order on the TV. Type a number or use the arrows to move a channel.": "Это порядок на телевизоре. Введите номер или используйте стрелки, чтобы переместить канал.",
+ "Leave out the channels that are only a title between the others": "Убрать каналы, которые служат лишь заголовком между другими",
+ "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Номера только для избранного: 1, 2, 3… в порядке вкладки «Избранное»",
+ "No favourite has this number": "Нет избранного канала с этим номером",
+ "Up / Down: move. OK: done. Back: cancel.": "Вверх / Вниз: переместить. OK: готово. Назад: отмена."
 }

@@ -908,5 +908,10 @@
  "%d min left": "%d dk kaldı",
  "All stations": "Tüm istasyonlar",
  "Choose a category.": "Bir kategori seçin.",
- "Programmes": "Programlar"
+ "Programmes": "Programlar",
+ "This is the order on the TV. Type a number or use the arrows to move a channel.": "Bu, TV'deki sıradır. Bir kanalı taşımak için numara yazın veya okları kullanın.",
+ "Leave out the channels that are only a title between the others": "Yalnızca diğerlerinin arasında başlık olan kanalları çıkar",
+ "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Numaralar yalnızca favoriler için: Favoriler sekmesindeki sırayla 1, 2, 3…",
+ "No favourite has this number": "Bu numarada favori yok",
+ "Up / Down: move. OK: done. Back: cancel.": "Yukarı / Aşağı: taşı. OK: tamam. Geri: iptal."
 }

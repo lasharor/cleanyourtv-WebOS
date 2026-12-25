@@ -617,6 +617,12 @@ svg.st {
   background: var(--acc);
   color: var(--acc-ink);
 }
+.crow.mv,
+.grow.mv .gch {
+  box-shadow:
+    0 0 0 5px var(--night),
+    0 0 0 9px var(--acc); /* being moved */
+}
 .crow.f .nw {
   color: inherit;
   opacity: 0.74;

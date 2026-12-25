@@ -51,10 +51,16 @@ computer instead of the remote:
 - **Channels**, **Movies** and **Series** list every category of the provider. Untick one to hide it; the arrows change the order of
   the channel categories; ▸ opens a category to hide one channel or star it as a favourite. **Hide what is listed** and **Show what
   is listed** act on the list as it is filtered: search for `AR|` and hide everything that has it in one press.
-- **Options**: open the guide on **Favourites**, and let new categories of the provider start hidden. A category the page has not
+- **Favourites** lists them in their order on the TV: type a number or use the arrows to move one, ★ removes it. On the TV: **Favourites**
+  in the guide, Yellow > **Move**, Up / Down, then OK (Back puts it back).
+- **Options**: leave out the channels that are only a title between the others (`=== SPORT ===`; the page lists which ones), give only the
+  favourites a number, open the guide on **Favourites**, and let new categories of the provider start hidden. A category the page has not
   shown before is marked **New**.
+- **Numbers only for favourites**: the favourites are 1, 2, 3… in their order, the digits of the remote go to them, and no other channel
+  shows a number. A new favourite gets the last number. Radio stations count on their own: the digits go to them while one plays.
 - The TV leaves hidden categories and channels out everywhere: the tabs, **All channels**, Up/Down and the channel numbers (which
-  count again from 1). Changes show when you press Back on the code screen, or the next time Live TV opens.
+  count again from 1; without the title channels, the radio stations come after the TV channels, so there are no gaps).
+  Changes show when you press Back on the code screen, or the next time Live TV opens.
 
 - **Parental PIN** (under **Options**): set four digits, then the lock button next to a category of **Channels**, **Movies** or **Series**
   locks it. On the TV a locked category shows a lock; opening it, playing one of its channels or opening its Replay asks for the PIN
@@ -131,7 +137,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 |---|---|---|
 | Up / Down, CH+ / CH- | Next / previous channel | Move; CH+ / CH- page |
 | Left / Right | The [programmes of the channel](#the-channel-banner) | Left: one level up, to the [categories and the menu](#finding-your-way-in-the-guide); between posters the previous / next one; in the [time grid](#the-time-grid) the previous / next programme |
-| Digits | Jump to a channel number (playlist order); 0 on its own: the channel watched before | Same |
+| Digits | Jump to a channel number (playlist order, or [only favourites](#managing-what-shows-from-a-phone-or-computer)); 0 on its own: the channel watched before | Same |
 | OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (in the time grid, a past programme with Replay plays again) |
 | Guide | Open the [time grid](#the-time-grid) | Close the guide |
 | Green | Add / remove favourite | Add / remove favourite |
@@ -172,7 +178,7 @@ The guide has three levels, from left to right. **Left** or **Back** goes up one
 OK while watching opens the guide on the content, at the channel that plays.
 
 The number, the logo, the name and what is on (with how far it is) are shown for each channel, and a badge when it has
-[Replay](#films-series-and-radio-xtream-codes). **Options** (Yellow) make the channel a favourite, open its Replay, and narrow the list by
+[Replay](#films-series-and-radio-xtream-codes). **Options** (Yellow) make the channel a favourite, move it (in Favourites), open its Replay, and narrow the list by
 country, language and quality when the playlist names them (for example `NL`, `EN`, `HD`).
 
 The guide opens on the category you last chose a channel from (in **All channels** you

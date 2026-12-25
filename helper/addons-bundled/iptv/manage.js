@@ -48,6 +48,11 @@ const TEXTS = [
   'Remove the PIN',
   'Lock',
   'Set a PIN under Options to lock categories.',
+  'Favourites',
+  'No favourites yet. Press the green button on a channel.',
+  'This is the order on the TV. Type a number or use the arrows to move a channel.',
+  'Leave out the channels that are only a title between the others',
+  'Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab',
 ];
 
 function page(T, lang) {
@@ -89,6 +94,10 @@ button.p{background:#f5f6f8;color:#111;border:0;font-weight:600}
 .ch .row img{width:28px;height:28px;object-fit:contain;margin-right:8px}
 .star{color:#666;font-size:20px;background:none;border:0;padding:2px 6px}
 .star.on{color:#f3c623}
+.row .no{width:62px;height:auto;font:inherit;padding:6px;border-radius:8px;border:1px solid #444;background:#1b1b1b;color:#eee;text-align:center}
+.row img{width:34px;height:28px;object-fit:contain;margin-right:8px}
+.row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+details{color:#999;font-size:13px;margin:4px 0 8px 34px}
 .opt{display:flex;align-items:center;padding:12px 0;border-bottom:1px solid #262626}
 .opt input{width:22px;height:22px;margin-right:12px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#f5f6f8;color:#111;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s}
@@ -99,7 +108,7 @@ button.p{background:#f5f6f8;color:#111;border:0;font-weight:600}
 <header><h1><span>${esc(L['Manage your content'])}</span><span id=left></span></h1>
 <nav><button data-k=live class=on>${esc(L.Channels)}</button><button data-k=movie>${esc(L.Movies)}</button><button data-k=series>${esc(
     L.Series
-  )}</button><button data-k=opt>${esc(L.Options)}</button></nav></header>
+  )}</button><button data-k=fav>${esc(L.Favourites)}</button><button data-k=opt>${esc(L.Options)}</button></nav></header>
 <div id=warn><span id=warnt></span><button class=p id=ext>${esc(L['Add 5 minutes'])}</button></div>
 <main>
 <div id=lists><div class=tools><input type=search id=q placeholder="${esc(L.Search)}"><select id=flt><option value=all>${esc(L.All)}</option><option value=shown>${esc(
@@ -109,7 +118,7 @@ button.p{background:#f5f6f8;color:#111;border:0;font-weight:600}
 <p class=hint>${esc(L['These two buttons act on the list as it is filtered: search for a word, then hide everything that has it.'])}</p>
 <p class=hint id=lockhint></p>
 <div id=list></div></div>
-<div id=opts hidden></div>
+<div id=favs hidden></div><div id=opts hidden></div>
 <p class=hint>${esc(L['Changes show on the TV the next time Live TV opens, or when you close the code on the TV.'])}</p>
 </main>
 <div id=toast></div><div id=closed><p>${esc(L['The session is closed. Start a new one from Live TV on the TV.'])}</p></div>
@@ -129,8 +138,9 @@ function load(){req('GET','/m/data').then(function(d){D=d;left=d.left;clearInter
 function items(){var x=D&&D[K];if(!x||!x.items)return[];var q=$('q').value.trim().toLowerCase(),f=$('flt').value;return x.items.filter(function(i){if(q&&i[0].toLowerCase().indexOf(q)<0)return false;if(f==='shown')return!i[3];if(f==='hidden')return i[3];if(f==='new')return i[4];return true})}
 function draw(){
  [].forEach.call(document.querySelectorAll('nav button'),function(b){b.className=b.getAttribute('data-k')===K?'on':''});
- if(K==='opt'){$('lists').hidden=true;$('opts').hidden=false;drawOpts();return}
- $('lists').hidden=false;$('opts').hidden=true;
+ $('lists').hidden=K==='opt'||K==='fav';$('opts').hidden=K!=='opt';$('favs').hidden=K!=='fav';
+ if(K==='opt'){drawOpts();return}
+ if(K==='fav'){drawFavs();return}
  var x=D[K],l=$('list');
  if(x.error){l.innerHTML='<p class=hint>'+h(x.error)+'</p>';return}
  $('lockhint').textContent=D.pin?'':L['Set a PIN under Options to lock categories.'];
@@ -162,14 +172,35 @@ $('list').addEventListener('click',function(e){
 function bulk(hide){var it=items();if(!it.length)return;var names=it.map(function(i){i[3]=hide;return i[0]});draw();set({kind:K,names:names,hidden:hide})}
 $('showall').onclick=function(){bulk(false)};$('hideall').onclick=function(){bulk(true)};
 $('q').oninput=draw;$('flt').onchange=draw;
-[].forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){K=b.getAttribute('data-k');draw()}});
+[].forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){K=b.getAttribute('data-k');if(K==='fav')load();else draw()}});
+// the favourites, TV channels and radio stations each counted from 1 like on the TV
+function favsOf(r){return D.favs.filter(function(f){return f[3]===r})}
+function drawFavs(){
+ $('favs').innerHTML=D.favs.length?'<p class=hint>'+h(L['This is the order on the TV. Type a number or use the arrows to move a channel.'])+'</p>'+[false,true].map(function(r){
+  var a=favsOf(r);
+  return (r&&a.length?'<h3>'+h(L.radio)+'</h3>':'')+a.map(function(f,i){return '<div class=row data-k="'+h(f[0])+'"><input class=no type=number min=1 max='+a.length+' value='+(i+1)+' aria-label="'+h(f[1])+'">'+(f[2]?'<img src="'+h(f[2])+'" alt="" loading=lazy>':'')+'<span class=nm>'+h(f[1])+'</span><button class=mini data-a=up title="'+h(L['Move up'])+'">↑</button><button class=mini data-a=down title="'+h(L['Move down'])+'">↓</button><button class="star on" data-a=fav title="'+h(L.Favourite)+'">★</button></div>'}).join('');
+ }).join(''):'<p class=hint>'+h(L['No favourites yet. Press the green button on a channel.'])+'</p>';
+}
+function moveFav(key,to){
+ var f=D.favs.filter(function(x){return x[0]===key})[0],a=favsOf(f[3]),from=a.indexOf(f);
+ to=Math.max(0,Math.min(a.length-1,to));
+ if(to!==from){a.splice(from,1);a.splice(to,0,f);D.favs=(f[3]?favsOf(false).concat(a):a.concat(favsOf(true)));set({favOrder:D.favs.map(function(x){return x[0]})})}
+ drawFavs();
+}
+$('favs').addEventListener('click',function(e){
+ var a=e.target.getAttribute('data-a');if(!a)return;
+ var row=e.target.closest('.row'),key=row.getAttribute('data-k');
+ if(a==='fav'){D.favs=D.favs.filter(function(x){return x[0]!==key});drawFavs();set({fav:key,on:false})}
+ else moveFav(key,+row.querySelector('.no').defaultValue-1+(a==='up'?-1:1));
+});
+$('favs').addEventListener('change',function(e){var v=parseInt(e.target.value,10);if(v)moveFav(e.target.closest('.row').getAttribute('data-k'),v-1);else drawFavs()});
 function drawOpts(){
- var o=[['startFav',L['Open the guide on Favourites'],D.startFav],['live',L['New categories of channels start hidden'],D.live.autoHideNew]];
+ var o=[['clean',L['Leave out the channels that are only a title between the others'],D.clean],['favNum',L['Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab'],D.favNum],['startFav',L['Open the guide on Favourites'],D.startFav],['live',L['New categories of channels start hidden'],D.live.autoHideNew]];
  if(!D.movie.error)o.push(['movie',L['New film categories start hidden'],D.movie.autoHideNew],['series',L['New series categories start hidden'],D.series.autoHideNew]);
- $('opts').innerHTML=o.map(function(x){return '<label class=opt><input type=checkbox data-o="'+x[0]+'"'+(x[2]?' checked':'')+'>'+h(x[1])+'</label>'}).join('')+'<p><button id=seen>'+h(L['Mark the new categories as seen'])+'</button></p>'+
+ $('opts').innerHTML=o.map(function(x){return '<label class=opt><input type=checkbox data-o="'+x[0]+'"'+(x[2]?' checked':'')+'>'+h(x[1])+'</label>'+(x[0]==='clean'&&D.titles.length?'<details><summary>'+D.titles.length+' '+h(L.channels)+'</summary>'+D.titles.slice(0,500).map(h).join('<br>')+'</details>':'')}).join('')+'<p><button id=seen>'+h(L['Mark the new categories as seen'])+'</button></p>'+
   '<h3>'+h(L['Parental PIN'])+'</h3><p class=hint>'+h(L['Locked categories ask for this PIN on the TV before they open or play.'])+(D.pin?' '+h(L['A PIN is set.']):'')+'</p>'+
   '<div class=pin><input id=pinv type=password inputmode=numeric maxlength=4 autocomplete=off placeholder="'+h(L['Four digits'])+'"><button class=p id=pinsave>'+h(L['Save the PIN'])+'</button>'+(D.pin?'<button id=pinoff>'+h(L['Remove the PIN'])+'</button>':'')+'</div>';
- [].forEach.call(document.querySelectorAll('[data-o]'),function(c){c.onchange=function(){var k=c.getAttribute('data-o');if(k==='startFav'){D.startFav=c.checked;set({startFav:c.checked})}else{D[k].autoHideNew=c.checked;set({kind:k,autoHideNew:c.checked})}}});
+ [].forEach.call(document.querySelectorAll('[data-o]'),function(c){c.onchange=function(){var k=c.getAttribute('data-o');if(k==='startFav'||k==='clean'||k==='favNum'){var b={};b[k]=D[k]=c.checked;set(b)}else{D[k].autoHideNew=c.checked;set({kind:k,autoHideNew:c.checked})}}});
  $('seen').onclick=function(){set({seen:true}).then(load)};
  $('pinsave').onclick=function(){var v=$('pinv').value;if(!/^\\d{4}$/.test(v)){toast(L['Four digits']);return}set({pin:v}).then(function(r){if(r){D.pin=true;drawOpts()}})};
  if($('pinoff'))$('pinoff').onclick=function(){set({pin:''}).then(function(r){if(r){D.pin=false;drawOpts()}})};
