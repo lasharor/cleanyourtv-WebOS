@@ -140,7 +140,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 
 | Key | Watching | In the guide (OK) |
 |---|---|---|
-| Up / Down, CH+ / CH- | Next / previous channel | Move; CH+ / CH- page |
+| Up / Down, CH+ / CH- | Next / previous channel of the category it was chosen in (in **Favourites**: the next favourite) | Move; CH+ / CH- page |
 | Left / Right | The [programmes of the channel](#the-channel-banner) | Left: one level up, to the [categories and the menu](#finding-your-way-in-the-guide); between posters the previous / next one; in the [time grid](#the-time-grid) the previous / next programme |
 | Digits | Jump to a channel number (playlist order, or [only favourites](#managing-what-shows-from-a-phone-or-computer)); 0 on its own: the channel watched before | Same |
 | OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (the one already on goes on without loading again; in the time grid, a past programme with Replay plays again) |
@@ -151,8 +151,11 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Red | | [Search](#search) everything (the TV's keyboard) |
 | Back | Open the guide on the channels; twice in a row: return to the launcher (the Home key does it at once) | Clear filters and search, bring the time grid back to now, then one level up: the categories, the menu, and out of the guide |
 
-The colour keys that do something are shown at the bottom of the channel list, each with its coloured frame.
-On **Movies** and **Series** only Red does something.
+The colour keys that do something are shown at the bottom right, at the same place on every page of the guide, each with its coloured frame.
+In the menu and the categories only Red does something.
+
+Left alone for 20 seconds, the menu, the categories, the channel list and the time grid close on the channel that plays. Films, series,
+a search and a replay stay open.
 
 **Sleep timer.** The Yellow menu also has **Sleep timer** (15, 30, 60, 90 or 120 minutes, then off). A minute before
 the end a message counts down, and any key switches the timer off (the TV stays on); at the end the TV turns off (a full power-off, as the manager's power button).

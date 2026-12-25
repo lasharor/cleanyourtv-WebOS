@@ -591,6 +591,81 @@ run(async () => {
         'another channel, or the same one when it failed, stopped or hangs: loads'
       );
     }
+    // Up and Down stay in the category the channel was chosen in
+    {
+      const ch = (num, cat, more) => Object.assign({ num, key: 'k' + num, cats: [cat], fl: 0, url: 'u' + num }, more);
+      const chans = [ch(1, 'A'), ch(2, 'A'), ch(3, 'B'), ch(4, 'B', { url: '' }), ch(5, 'B'), ch(6, 'R', { fl: 8 }), ch(7, 'A')];
+      const byNum = {},
+        byKey = {};
+      chans.forEach(c => (byNum[c.num] = byKey[c.key] = c));
+      const zap = (tab, from, d, more) => {
+        let to = 'osd';
+        const store = { 'live.tab': tab };
+        const e = Object.assign(
+          {
+            byNum,
+            byKey,
+            chans,
+            cur: from,
+            groups: ['A', 'B', 'R'],
+            EX: [{ k: 'radio' }],
+            L: { m: 'movie' },
+            S: { fav: ['k5', 'k1', 'k6', 'k7'], recent: ['k3', 'k7', 'k1'] },
+            startFav: false,
+            zapRec: null,
+            isLocked: () => false,
+            showOsd: () => {},
+            play: n => (to = n),
+            localStorage: { getItem: k => store[k], setItem: (k, v) => (store[k] = v) },
+          },
+          more
+        );
+        pageFn(['step', 'zapList', 'baseList', 'guideTab', 'exOf', 'gb', 'isRadio'], e)(d);
+        return to + '|' + store['live.tab'];
+      };
+      ok(
+        zap('1', 5, 1) === '1|1' && zap('1', 1, 1) === '7|1' && zap('1', 7, 1) === '5|1' && zap('1', 5, -1) === '7|1',
+        'Up and Down in Favourites: the next favourite, in their order, round to the first'
+      );
+      ok(zap('g:B', 3, 1) === '5|g:B' && zap('g:B', 5, 1) === '3|g:B', 'in a category: its channels that have a stream');
+      ok(zap('0', 2, 1) === '3|0' && zap('0', 7, 1) === '1|0', 'All channels: every TV channel, no station');
+      ok(zap('1', 3, 1) === '5|g:B', 'a channel that is no favourite: on in its own category, and it stays there');
+      ok(zap('2', 7, 1, { zapRec: ['k7', 'k1', 'k3'] }) === '1|2', 'Recent: in the order it had when the channel was chosen');
+      ok(zap('x:radio', 6, 1) === 'osd|x:radio', 'the only station: nothing loads again');
+    }
+    // left alone, the guide closes on the channel that plays
+    {
+      const idle = more =>
+        pageFn(
+          ['idleOk'],
+          Object.assign(
+            {
+              L: { open: true, col: 'c', m: 'live' },
+              cur: 4,
+              started: true,
+              failed: false,
+              searching: false,
+              MV: {},
+              PN: {},
+              MG: {},
+              RP: {},
+              isLib: () => false,
+            },
+            more
+          )
+        )();
+      ok(idle() && idle({ L: { open: true, col: 'm', m: 'movie' }, isLib: () => true }), 'the guide left alone closes on the channel');
+      ok(
+        !idle({ isLib: () => true }) &&
+          !idle({ L: { open: true, col: 'c', m: 'search' } }) &&
+          !idle({ cur: 0 }) &&
+          !idle({ failed: true }) &&
+          !idle({ MV: { on: true } }) &&
+          !idle({ PN: { open: true } }) &&
+          !idle({ RP: { on: true } }),
+        'not over films, a search, a replay or a question, nor with no channel on'
+      );
+    }
     // the menu on top separates radio from TV: each has its own total and its own categories
     const kat = src.indexOf('  function countKinds(');
     const kinds = new Function('return ' + src.slice(kat, src.indexOf('\n  }\n', kat) + 4))()([

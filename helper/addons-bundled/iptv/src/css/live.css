@@ -362,6 +362,7 @@ svg.st {
 /* the guide. The menu (.mn), the categories (.pan) and the channels stand on a fade over the picture; films and series (.po posters, .lb
    rows with their description) and the tuner's guide on a plain ground (.op) */
 #lv-guide {
+  z-index: 0; /* the order of its parts stays inside */
   left: 0;
   top: 0;
   width: 1920px;
@@ -441,6 +442,7 @@ svg.st {
 /* the menu and the categories */
 #lv-cats {
   position: absolute;
+  z-index: 2;
   left: 48px;
   top: 140px;
   width: 500px;
@@ -523,23 +525,25 @@ svg.st {
 .keys .ky {
   border-color: #f5d90a;
 }
-#lv-gkeys {
-  position: absolute;
-  right: 72px;
-  bottom: 36px;
-}
 .keys .kb {
   border-color: #3e8ef7;
 }
-.po #lv-gkeys {
-  /* the posters go down to the edge: above them */
-  left: 72px;
-  right: auto;
-  top: 494px;
-  bottom: auto;
+/* always at the bottom right, on a fade: over the picture and over the posters, under everything else */
+#lv-gkeys {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 50px 72px 36px;
+  justify-content: flex-end;
+  background: linear-gradient(0deg, rgba(var(--night-rgb), 0.96) 60%, rgba(var(--night-rgb), 0) 100%);
+  pointer-events: none;
 }
-.gr #lv-gkeys {
-  display: none; /* the grid goes down to the edge */
+#lv-gkeys:empty {
+  display: none;
+}
+.po #lv-gkeys {
+  z-index: 1;
 }
 /* a channel, a season, an episode, a past programme */
 #lv-rows {
@@ -643,7 +647,7 @@ svg.st {
 /* posters */
 .po #lv-rows {
   left: 72px;
-  top: 556px;
+  top: 520px;
   width: 1800px;
 }
 .po.pan #lv-rows {
@@ -895,6 +899,13 @@ svg.st {
   height: 82px;
   padding-right: 8px; /* the space to the next programme */
 }
+.gr .grow,
+.gr .gc {
+  height: 76px; /* six channels, and the colour keys below */
+}
+.gr .grow {
+  margin-bottom: 8px;
+}
 .gc > div {
   height: 100%;
   padding: 0 22px;
@@ -905,6 +916,9 @@ svg.st {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.gr .gc > div {
+  line-height: 76px;
 }
 .gc.sm > div {
   padding: 0;

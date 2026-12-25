@@ -841,8 +841,8 @@ var LIVE = (function () {
     if (F.q && c.q !== F.q) return false;
     return true;
   }
-  function baseList(g) {
-    var radio = L.m === 'radio';
+  function baseList(g, radio) {
+    if (radio === undefined) radio = L.m === 'radio';
     function ofKind(c) {
       return c && isRadio(c) === radio;
     }
@@ -1143,7 +1143,8 @@ var LIVE = (function () {
   }
   /* remembers the tab a channel is chosen from, so the guide opens on it again */
   function keepTab() {
-    if (L.m === 'search') return;
+    if (L.m === 'search' || isLib()) return; /* a film leaves the category of the channels as it was */
+    if (L.g === 2) zapRec = S.recent.slice();
     try {
       localStorage.setItem('live.tab', L.g < 3 ? String(L.g) : exOf(L.g) ? 'x:' + exOf(L.g).k : 'g:' + groups[L.g - gb()]);
     } catch (e) {}
@@ -1153,6 +1154,7 @@ var LIVE = (function () {
     if (grid !== undefined) GR.view = grid && ADDON === 'iptv';
     L.open = true;
     L.col = 'c';
+    stir();
     clearTimeout(CT.t);
     if (cur === -1 && forceG < 0) forceG = vodG;
     if (forceG < 0) RP.on = false;
@@ -1227,6 +1229,8 @@ var LIVE = (function () {
     fetchVisible();
   }
   function closeList() {
+    /* closed on a category that has the channel on: Up and Down go on in it, and the guide opens on it again */
+    if (L.open && L.col === 'c' && !RP.on && cur > 0 && L.list.indexOf(byNum[cur]) >= 0) keepTab();
     L.open = false;
     endMove(true);
     GR.data = {};
@@ -1237,6 +1241,33 @@ var LIVE = (function () {
     layer('lv-filter', false);
     $('lv').classList.remove('gd', 'sm');
     layer('lv-guide', false);
+  }
+  /* left alone, the guide closes on the channel that plays. Not over films, series, a search or a replay, which are read or chosen at
+     leisure, nor over a question (the PIN, a favourite being moved), nor when no channel plays under it. */
+  var IDLE = 20000,
+    idleT = 0;
+  function idleOk() {
+    return !!(
+      L.open &&
+      cur > 0 &&
+      started &&
+      !failed &&
+      !searching &&
+      !MV.on &&
+      !PN.open &&
+      !MG.open &&
+      !RP.on &&
+      L.m !== 'search' &&
+      (L.col === 'm' || !isLib())
+    );
+  }
+  function stir() {
+    clearTimeout(idleT);
+    idleT = setTimeout(function () {
+      if (!o.on || !L.open) return;
+      if (idleOk()) closeList();
+      else stir();
+    }, IDLE);
   }
   function pct(p, now) {
     return Math.max(0, Math.min(100, ((now - p[0]) / (p[1] - p[0])) * 100));
@@ -1319,17 +1350,17 @@ var LIVE = (function () {
       $('lv-gkeys'),
       MV.on
         ? '<span>' + lesc(t('Up / Down: move. OK: done. Back: cancel.')) + '</span>'
-        : menu || pan || searching
+        : searching
           ? ''
           : keysHtml(
               [['kr', t('Search')]].concat(
-                chan || ADDON !== 'iptv' || (at && libFav(at))
+                !menu && !pan && (chan || ADDON !== 'iptv' || (at && libFav(at)))
                   ? [
                       ['kg', t('Favourite')],
                       ['ky', t('Options')],
                     ]
                   : [],
-                inHistory(at) ? [['kb', t('Remove from Continue watching')]] : []
+                !menu && !pan && inHistory(at) ? [['kb', t('Remove from Continue watching')]] : []
               )
             )
     );
@@ -3530,18 +3561,64 @@ var LIVE = (function () {
         }, 3000);
       });
   }
+  /* what Up and Down go through while watching: the category the channel was chosen in (Favourites stay Favourites), as the guide opens on
+     it. A channel that is not in it (typed, found by a search) goes on in its own category. Recent keeps the order it had when the channel
+     was chosen: zapping changes it. */
+  var zapRec = null;
+  function zapList(c) {
+    var radio = !!c && isRadio(c),
+      tab = '';
+    function list(g) {
+      if (g !== 2) return baseList(g, radio);
+      if (!zapRec) zapRec = S.recent.slice();
+      return zapRec
+        .map(function (k) {
+          return byKey[k];
+        })
+        .filter(function (x) {
+          return x && isRadio(x) === radio;
+        });
+    }
+    if (!c) return baseList(0, false);
+    try {
+      tab = localStorage.getItem('live.tab') || '';
+    } catch (e) {}
+    if (!tab && startFav) tab = '1';
+    var own = false,
+      g = guideTab(
+        tab,
+        groups,
+        c,
+        function (n) {
+          own = !(exOf(n) && !radio) && list(n).indexOf(c) >= 0;
+          return own;
+        },
+        EX.map(function (x) {
+          return x.k;
+        })
+      );
+    if (!own) {
+      try {
+        localStorage.setItem('live.tab', g < 3 ? String(g) : 'g:' + groups[g - gb()]);
+      } catch (e) {}
+    }
+    return list(g);
+  }
   function step(d) {
-    var i = chans.indexOf(byNum[cur]),
-      n = chans.length,
-      r = !!(byNum[cur] && isRadio(byNum[cur]));
-    /* Up and Down zap through the channels that have a stream: radio stations among themselves, TV channels among themselves */
+    var c = byNum[cur],
+      l = zapList(c),
+      i = l.indexOf(c),
+      n = l.length;
+    /* only channels that have a stream; radio stations among themselves, TV channels among themselves */
     for (var k = 0; k < n; k++) {
       i = (i + d + n) % n;
-      if (chans[i].url && isRadio(chans[i]) === r && !isLocked(chans[i])) {
-        play(chans[i].num, false, 180);
+      if (l[i] === c) break;
+      if (l[i].url && !isLocked(l[i])) {
+        play(l[i].num, false, 180);
         return;
       }
     }
+    if (c) showOsd(); /* the only one there */
   }
   var guideNext = false;
   o.enter = function (guide) {
@@ -3621,6 +3698,7 @@ var LIVE = (function () {
     var k = e.keyCode,
       again = Date.now() - backAt < 2200;
     if (!e.repeat) backAt = 0;
+    stir();
     if (again && L.open && (k === 461 || k === 27 || k === 8)) {
       e.preventDefault();
       if (!e.repeat) o.exit();
@@ -3794,7 +3872,9 @@ var LIVE = (function () {
     heldP = false,
     wheelAt = 0,
     pX = -1,
-    pY = -1;
+    pY = -1,
+    mX = -1,
+    mY = -1;
   function near(ev, sel) {
     return ev.target && ev.target.closest ? ev.target.closest(sel) : null;
   }
@@ -3802,6 +3882,9 @@ var LIVE = (function () {
     return +el.getAttribute(a);
   }
   lvEl.addEventListener('mousemove', function (ev) {
+    if (ev.clientX !== mX || ev.clientY !== mY) stir(); /* the browser also sends one when what is under a still pointer changes */
+    mX = ev.clientX;
+    mY = ev.clientY;
     if (!o.on || !loaded || searching || MV.on || Date.now() - lastKey < 1500) return;
     if (pX < 0) {
       pX = ev.clientX;
@@ -3851,6 +3934,7 @@ var LIVE = (function () {
     } else showOsd();
   });
   lvEl.addEventListener('mousedown', function (ev) {
+    stir();
     heldP = false;
     clearTimeout(holdP);
     if (!o.on || !loaded || searching || MV.on || FP.open || M.open) return;
@@ -3966,6 +4050,7 @@ var LIVE = (function () {
     'wheel',
     function (ev) {
       if (!o.on || searching || !ev.deltaY) return;
+      stir();
       if (MV.on) {
         moveFav(ev.deltaY < 0 ? -1 : 1);
         return;
