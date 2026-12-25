@@ -947,5 +947,6 @@
  "Leave out the channels that are only a title between the others": "Убрать каналы, которые служат лишь заголовком между другими",
  "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Номера только для избранного: 1, 2, 3… в порядке вкладки «Избранное»",
  "No favourite has this number": "Нет избранного канала с этим номером",
- "Up / Down: move. OK: done. Back: cancel.": "Вверх / Вниз: переместить. OK: готово. Назад: отмена."
+ "Up / Down: move. OK: done. Back: cancel.": "Вверх / Вниз: переместить. OK: готово. Назад: отмена.",
+ "Press Back again to leave": "Нажмите «Назад» ещё раз, чтобы выйти"
 }

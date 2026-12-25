@@ -1925,5 +1925,6 @@
  "Leave out the channels that are only a title between the others": "Retirer les fausses chaînes qui ne sont qu'un titre entre les autres",
  "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Numéros réservés aux favoris : 1, 2, 3… dans l'ordre de l'onglet Favoris",
  "No favourite has this number": "Aucun favori n'a ce numéro",
- "Up / Down: move. OK: done. Back: cancel.": "Haut / Bas : déplacer. OK : terminé. Retour : annuler."
+ "Up / Down: move. OK: done. Back: cancel.": "Haut / Bas : déplacer. OK : terminé. Retour : annuler.",
+ "Press Back again to leave": "Appuyez encore sur Retour pour quitter"
 }

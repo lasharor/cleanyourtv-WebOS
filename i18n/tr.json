@@ -913,5 +913,6 @@
  "Leave out the channels that are only a title between the others": "Yalnızca diğerlerinin arasında başlık olan kanalları çıkar",
  "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Numaralar yalnızca favoriler için: Favoriler sekmesindeki sırayla 1, 2, 3…",
  "No favourite has this number": "Bu numarada favori yok",
- "Up / Down: move. OK: done. Back: cancel.": "Yukarı / Aşağı: taşı. OK: tamam. Geri: iptal."
+ "Up / Down: move. OK: done. Back: cancel.": "Yukarı / Aşağı: taşı. OK: tamam. Geri: iptal.",
+ "Press Back again to leave": "Çıkmak için Geri tuşuna tekrar basın"
 }
