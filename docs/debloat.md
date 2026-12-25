@@ -59,7 +59,8 @@ Select an app to change:
 - **Back to the TV's own**: the values the TV had when it started.
 
 An app LG does not allow to be preloaded on your TV, and Home (which LG manages with its own rules), are shown but cannot be changed.
-Switching an app off also closes it when it runs in the background and is not in front.
+Switching an app off also closes it when it runs in the background and is not in front. AirPlay is the exception: closing it makes the
+TV go to Home or to LG's Live TV, so it is only not started again.
 
 The choices are kept in `options.preloadPolicy` in `config.json`. LG's preload manager keeps nothing over a reboot, so the service
 sets them again about 20 seconds after it starts, again every 5 minutes in case LG changed them back, and right after the TV wakes from standby (LG sets its own policy again then; Node does not count standby time, so waiting for the 5 minutes would take 5 awake minutes). The wake check (a look every 10 seconds) only runs while at least one app has a saved choice; a choice made or reset in the manager starts or stops it at once, and with no choices the service has no extra timer. If the preload manager does not answer (early in a cold boot it may not be up yet), the boot, wake and 5 minute sets try again up to 3 times, 5 seconds apart, and log each try; a choice made in the manager app is not retried. Nothing is written to
