@@ -466,6 +466,7 @@ svg.st {
 /* the guide. The menu, the categories and the channels stand on the theme's menu ground; films and series (.po posters, .lb rows with
    their description) and the tuner's guide on a plain ground (.op) */
 #lv-guide {
+  z-index: 0; /* the order of its parts stays inside */
   left: 0;
   top: 0;
   width: 1920px;
@@ -533,6 +534,7 @@ svg.st {
 /* the menu and the categories */
 #lv-cats {
   position: absolute;
+  z-index: 2;
   left: 48px;
   top: 140px;
   width: 500px;
@@ -734,7 +736,7 @@ svg.st {
 /* posters */
 .po #lv-rows {
   left: 72px;
-  top: 556px;
+  top: 520px;
   width: 1800px;
 }
 .po.pan #lv-rows {
@@ -986,6 +988,13 @@ svg.st {
   height: 82px;
   padding-right: 8px; /* the space to the next programme */
 }
+.gr .grow,
+.gr .gc {
+  height: 76px; /* six channels, and the colour keys below */
+}
+.gr .grow {
+  margin-bottom: 8px;
+}
 .gc > div {
   height: 100%;
   padding: 0 22px;
@@ -996,6 +1005,9 @@ svg.st {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.gr .gc > div {
+  line-height: 76px;
 }
 .gc.sm > div {
   padding: 0;
