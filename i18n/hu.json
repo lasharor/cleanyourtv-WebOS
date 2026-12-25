@@ -914,5 +914,6 @@
   "Leave out the channels that are only a title between the others": "A csak címként szolgáló csatornák kihagyása",
   "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Számok csak a kedvenceknek: 1, 2, 3… a Kedvencek lap sorrendjében",
   "No favourite has this number": "Nincs ilyen számú kedvenc",
-  "Up / Down: move. OK: done. Back: cancel.": "Fel / Le: mozgatás. OK: kész. Vissza: mégse."
+  "Up / Down: move. OK: done. Back: cancel.": "Fel / Le: mozgatás. OK: kész. Vissza: mégse.",
+  "Press Back again to leave": "A kilépéshez nyomja meg újra a Vissza gombot"
 }

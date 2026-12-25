@@ -144,7 +144,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Yellow | Player menu (the rows that apply, in this order: favourite, previous channel, TV guide (the time grid), audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | Options: favourite, Replay, filters |
 | Blue | Statistics | Replay of the channel, when its server keeps one |
 | Red | | [Search](#search) everything (the TV's keyboard) |
-| Back | Return to the launcher | Clear filters and search, bring the time grid back to now, then one level up: the categories, the menu, and out of the guide |
+| Back | Open the guide on the channels; twice in a row: return to the launcher (the Home key does it at once) | Clear filters and search, bring the time grid back to now, then one level up: the categories, the menu, and out of the guide |
 
 The colour keys that do something are shown at the bottom of the channel list, each with its coloured frame.
 On **Movies** and **Series** only Red does something.
