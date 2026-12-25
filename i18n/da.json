@@ -1922,5 +1922,9 @@
  "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Kun numre til favoritter: 1, 2, 3… i rækkefølgen fra fanen Favoritter",
  "No favourite has this number": "Ingen favorit har dette nummer",
  "Up / Down: move. OK: done. Back: cancel.": "Op / Ned: flyt. OK: færdig. Tilbage: annuller.",
- "Press Back again to leave": "Tryk på Tilbage igen for at afslutte"
+ "Press Back again to leave": "Tryk på Tilbage igen for at afslutte",
+ "Start from the beginning": "Start fra begyndelsen",
+ "All episodes": "Alle afsnit",
+ "Remove from Continue watching": "Fjern fra Se videre",
+ "Removed from Continue watching": "Fjernet fra Se videre"
 }

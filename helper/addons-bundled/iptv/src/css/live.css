@@ -528,9 +528,18 @@ svg.st {
   right: 72px;
   bottom: 36px;
 }
-.po #lv-gkeys,
+.keys .kb {
+  border-color: #3e8ef7;
+}
+.po #lv-gkeys {
+  /* the posters go down to the edge: above them */
+  left: 72px;
+  right: auto;
+  top: 494px;
+  bottom: auto;
+}
 .gr #lv-gkeys {
-  display: none; /* the posters and the grid go down to the edge */
+  display: none; /* the grid goes down to the edge */
 }
 /* a channel, a season, an episode, a past programme */
 #lv-rows {
@@ -679,6 +688,16 @@ svg.st {
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.72);
   font-size: 21px;
+}
+.pc svg.st {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.72);
 }
 .pc.f {
   box-shadow:

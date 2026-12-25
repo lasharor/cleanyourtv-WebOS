@@ -914,5 +914,9 @@
  "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Numaralar yalnızca favoriler için: Favoriler sekmesindeki sırayla 1, 2, 3…",
  "No favourite has this number": "Bu numarada favori yok",
  "Up / Down: move. OK: done. Back: cancel.": "Yukarı / Aşağı: taşı. OK: tamam. Geri: iptal.",
- "Press Back again to leave": "Çıkmak için Geri tuşuna tekrar basın"
+ "Press Back again to leave": "Çıkmak için Geri tuşuna tekrar basın",
+ "Start from the beginning": "Baştan başlat",
+ "All episodes": "Tüm bölümler",
+ "Remove from Continue watching": "İzlemeye devam et listesinden kaldır",
+ "Removed from Continue watching": "İzlemeye devam et listesinden kaldırıldı"
 }

@@ -102,11 +102,16 @@ While a film or an episode plays:
 | Back, Stop | Back to the list it was chosen from; the live channel plays again behind it |
 | Up / Down | Show the banner (time played and length) |
 
-The place you left a film or an episode is kept on the TV (the last 60 titles) and it starts there next time; the list shows it as a badge.
-**Continue watching**, at the top of **Movies** and of **Series**, lists what was left half-way, the latest first (a title watched past 95%
-counts as seen and leaves it).
+The place you left a film or an episode is kept on the TV (the last 60 titles); the list shows it as a badge, and **OK** then asks whether
+to resume there or to start from the beginning. **Continue watching**, at the top of **Movies** and of **Series**, lists what was left
+half-way, the latest first. A film watched past 95% counts as seen and leaves it. A series has one entry, at the episode you are at; when
+that one was seen to its end the entry moves on to the next episode, and after the last one it goes. **Blue**, or Options, takes a title
+out of the list (its place is forgotten too).
 
-**Next episode.** When an episode chosen from a series ends, the next one (the next season after the last episode of one) starts after a
+**Favourite films and series.** **Green** on a film or a series (or on one of its seasons or episodes) adds it to **Favourites**, under
+Continue watching, or takes it out again. They are kept on the TV, apart from the favourite channels.
+
+**Next episode.** When an episode ends, also one that was opened from Continue watching, the next one (the next season after the last episode of one) starts after a
 10-second countdown: **OK** starts it at once, **Back** stops and goes back to the list.
 
 **Replay.** When the provider keeps past programmes of a channel (`tv_archive` in the Xtream account; the guide shows a **Replay** badge),
@@ -138,11 +143,11 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Up / Down, CH+ / CH- | Next / previous channel | Move; CH+ / CH- page |
 | Left / Right | The [programmes of the channel](#the-channel-banner) | Left: one level up, to the [categories and the menu](#finding-your-way-in-the-guide); between posters the previous / next one; in the [time grid](#the-time-grid) the previous / next programme |
 | Digits | Jump to a channel number (playlist order, or [only favourites](#managing-what-shows-from-a-phone-or-computer)); 0 on its own: the channel watched before | Same |
-| OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (in the time grid, a past programme with Replay plays again) |
+| OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (the one already on goes on without loading again; in the time grid, a past programme with Replay plays again) |
 | Guide | Open the [time grid](#the-time-grid) | Close the guide |
 | Green | Add / remove favourite | Add / remove favourite |
-| Yellow | Player menu (the rows that apply, in this order: favourite, previous channel, TV guide (the time grid), audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | Options: favourite, Replay, filters |
-| Blue | Statistics | Replay of the channel, when its server keeps one |
+| Yellow | Player menu (the rows that apply, in this order: favourite, previous channel, TV guide (the time grid), audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | Options: favourite, Replay, filters (a series: all episodes; a film or series: remove from Continue watching) |
+| Blue | Statistics | Replay of the channel, when its server keeps one; a film or series: remove it from Continue watching |
 | Red | | [Search](#search) everything (the TV's keyboard) |
 | Back | Open the guide on the channels; twice in a row: return to the launcher (the Home key does it at once) | Clear filters and search, bring the time grid back to now, then one level up: the categories, the menu, and out of the guide |
 
@@ -290,5 +295,5 @@ curl -X POST localhost:8765/api/live/reset
 ```
 
 Favourites, recent channels and the failed-channel list are stored in `state.json` in the same folder; what is hidden or locked, and the
-hash of the parental PIN, in `manage.json`. Places in films, Continue watching, the chosen languages
+hash of the parental PIN, in `manage.json`. Places in films, Continue watching, favourite films and series, the chosen languages
 and the way each channel last played are kept by the page itself (its browser storage on the TV).

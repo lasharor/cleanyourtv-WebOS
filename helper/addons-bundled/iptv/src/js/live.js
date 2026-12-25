@@ -169,7 +169,23 @@ var LIVE = (function () {
 
   /* ---------- what the viewer did (kept in the service) ---------- */
   function isFav(c) {
-    return S.fav.indexOf(c.key) >= 0;
+    var f = libFav(c);
+    return f ? !!vodFavs()[f.k] : S.fav.indexOf(c.key) >= 0;
+  }
+  /* films and series have favourites of their own, kept on this TV like the places in them: {'movie:id' or 'series:id': what a row needs} */
+  var VF = null;
+  function vodFavs() {
+    return VF || (VF = kept('live.vodfav'));
+  }
+  /* what a row, or the film that plays, is as a favourite; a season or an episode stands for its series */
+  function libFav(c) {
+    c = (c && c.row) || c;
+    var l = c && c.lib,
+      x = (l && l.extra) || {};
+    if (!l) return null;
+    if (l.type === 'movie' || l.type === 'series')
+      return { k: l.type + ':' + l.id, type: l.type, id: l.id, n: c.name, l: c.logo, s: l.sub, u: c.url };
+    return x.sid ? { k: 'series:' + x.sid, type: 'series', id: x.sid, n: x.sn, l: c.logo, s: '', u: '' } : null;
   }
   /* the favourites that have a number, stations and TV channels apart */
   function favsLike(radio) {
@@ -196,8 +212,17 @@ var LIVE = (function () {
     api(LIVE_API + '/state', b).catch(function () {});
   }
   function toggleFav(c) {
-    if (!c || !c.key) return;
+    var f = libFav(c);
+    if (!f && (!c || !c.key)) return;
     var on = !isFav(c);
+    if (f) {
+      if (on) vodFavs()[f.k] = Object.assign({ at: Date.now() }, f);
+      else delete vodFavs()[f.k];
+      keep('live.vodfav', VF);
+      toastL(t(on ? 'Added to favourites' : 'Removed from favourites'));
+      libAgain();
+      return;
+    }
     S.fav = S.fav.filter(function (k) {
       return k !== c.key;
     });
@@ -576,6 +601,12 @@ var LIVE = (function () {
     lineFetch(c);
     if (!quiet) showOsd();
     else fillOsd();
+  }
+  /* a channel that was picked: the one already on goes on as it is, only the banner shows (one that failed, paused or hangs starts again) */
+  function watch(num) {
+    var on = num === cur && num !== -1 && !failed && video && !isLocked(byNum[num]);
+    if (on && (!started || (!video.paused && video.readyState >= 3))) showOsd();
+    else play(num);
   }
   function pickStream(i) {
     var c = byNum[cur];
@@ -1032,12 +1063,12 @@ var LIVE = (function () {
     fetchVisible();
   }
   function catLevel(row) {
-    var cont = row.lib.type === 'cont';
+    var own = row.lib.type !== 'cat'; /* Continue watching and Favourites: libList() fills them */
     return {
       title: row.name,
       cid: row.lib.id,
-      req: cont ? '' : '/lib?kind=' + row.lib.kind + '&cat=' + encodeURIComponent(row.lib.id),
-      rows: cont ? row.lib.extra.rows : null,
+      req: own ? '' : '/lib?kind=' + row.lib.kind + '&cat=' + encodeURIComponent(row.lib.id),
+      rows: own ? [] : null,
       ci: 0,
     };
   }
@@ -1134,6 +1165,11 @@ var LIVE = (function () {
       var fx = exOf(L.g),
         fs = fx && fx.k !== 'radio' ? LB[fx.k] : null;
       L.ci = fs ? Math.max(0, Math.min(fs.stack[fs.stack.length - 1].ci || 0, L.list.length - 1)) : 0;
+      /* Continue watching has the latest first: what was just watched moved */
+      if (fs && fs.stack[fs.stack.length - 1].cid === 'cont' && byNum[-1])
+        L.list.forEach(function (r, i) {
+          if (r.lib.id === epOf(byNum[-1].row).sid || vodKey(r) === byNum[-1].vod) L.ci = i;
+        });
       if (L.m === 'search') L.ci = Math.max(0, Math.min(SR.at, L.list.length - 1));
       if (RP.on) L.ci = Math.max(0, Math.min(RP.ci, L.list.length - 1));
       else if (GR.ch) L.ci = Math.max(0, L.list.indexOf(GR.ch)); /* back from a replay started in the grid */
@@ -1233,7 +1269,13 @@ var LIVE = (function () {
   /* films and series show as posters, everything else as rows */
   function posterOn() {
     var c = L.list[0];
-    return !RP.on && (isLib() || L.m === 'search') && !!c && !!c.lib && (c.lib.type === 'movie' || c.lib.type === 'series');
+    return (
+      !RP.on &&
+      (isLib() || L.m === 'search') &&
+      !!c &&
+      !!c.lib &&
+      (/^(movie|series|go)$/.test(c.lib.type) || !!(c.lib.extra && c.lib.extra.cont))
+    );
   }
   /* how many posters are beside each other: fewer next to the categories */
   function across() {
@@ -1271,7 +1313,8 @@ var LIVE = (function () {
     var ft = menu || searching || isLib() ? '' : filterText();
     setHtml($('lv-gtabs'), ft ? '<div class="ctab f">' + lesc(t('Filters') + ': ' + ft) + '</div>' : '');
     $('lv-gclock').textContent = new Date().toLocaleTimeString(LOC, clockOpts());
-    var chan = !pan && !RP.on && !isLib() && !rowsLib;
+    var chan = !pan && !RP.on && !isLib() && !rowsLib,
+      at = L.list[L.ci];
     setHtml(
       $('lv-gkeys'),
       MV.on
@@ -1280,12 +1323,13 @@ var LIVE = (function () {
           ? ''
           : keysHtml(
               [['kr', t('Search')]].concat(
-                chan || ADDON !== 'iptv'
+                chan || ADDON !== 'iptv' || (at && libFav(at))
                   ? [
                       ['kg', t('Favourite')],
                       ['ky', t('Options')],
                     ]
-                  : []
+                  : [],
+                inHistory(at) ? [['kb', t('Remove from Continue watching')]] : []
               )
             )
     );
@@ -1393,6 +1437,7 @@ var LIVE = (function () {
         '</span>' +
         (c.logo ? '<img src="' + lesc(c.logo) + '" alt="">' : '') +
         (at ? '<b>' + lesc(clock(at)) + '</b>' : '') +
+        (isFav(c) ? STAR : '') +
         '</div>';
     }
     setHtml($('lv-rows'), h);
@@ -1480,8 +1525,8 @@ var LIVE = (function () {
         return;
       }
       var c = L.list[L.ci];
-      if (c && c.lib && (c.lib.type === 'movie' || c.lib.type === 'series') && !LI[vodKey(c)]) {
-        var lk = vodKey(c);
+      if (c && c.lib && /^(movie|series|go)$/.test(c.lib.type) && !LI[c.lib.kind + ':' + c.lib.id]) {
+        var lk = c.lib.kind + ':' + c.lib.id;
         LI[lk] = { busy: true };
         api(LIVE_API + '/lib/info?kind=' + c.lib.kind + '&id=' + encodeURIComponent(c.lib.id)).then(
           function (x) {
@@ -1800,21 +1845,54 @@ var LIVE = (function () {
     }
     return [];
   }
+  /* the seasons and episodes of a series know which one it is */
+  function ofSeries(rows, sid, name) {
+    rows.forEach(function (r) {
+      r.lib.extra.sid = sid;
+      r.lib.extra.sn = name;
+      if (r.lib.extra.eps) ofSeries(r.lib.extra.eps, sid, name);
+    });
+    return rows;
+  }
+  function seriesLevel(sid, name) {
+    return { title: name, sid: sid, req: '/lib/info?kind=series&id=' + encodeURIComponent(sid), rows: null, ci: 0 };
+  }
   function libList(k) {
     var top = libTop(k);
     if (!top.rows) {
       libLoad(k);
       return [];
     }
+    if (top.cid === 'cont') top.rows = contRows(k);
+    else if (top.cid === 'fav') top.rows = favRows(k);
     return LB[k].stack.length > 1 ? top.rows : []; /* the categories themselves are in the panel */
   }
   /* the categories of Movies or Series, with what was left half-way, newest first, on top */
   function libRoot(k) {
     libTop(k);
     var rows = LB[k].stack[0].rows || [],
-      cr = contRows(k);
-    return cr.length ? [libRow(k, 'cont', 'cont', t('Continue watching'), '', '', '', { rows: cr })].concat(rows) : rows;
+      own = [];
+    if (contRows(k).length) own.push(libRow(k, 'cont', 'cont', t('Continue watching')));
+    if (favRows(k).length) own.push(libRow(k, 'fav', 'fav', t('Favourites')));
+    return own.concat(rows);
   }
+  /* the favourite films or series, the latest first */
+  function favRows(kind) {
+    var all = vodFavs();
+    return Object.keys(all)
+      .filter(function (k) {
+        return all[k].type === kind;
+      })
+      .sort(function (a, b) {
+        return all[b].at - all[a].at;
+      })
+      .map(function (k) {
+        var f = all[k];
+        return libRow(kind, f.type, f.id, f.n, f.l, f.s, f.u);
+      });
+  }
+  /* what was left half-way: films, and one row per series (where it is). An episode kept by an older version does not say its series: it
+     has a row of its own */
   function contRows(kind) {
     var all = vodAll(),
       meta = vodMeta(),
@@ -1822,8 +1900,13 @@ var LIVE = (function () {
       out = [];
     Object.keys(meta).forEach(function (k) {
       var m = meta[k];
-      if (k.indexOf(pre) !== 0 || !all[k] || !m || !m.u) return;
-      out.push([m.at || 0, libRow(kind, kind === 'series' ? 'ep' : 'movie', k.slice(pre.length), m.n, m.l, m.s, m.u)]);
+      if (k.indexOf(pre) !== 0 || !all[k] || !m || !m.u || m.sid) return;
+      out.push([m.at || 0, libRow(kind, kind === 'series' ? 'ep' : 'movie', k.slice(pre.length), m.n, m.l, m.s, m.u, { cont: true })]);
+    });
+    var ser = kind === 'series' ? kept('live.vodser') : {};
+    Object.keys(ser).forEach(function (sid) {
+      var x = ser[sid];
+      out.push([x.at, libRow(kind, 'go', sid, x.sn, x.l, x.s + '  ·  ' + x.n, x.u, { sid: sid, sn: x.sn, ep: x.ep, n: x.n, s: x.s })]);
     });
     return out
       .sort(function (a, b) {
@@ -1838,17 +1921,82 @@ var LIVE = (function () {
   function epSeq(k) {
     var st = LB[k] ? LB[k].stack : [],
       top = st[st.length - 1],
-      up = st[st.length - 2],
-      seq = (top && top.rows) || [];
-    if (up && up.rows && up.rows.length && up.rows[0].lib && up.rows[0].lib.type === 'season') {
-      seq = [];
-      up.rows.forEach(function (x) {
-        seq = seq.concat(x.lib.extra.eps);
-      });
-    }
-    return seq.filter(function (x) {
-      return x.lib && x.lib.type === 'ep';
+      up = st[st.length - 2];
+    if (top && top.cid === 'cont') return null; /* what was left half-way is not a series */
+    return episodes(up && up.rows && up.rows.length && up.rows[0].lib.type === 'season' ? up.rows : (top && top.rows) || []);
+  }
+  function episodes(rows) {
+    var seq = [];
+    rows.forEach(function (x) {
+      if (x.lib.type === 'season') seq = seq.concat(x.lib.extra.eps);
+      else if (x.lib.type === 'ep') seq.push(x);
     });
+    return seq;
+  }
+  /* a series in Continue watching: its episode, with the ones after it. Without an answer the episode plays on its own. */
+  function playSeries(c, fresh) {
+    var x = c.lib.extra;
+    if (x.busy) return;
+    x.busy = true;
+    function go(rows) {
+      x.busy = false;
+      if (!L.open || L.list[L.ci] !== c) return;
+      var seq = episodes(rows),
+        r = seq.filter(function (e) {
+          return e.lib.id === x.ep;
+        })[0];
+      keepTab();
+      closeList();
+      playVod(r || libRow(c.lib.kind, 'ep', x.ep, x.n, c.logo, x.s, c.url, { sid: x.sid, sn: x.sn }), r ? seq : null, fresh);
+    }
+    api(LIVE_API + seriesLevel(x.sid).req).then(
+      function (r) {
+        go(r && !r.error ? ofSeries(libRows(c.lib.kind, r), x.sid, x.sn) : []);
+      },
+      function () {
+        go([]);
+      }
+    );
+  }
+  function openLevel(k, level) {
+    LB[k].stack.push(level);
+    Q = '';
+    L.list = listFor(L.g);
+    L.ci = 0;
+    drawList();
+    fetchVisible();
+  }
+  /* a film or an episode with a place: go on from there, or start again; go(fresh) plays it */
+  function askStart(c, go) {
+    var at = vodPos(vodKey(c)),
+      rows = [
+        {
+          label: t('Resume from') + ' ' + clock(at),
+          fn: function () {
+            go(false);
+          },
+        },
+        {
+          label: t('Start from the beginning'),
+          fn: function () {
+            go(true);
+          },
+        },
+      ];
+    if (!at) return go(false);
+    if (c.lib.type === 'go') rows.push(allEpisodes(c));
+    FP = { open: true, i: 0, title: c.name, rows: rows };
+    drawFilter();
+    layer('lv-filter', true);
+  }
+  function allEpisodes(c) {
+    return {
+      label: t('All episodes'),
+      fn: function () {
+        libTop(c.lib.kind).ci = L.ci;
+        openLevel(c.lib.kind, seriesLevel(c.lib.id, c.name));
+      },
+    };
   }
   function libLoad(k) {
     var top = libTop(k);
@@ -1871,7 +2019,7 @@ var LIVE = (function () {
         if (!r || r.error) {
           top.err = (r && r.error) || 'No answer';
           top.rows = [];
-        } else top.rows = libRows(k, r);
+        } else top.rows = top.sid ? ofSeries(libRows(k, r), top.sid, top.title) : libRows(k, r);
         done();
       },
       function () {
@@ -1920,7 +2068,7 @@ var LIVE = (function () {
     if (!ch.lib) {
       keepTab();
       closeList();
-      play(ch.num);
+      watch(ch.num);
       return;
     }
     var k = ch.lib.kind;
@@ -1936,30 +2084,19 @@ var LIVE = (function () {
     if (L.m !== 'search') libTop(k).ci = L.ci;
     if (ch.lib.type === 'season') {
       /* the episodes of one season, already read with the series */
-      s.stack.push({ title: s.stack[s.stack.length - 1].title + ' · ' + ch.name, req: '', rows: ch.lib.extra.eps, ci: 0 });
-      Q = '';
-      L.list = listFor(L.g);
-      L.ci = 0;
-      drawList();
-      fetchVisible();
+      openLevel(k, { title: s.stack[s.stack.length - 1].title + ' · ' + ch.name, req: '', rows: ch.lib.extra.eps, ci: 0 });
       return;
     }
     if (ch.lib.type === 'cat' || ch.lib.type === 'series') {
-      s.stack.push(
-        ch.lib.type === 'cat'
-          ? catLevel(ch)
-          : { title: ch.name, req: '/lib/info?kind=series&id=' + encodeURIComponent(ch.lib.id), rows: null, ci: 0 }
-      );
-      Q = '';
-      L.list = listFor(L.g);
-      L.ci = 0;
-      drawList();
-      fetchVisible();
+      openLevel(k, ch.lib.type === 'cat' ? catLevel(ch) : seriesLevel(ch.lib.id, ch.name));
       return;
     }
-    keepTab();
-    closeList();
-    playVod(ch, ch.lib.type === 'ep' ? epSeq(k) : null);
+    askStart(ch, function (fresh) {
+      if (ch.lib.type === 'go') return playSeries(ch, fresh);
+      keepTab();
+      closeList();
+      playVod(ch, ch.lib.type === 'ep' ? epSeq(k) : null, fresh);
+    });
   }
   /* Back in Movies or Series goes up a level first (a season, a series); from a category's list it goes to the panel */
   function libBack() {
@@ -1983,8 +2120,8 @@ var LIVE = (function () {
     return true;
   }
   function drawLibDetail(c) {
-    var inf = LI[vodKey(c)] || null,
-      vod = c.lib.type === 'movie' || c.lib.type === 'series',
+    var inf = LI[c.lib.kind + ':' + c.lib.id] || null,
+      vod = posterOn(),
       plot = (c.lib.extra && c.lib.extra.plot) || (inf && inf.plot) || '',
       cover = (inf && inf.cover) || c.logo,
       pos = vodPos(vodKey(c)),
@@ -2010,21 +2147,25 @@ var LIVE = (function () {
 
   /* a film or an episode: channel -1, its place kept on this TV (at most 60 titles) */
   function vodKey(r) {
-    return r.lib ? r.lib.kind + ':' + r.lib.id : r.vod || '';
+    return r.lib ? r.lib.kind + ':' + (r.lib.type === 'go' ? r.lib.extra.ep : r.lib.id) : r.vod || '';
+  }
+  function kept(name) {
+    try {
+      return JSON.parse(localStorage.getItem(name) || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function keep(name, v) {
+    try {
+      localStorage.setItem(name, JSON.stringify(v));
+    } catch (e) {}
   }
   function vodAll() {
-    try {
-      return JSON.parse(localStorage.getItem('live.vodpos') || '{}') || {};
-    } catch (e) {
-      return {};
-    }
+    return kept('live.vodpos');
   }
   function vodMeta() {
-    try {
-      return JSON.parse(localStorage.getItem('live.vodmeta') || '{}') || {};
-    } catch (e) {
-      return {};
-    }
+    return kept('live.vodmeta');
   }
   function vodPos(k) {
     var p = k ? vodAll()[k] : 0;
@@ -2039,7 +2180,7 @@ var LIVE = (function () {
     delete meta[k];
     if (secs > 0) {
       all[k] = Math.floor(secs);
-      if (c) meta[k] = { n: c.name, l: c.logo || '', u: c.url, s: c.sub || '', at: Date.now() };
+      if (c) meta[k] = { n: c.name, l: c.logo || '', u: c.url, s: c.sub || '', at: Date.now(), sid: epOf(c.row).sid };
       else if (had) meta[k] = had;
     }
     var ks = Object.keys(all);
@@ -2047,10 +2188,58 @@ var LIVE = (function () {
     Object.keys(meta).forEach(function (m) {
       if (!all[m]) delete meta[m];
     });
-    try {
-      localStorage.setItem('live.vodpos', JSON.stringify(all));
-      localStorage.setItem('live.vodmeta', JSON.stringify(meta));
-    } catch (e) {}
+    keep('live.vodpos', all);
+    keep('live.vodmeta', meta);
+  }
+  /* the series an episode belongs to: {sid, sn} (its id and name), or nothing */
+  function epOf(r) {
+    return (r && r.lib && r.lib.type === 'ep' && r.lib.extra) || {};
+  }
+  /* where each series is, for Continue watching: the episode that plays, or the one after it when it was seen to its end */
+  function seriesAt(c, seen) {
+    var r = c.row,
+      sid = epOf(r).sid,
+      seq = c.seq || [];
+    if (!sid) return;
+    if (seen) r = seq[seq.indexOf(r) + 1];
+    var all = kept('live.vodser');
+    delete all[sid];
+    if (r) all[sid] = { sn: epOf(r).sn, ep: r.lib.id, n: r.name, l: r.logo, s: r.lib.sub, u: r.url, at: Date.now() };
+    var ks = Object.keys(all);
+    while (ks.length > 60) delete all[ks.shift()];
+    keep('live.vodser', all);
+  }
+  /* is it in Continue watching (or has a place in it), and taking it out */
+  function inHistory(c) {
+    if (!c || !c.lib || /^(prog|air|cat|cont|fav)$/.test(c.lib.type)) return false;
+    return c.lib.type === 'go' || vodPos(vodKey(c)) > 0 || (c.lib.type === 'series' && !!kept('live.vodser')[c.lib.id]);
+  }
+  function forget(c) {
+    if (!inHistory(c)) return;
+    var all = kept('live.vodser'),
+      sid = c.lib.type === 'series' ? c.lib.id : (c.lib.extra || {}).sid,
+      at = all[sid];
+    if (at && (c.lib.type !== 'ep' || at.ep === c.lib.id)) {
+      vodKeep(c.lib.kind + ':' + at.ep, 0);
+      delete all[sid];
+      keep('live.vodser', all);
+    }
+    vodKeep(vodKey(c), 0);
+    toastL(t('Removed from Continue watching'));
+    libAgain();
+  }
+  /* the list again after a favourite or a place changed; the categories when nothing is left in it */
+  function libAgain() {
+    if (!L.open) return;
+    L.list = listFor(L.g);
+    L.ci = Math.max(0, Math.min(L.ci, L.list.length - 1));
+    if (!L.list.length && L.col === 'c' && isLib()) {
+      LB[L.m].stack.length = 1;
+      goCats();
+      return;
+    }
+    drawList();
+    fetchVisible();
   }
   function saveVodPos() {
     var c = byNum[-1];
@@ -2062,9 +2251,12 @@ var LIVE = (function () {
       if (vodPos(c.vod)) vodKeep(c.vod, 0);
       return;
     }
-    vodKeep(c.vod, d > 0 && isFinite(d) && ct > d * 0.95 ? 0 : ct, c);
+    var seen = d > 0 && isFinite(d) && ct > d * 0.95;
+    vodKeep(c.vod, seen ? 0 : ct, c);
+    seriesAt(c, seen);
   }
-  function playVod(r, seq) {
+  /* fresh: from the start, also when a place was kept */
+  function playVod(r, seq, fresh) {
     saveVodPos();
     api(LIVE_API + '/subtitles/watch', {}).catch(function () {}); /* the service reads the file's subtitles while it loads */
     vodG = L.g;
@@ -2088,7 +2280,7 @@ var LIVE = (function () {
       seq: seq || null,
     };
     play(-1);
-    seekTo = vodPos(k); /* after play(), which forgets the place of a live channel */
+    seekTo = fresh ? 0 : vodPos(k); /* after play(), which forgets the place of a live channel */
   }
   /* Back while a film plays, or its end: the last live channel again, under the tab the film was chosen from */
   function leaveVod() {
@@ -2111,7 +2303,10 @@ var LIVE = (function () {
   function vodEnded() {
     var c = byNum[-1];
     started = false;
-    if (c) vodKeep(c.vod, 0);
+    if (c) {
+      vodKeep(c.vod, 0);
+      seriesAt(c, true);
+    }
     var i = c && c.seq ? c.seq.indexOf(c.row) : -1,
       nx = i >= 0 ? c.seq[i + 1] : null;
     if (nx) startNext(nx, c.seq);
@@ -2383,6 +2578,20 @@ var LIVE = (function () {
   function filterRows() {
     var c = L.col === 'c' ? L.list[L.ci] : null,
       r = [];
+    if (FP.rows) return FP.rows; /* a question (askStart) */
+    if (isLib() || (c && libFav(c))) {
+      /* films and series: the channel filters have nothing to do here */
+      if (c && libFav(c)) r.push({ k: 'fav', label: t('Favourite'), val: isFav(c) ? t('On') : t('Off') });
+      if (c && c.lib.type === 'go') r.push(allEpisodes(c));
+      if (inHistory(c))
+        r.push({
+          label: t('Remove from Continue watching'),
+          fn: function () {
+            forget(c);
+          },
+        });
+      return r;
+    }
     if (c && c.key) r.push({ k: 'fav', label: t('Favourite'), val: isFav(c) ? t('On') : t('Off') });
     if (c && canMove()) r.push({ k: 'move', label: t('Move'), val: '', go: true });
     if (c && hasReplay(c)) r.push({ k: 'replay', label: t('Replay'), val: '', go: true });
@@ -2394,7 +2603,11 @@ var LIVE = (function () {
   }
   /* OK (or a click) on a row: does it, or steps to its next value */
   function filterDo(r) {
-    if (r.k === 'move') {
+    if (r.fn) {
+      FP = { open: false, i: 0 };
+      layer('lv-filter', false);
+      r.fn();
+    } else if (r.k === 'move') {
       FP.open = false;
       layer('lv-filter', false);
       MV = { on: true, fav: S.fav.slice() };
@@ -2411,15 +2624,15 @@ var LIVE = (function () {
     } else stepFilter(r.k, 1);
   }
   function openFilter() {
+    FP = { open: false, i: 0 };
     if (!filterRows().length) return;
     FP.open = true;
-    FP.i = 0;
     drawFilter();
     layer('lv-filter', true);
   }
   function drawFilter() {
     var r = filterRows(),
-      h = '<h3>' + lesc(t('Options')) + '</h3>';
+      h = '<h3>' + lesc(FP.title || t('Options')) + '</h3>';
     for (var i = 0; i < r.length; i++)
       h +=
         '<div class="mrow' +
@@ -2429,16 +2642,18 @@ var LIVE = (function () {
         '"><div class="ml">' +
         lesc(r[i].label) +
         '</div><div class="mv">' +
-        (r[i].go ? '' : '‹ ') +
-        lesc(r[i].val) +
-        (r[i].go ? '' : ' ›') +
+        (r[i].fn || r[i].go ? lesc(r[i].val || '') : '‹ ' + lesc(r[i].val) + ' ›') +
         '</div></div>';
     setHtml($('lv-filter'), h);
   }
   function stepFilter(k, d) {
     if (k === 'fav') {
       toggleFav(L.list[L.ci]);
-      drawFilter();
+      if (L.col === 'c' && L.list.length) drawFilter();
+      else {
+        FP.open = false; /* it was the last one of the list */
+        layer('lv-filter', false);
+      }
       return;
     }
     var v = fvals(k),
@@ -2455,7 +2670,7 @@ var LIVE = (function () {
       if (FP.i < filterRows().length - 1) FP.i++;
     } else if (k === 37 || k === 39) {
       var r = filterRows()[FP.i];
-      if (!r.go) stepFilter(r.k, k === 37 ? -1 : 1);
+      if (r && !r.go && !r.fn) stepFilter(r.k, k === 37 ? -1 : 1);
       return;
     } else if (k === 13) {
       filterDo(filterRows()[FP.i]);
@@ -2475,7 +2690,7 @@ var LIVE = (function () {
   function menuItems() {
     var c = byNum[cur],
       it = [];
-    if (c && c.key)
+    if (c && (c.key || libFav(c)))
       it.push({
         label: t('Favourite'),
         sub: t(isFav(c) ? 'On' : 'Off'),
@@ -2667,7 +2882,7 @@ var LIVE = (function () {
       var c = byNumber(parseInt(numBuf, 10));
       numBuf = '';
       layer('lv-numin', false);
-      if (c) play(c.num);
+      if (c) watch(c.num);
       else if (favNum) toastL(t('No favourite has this number'));
       else showOsd();
     }, 1800);
@@ -3510,7 +3725,8 @@ var LIVE = (function () {
         startSearch();
         return;
       } else if (k === 406) {
-        if (!RP.on) askReplay(L.list[L.ci]);
+        if (inHistory(L.list[L.ci])) forget(L.list[L.ci]);
+        else if (!RP.on) askReplay(L.list[L.ci]);
         return;
       } else if (k === 461 || k === 27 || k === 8) {
         if (Q || F.cc || F.lang || F.q) {
