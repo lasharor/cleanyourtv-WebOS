@@ -48,7 +48,7 @@ of the screen if it shows an error text. Say which TV and webOS version.
    is in **Favourites**, the other in **Recent**.
 3. Switch to the **M3U** setup of the same provider (check 1.5), find the same channel and note whether it is a favourite. **Expect:**
    the favourite is still marked: a channel has the same key in both ways. If it is not, report it.
-4. Optional, from a shell on the TV: set the Xtream address with `"xtream": false` (see [Live TV](../live-tv.md#films-and-series-xtream-codes)).
+4. Optional, from a shell on the TV: set the Xtream address with `"xtream": false` (see [Live TV](../live-tv.md#films-series-and-radio-xtream-codes)).
    **Expect:** the M3U is read as before and there are no Movies or Series tabs.
 5. Make the API fail if you can (for example a wrong port in the server field, saved by mistake) and open Live TV. **Expect:** the
    channels still come from the M3U, or a clear error, not a black screen.
@@ -56,8 +56,6 @@ of the screen if it shows an error text. Say which TV and webOS version.
    provider that allows one connection does not refuse the channel you stop on.
 
 ## 3. Radio
-
-Off for now (stations have no sound on webOS 10), so skip this part.
 
 1. With an account that has radio stations (or a playlist with `radio="true"`), open the guide. **Expect:** a **Radio** tab after
    **Recent**.

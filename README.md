@@ -93,7 +93,7 @@ Task text is input from other people to your agent, so run it in a sandbox or de
    from a photo source you install as an add-on (Immich albums, Unsplash) — the same photos can stand in for [LG's screen saver](https://lasharor.github.io/cleanyourtv-WebOS/screensaver/) (off until you switch it on).
 
 2. **[Live TV from your own playlist](https://lasharor.github.io/cleanyourtv-WebOS/live-tv/).** Plays an M3U playlist (HLS) with a
-   channel list, a programme guide (XMLTV, as a list or a time grid) and number entry. With an Xtream Codes address its guide also has Movies and Series, each with its categories,
+   channel list, a programme guide (XMLTV, as a list or a time grid) and number entry. With an Xtream Codes address its guide also has Movies, Series and Radio, each with its categories,
    with pause, seeking and resume for films and episodes, Continue watching, the next episode, and Replay of past programmes where the
    provider keeps them. Audio language, subtitles and a sleep timer are in the player menu, and a parental PIN (set on the
    phone page) locks categories. It does not use LG's tuner, and the project provides no channels.

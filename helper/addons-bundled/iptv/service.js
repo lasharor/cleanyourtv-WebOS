@@ -138,20 +138,9 @@ function hiddenTest(kind) {
 const SIGN = '[-_=~*#+.:<>/\\\\•●○★☆✦✪♣♦♥♠◆◇■□▪▫▬►◄▶◀▼▲─━═│┃║…·»«]',
   TITLE = new RegExp('^\\s*(?:(?:' + SIGN + '\\s*){2,}.*(?:' + SIGN + '\\s*){2,}|' + SIGN + '{4,}.*|(?:' + SIGN + '|[\\s|()\\[\\]])+)$');
 const isTitle = name => TITLE.test(name);
-// Radio is off for now: on webOS 10 a station plays without an error and without sound (the TV's player joins the speakers only once there
-// is a picture). Stations stay marked in the playlist, but neither the TV nor the page that manages it lists them, nor a category that
-// has nothing else.
-function noRadio(pl) {
-  const only = new Set(),
-    tv = new Set();
-  for (const c of pl.channels) for (const g of c.cats) (c.fl & FL_RADIO ? only : tv).add(g);
-  if (!only.size && !pl.channels.some(c => c.fl & FL_RADIO)) return pl;
-  return { groups: pl.groups.filter(g => tv.has(g) || !only.has(g)), channels: pl.channels.filter(c => !(c.fl & FL_RADIO)) };
-}
 // the channels and categories the TV shows: hidden categories and channels left out, categories in the chosen order, numbers again
 // from 1 (number entry and zapping follow what is shown)
-function shownPlaylist(all) {
-  const pl = noRadio(all);
+function shownPlaylist(pl) {
   const hid = hiddenTest('live'),
     hideCh = new Set(manage.hideCh),
     rank = {};
@@ -176,7 +165,9 @@ function shownPlaylist(all) {
         .sort((a, b) => cp(a[0]) - cp(b[0]) || a[1] - b[1])
         .map(x => x[0])
     : ch;
-  return { groups, channels: sorted.map((c, i) => Object.assign({}, c, { num: i + 1 })) };
+  // a clean list also counts the TV channels without a gap: the radio stations between them come after
+  const list = manage.clean ? sorted.filter(c => !(c.fl & FL_RADIO)).concat(sorted.filter(c => c.fl & FL_RADIO)) : sorted;
+  return { groups, channels: list.map((c, i) => Object.assign({}, c, { num: i + 1 })) };
 }
 
 // a new favourite comes first; when the favourites have numbers it comes last, so the others keep theirs
@@ -1445,7 +1436,7 @@ function stopPairing() {
 // every category with its number of channels and radio stations, whether it is hidden and whether it is new (not seen on this page
 // before); the first visit counts everything as seen
 async function manageData() {
-  const pl = noRadio(playlist || { groups: [], channels: [] });
+  const pl = playlist || { groups: [], channels: [] };
   const seed = (kind, names) => {
     if (!manage[kind].known.length && names.length) {
       manage[kind].known = names.slice(0, 20000);
@@ -1503,7 +1494,7 @@ async function manageData() {
 }
 // the channels of one category: [key, name, logo, hidden, favourite, radio]
 function manageGroup(name) {
-  const pl = noRadio(playlist || { groups: [], channels: [] }),
+  const pl = playlist || { channels: [] },
     hideCh = new Set(manage.hideCh),
     fav = new Set(state.fav);
   return {
