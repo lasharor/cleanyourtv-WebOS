@@ -655,6 +655,22 @@ run(async () => {
       ok(zap('2', 7, 1, { zapRec: ['k7', 'k1', 'k3'] }) === '1|2', 'Recent: in the order it had when the channel was chosen');
       ok(zap('x:radio', 6, 1) === 'osd|x:radio', 'the only station: nothing loads again');
     }
+    // a film left in its first seconds keeps the place it had, so it stays in Continue watching
+    {
+      const kept = [],
+        leave = (currentTime, duration) =>
+          pageFn(['saveVodPos'], {
+            byNum: { '-1': { vod: 'movie:1' } },
+            cur: -1,
+            started: true,
+            video: { currentTime, duration },
+            vodPos: () => 600,
+            vodKeep: (k, at) => kept.push(at),
+            seriesAt: () => 0,
+          })();
+      [9, 700, 5900].forEach(at => leave(at, 6000));
+      ok(kept.join() === '700,0', 'a film left at once keeps its place; later it is the new one, and none at the end');
+    }
     // left alone, the guide closes on the channel that plays
     {
       const idle = more =>
