@@ -869,11 +869,35 @@ async function libList(x, kind, cat) {
 // start with the words first.
 const fold = s => {
   let t = String(s || '').toLowerCase();
+  if (/^[\x00-\x7f]*$/.test(t)) return t; // no accents: most titles, and a guide has many
   try {
     t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   } catch (_) {}
   return t;
 };
+// Search in the programme guide: what is on now or later on the channels that show, by the words of its title, in order of time. The
+// channels that share a guide count once. A big guide holds some 100,000 programmes, so the service answers others in between.
+// → [channel number, start, end, title, description]
+async function guideSearch(q, now) {
+  const words = fold(q).split(/\s+/).filter(Boolean),
+    guide = epg,
+    seen = new Set(),
+    out = [];
+  let n = 0;
+  if (!words.length || !guide || !playlist) return { items: [] };
+  for (const c of shownPlaylist(playlist).channels) {
+    const id = guideId(c);
+    if (c.fl & 8 || seen.has(id)) continue;
+    seen.add(id);
+    for (const p of guide.byId[id] || []) {
+      if (++n % 4000 === 0) await new Promise(r => setImmediate(r));
+      if (p[1] <= now) continue;
+      const title = fold(p[2]);
+      if (words.every(w => title.indexOf(w) >= 0)) out.push([c.num, p[0], p[1], p[2], p[3] || '']);
+    }
+  }
+  return { items: out.sort((a, b) => a[1] - b[1] || a[0] - b[0]).slice(0, 100) };
+}
 async function libSearch(x, kind, q, unlocked) {
   const k = kind === 'series' ? 'series' : 'vod',
     words = fold(q).split(/\s+/).filter(Boolean);
@@ -1552,6 +1576,7 @@ async function handle(req, res, u, body) {
       return json({ error: e.message }, 502);
     }
   }
+  if (u === '/api/live/search') return json(await guideSearch(String(q.get('q') || '').slice(0, 80), Math.floor(Date.now() / 1000)));
   if (u === '/api/live/lib/search') {
     const x = xtOn() && xtreamOf(settings.playlistUrl),
       qq = String(q.get('q') || '').slice(0, 80);
