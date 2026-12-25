@@ -1360,7 +1360,8 @@ var LIVE = (function () {
                       ['ky', t('Options')],
                     ]
                   : [],
-                !menu && !pan && inHistory(at) ? [['kb', t('Remove from Continue watching')]] : []
+                !menu && !pan && inHistory(at) ? [['kb', t('Remove from Continue watching')]] : [],
+                !menu && !pan && !RP.on && hasReplay(at) ? [['kb', t('Replay')]] : []
               )
             )
     );

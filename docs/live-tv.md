@@ -231,8 +231,8 @@ the hours across. The channel that plays goes on in the corner.
   programme, and **Back** returns to the grid.
 - **Back** goes to now first when you have scrolled away from it, then to the categories (Left and Right move through the hours here).
 
-The grid shows what the TV keeps of the XMLTV guide: up to 36 hours ahead, and what was on from an hour before the guide was last read.
-Older programmes are in the channel's **Replay** list (Blue). Radio, Movies, Series and a Replay list are always lists.
+The grid shows what the TV keeps of the XMLTV guide: up to 36 hours ahead, and what was on from an hour before the guide was last read (a day
+before it for a channel with Replay). Older programmes are in the channel's **Replay** list (Blue). Radio, Movies, Series and a Replay list are always lists.
 
 ### The Guide button
 
@@ -270,7 +270,7 @@ The Magic Remote's pointer works on every Live TV screen, with the same actions 
 - A channel that only played with a later try (another way to open its address, or another of its streams) starts with that one the next
   time, instead of waiting for the first tries to fail again. The TV remembers this per channel, without the address.
 - The player uses one video element for the whole session instead of creating one per channel.
-- The guide (XMLTV) is refreshed every six hours (and checked shortly after the service starts), and keeps 36 hours.
+- The guide (XMLTV) is refreshed every six hours (and checked shortly after the service starts), and keeps 36 hours, plus the last day of the channels with Replay.
 - The guide address can be an `.xml` or `.xml.gz` file. When the field is empty, the address in the playlist (`url-tvg` or
   `x-tvg-url`) is used; for an Xtream playlist (`…/get.php?username=…&password=…`) it is the provider's `xmltv.php` on the same server.
 - A playlist channel gets its programmes from the guide channel with the same `tvg-id`. When there is none, the channel's name is

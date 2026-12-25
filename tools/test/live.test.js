@@ -342,6 +342,28 @@ run(async () => {
         g.count === 1 && a[0][2] === 'Caf\u00e9 & Co \u00e9' && a[0][3] === "It's\nthe news",
         'guide: text cut between chunks, entities and a line break in a description are kept; empty and old programmes are left out'
       );
+      // a channel with Replay (cu: the days its server keeps), also when only its name is the guide's
+      const old = (id, from) =>
+        '<programme start="' + at(from) + '" stop="' + at(from + 600) + '" channel="' + id + '"><title>Old</title></programme>';
+      const r = await lv.parseEpg(
+        feed(
+          '<tv><channel id="g"><display-name>C</display-name></channel>' +
+            old('A.tv', -9000) +
+            old('A.tv', -90000) +
+            old('B.tv', -9000) +
+            old('g', -9000) +
+            '</tv>'
+        ),
+        [
+          { id: 'A.tv', name: 'A', key: 'a', cu: 7 },
+          { id: 'B.tv', name: 'B', key: 'b' },
+          { id: '', name: 'C', key: 'c', cu: 1 },
+        ]
+      );
+      ok(
+        r.byId['A.tv'].length === 1 && !r.byId['B.tv'] && r.byId.g.length === 1,
+        'guide: a channel with Replay keeps a day of past programmes, the others an hour'
+      );
     }
     {
       // what is kept is a copy: a slice would hold the whole text it was cut from (V8), so a refresh would keep the file in memory
@@ -832,7 +854,7 @@ run(async () => {
           { id: 'b', key: 'kb' },
         ],
       },
-      g = byId => ({ v: 5, byId, map: { kb: 'guide-b' } });
+      g = byId => ({ v: 6, byId, map: { kb: 'guide-b' } });
     ok(!live.epgCoversNow(null, pl, now) && !live.epgCoversNow(g({}), null, now), 'a missing guide or playlist covers nothing');
     ok(!live.epgCoversNow(g({ a: [[now - 7200, now - 3600, 'Old']] }), pl, now), 'a guide that ended before now is stale');
     ok(!live.epgCoversNow(g({ a: [[now + 60, now + 600, 'Later']] }), pl, now), 'a guide that starts after now is stale');

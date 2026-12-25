@@ -550,9 +550,12 @@ async function parseEpg(stream, channels) {
     const k = nameKey(c.name);
     if (k) (byName[k] = byName[k] || []).push(c);
   }
+  // a channel with Replay keeps a day of past programmes, which the time grid plays again; the others one hour
   const keep = new Set(want),
+    past = new Set(channels.filter(c => c.cu && c.id).map(c => c.id)),
     now = Math.floor(Date.now() / 1000),
     from = now - 3600,
+    fromPast = now - 24 * 3600,
     to = now + 36 * 3600;
   const same = sharer();
   let buf = '',
@@ -573,6 +576,7 @@ async function parseEpg(stream, channels) {
         for (const c of byName[nameKey(n)] || []) {
           map[c.key] = same(id);
           keep.add(map[c.key]);
+          if (c.cu) past.add(map[c.key]);
         }
       return;
     }
@@ -581,7 +585,7 @@ async function parseEpg(stream, channels) {
     if (!st || !sp || !keep.has(id)) return;
     const s = xmltvTime(st),
       e = xmltvTime(sp);
-    if (!(e > from && s < to)) return;
+    if (!(e > (past.has(id) ? fromPast : from) && s < to)) return;
     const t = textOf(block, 'title');
     if (/^no data$/i.test(t)) return;
     const d = textOf(block, 'desc').slice(0, 220),
@@ -642,7 +646,7 @@ async function parseEpg(stream, channels) {
   });
   for (const id in byId) byId[id].sort((a, b) => a[0] - b[0]);
   for (const k in map) if (!byId[map[k]]) delete map[k];
-  return { v: 5, fetchedAt: Date.now(), count, byId, map };
+  return { v: 6, fetchedAt: Date.now(), count, byId, map };
 }
 async function loadEpg(url, channels) {
   return parseEpg(await get(url, true), channels);
@@ -1244,7 +1248,7 @@ async function refresh(force) {
     }
     status = { state: 'idle', error: '' };
     const epgUrl = settings.epgUrl || playlist.epgUrl || derivedEpgUrl(settings.playlistUrl);
-    if (epgUrl && (force || !epg || epg.v !== 5 || Date.now() - epg.fetchedAt > REFRESH_MS)) {
+    if (epgUrl && (force || !epg || epg.v !== 6 || Date.now() - epg.fetchedAt > REFRESH_MS)) {
       status = { state: 'loading guide', error: '' };
       try {
         const guide = await loadEpg(epgUrl, playlist.channels);
