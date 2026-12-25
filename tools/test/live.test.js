@@ -972,19 +972,18 @@ run(async () => {
     const xc = await chansOf(),
       xj = (await ask('/api/live/channels')).j;
     ok(
-      xc.length === 2 &&
+      xc.length === 1 &&
+        xj.groups.join() === 'News' &&
         hits.m3u === 0 &&
         xc[0][2] === 'News "24"' &&
         xc[0][3] === 'News' &&
         xc[0][1] === 'News24.be' &&
         xc[0][4] === 'http://i/x.png' &&
         xc[0][5] === xs.url + '/live/u/p%26q/10.ts' &&
-        xc[1][2] === 'Radio One' &&
-        xc[1][10] === 8 &&
         !(xc[0][10] & 8) &&
         xj.lib === true &&
         (await ask('/api/live/status')).j.library === true,
-      'Xtream: the live channels come from the API (not the M3U), in the order of the categories, with radio marked as radio'
+      'Xtream: the live channels come from the API (not the M3U), in the order of the categories; a radio station and its category are left out'
     );
     const same = live.parseM3U(
       '#EXTM3U\n#EXTINF:-1 tvg-id="News24.be" tvg-logo="http://i/x.png" group-title="News",News "24"\n' + xs.url + '/live/u/p%26q/10.ts\n'
@@ -1050,10 +1049,8 @@ run(async () => {
       'search: nothing for other words or an empty search; series too'
     );
     // Replay: a channel the server keeps (tv_archive) says how many days; its past programmes, newest first; the address of one
-    ok(
-      xc[0][10] & 16 && xc[0][14] === 3 && !(xc[1][10] & 16) && xc[1][14] === 0,
-      'Replay: a channel with an archive is marked, with its days'
-    );
+    ok(xc[0][10] & 16 && xc[0][14] === 3, 'Replay: a channel with an archive is marked, with its days');
+    const noArchive = require('crypto').createHash('md5').update('Radio One|Music').digest('hex').slice(0, 10);
     r = await ask('/api/live/replay?key=' + xc[0][6]);
     ok(
       r.j.items &&
@@ -1063,7 +1060,7 @@ run(async () => {
         r.j.items[1][3] === 'The day',
       'Replay: the past programmes the server keeps, newest first, titles decoded (not the ones it does not keep, nor later ones)'
     );
-    ok((await ask('/api/live/replay?key=' + xc[1][6])).code === 404, 'Replay: a channel without an archive has none');
+    ok((await ask('/api/live/replay?key=' + noArchive)).code === 404, 'Replay: a channel without an archive has none');
     const st = nowS - 7200,
       sd = new Date((st + 3600) * 1000),
       p2 = n => ('0' + n).slice(-2),
@@ -1461,16 +1458,15 @@ run(async () => {
       pc = (await ask('/api/live/channels')).j.channels || [];
     }
     ok(
-      pc.length === 3 &&
+      pc.length === 2 &&
         seen.mac === '00:1A:79:01:02:03' &&
         pc[0][2] === 'Une' &&
         pc[0][3] === 'Belgique' &&
         pc[0][1] === 'une.be' &&
-        pc[2][10] === 8 &&
         /^\/api\/live\/stalker\/play\?cmd=/.test(pc[0][5]) &&
         (await ask('/api/live/status')).j.source === 'stalker' &&
         (await ask('/api/live/channels')).j.lib === false,
-      'a portal: the MAC signs in, the channels come in number order with their genre, radio marked, played through the service'
+      'a portal: the MAC signs in, the channels come in number order with their genre and without radio, played through the service'
     );
     const playOf = async url => {
       const x = fake(url);
@@ -1526,8 +1522,10 @@ run(async () => {
       'http://h/3.ts',
       '#EXTINF:-1 tvg-id="b2" group-title="AR| Arabic 2",Arab Two',
       'http://h/4.ts',
-      '#EXTINF:-1 tvg-id="c1" radio="true" group-title="Radio",FM One',
+      '#EXTINF:-1 tvg-id="c1" group-title="Radio",FM One',
       'http://h/5.ts',
+      '#EXTINF:-1 tvg-id="s1" radio="true" group-title="Stations",Station',
+      'http://h/6.ts',
     ];
     let extra = '';
     const ms = await serve((q, r) => r.end(M3U.join('\n') + extra));
@@ -1562,10 +1560,10 @@ run(async () => {
       d.left > 890000 &&
         JSON.stringify(d.live.items.map(i => i[0])) === '["BE| Belgique","AR| Arabic","AR| Arabic 2","Radio"]' &&
         d.live.items[0][1] === 2 &&
-        d.live.items[3][2] === 1 &&
+        d.live.items[3][2] === 0 &&
         d.live.items.every(i => !i[3] && !i[4]) &&
         !!d.movie.error,
-      'the page lists every category with its channels and radio stations; on the first visit nothing is new'
+      'the page lists every category with its channels, a category of radio stations only left out; on the first visit nothing is new'
     );
     const set = b => H('POST', base + '/m/set', JSON.stringify(b), C);
     ok((await set({ kind: 'live', names: ['AR| Arabic', 'AR| Arabic 2'], hidden: true })).status === 200, 'hiding categories is saved');
@@ -1628,7 +1626,7 @@ run(async () => {
     ok(
       (await favsNow()).join() === [laune, fmOne].join() &&
         fd.favNum === true &&
-        fd.favs.map(f => f[1] + f[3]).join() === 'La Unefalse,FM Onetrue' &&
+        fd.favs.map(f => f[1] + f[3]).join() === 'La Unefalse,FM Onefalse' &&
         (await ask('/api/live/channels')).j.favNum === true,
       'favourites with numbers: a new one comes last; the page lists them in order'
     );
@@ -1650,7 +1648,7 @@ run(async () => {
       all.length === kept.length + 3 &&
         cd.clean === true &&
         cd.titles.length === 3 &&
-        kept.map(c => c[2]).join() === 'La Une,|BE| 100% (DD+ 5.1),Canal+,FM One' &&
+        kept.map(c => c[2]).join() === 'FM One,La Une,|BE| 100% (DD+ 5.1),Canal+' &&
         kept.map(c => c[0]).join() === '1,2,3,4',
       'title channels are left out when asked, real names with signs stay, and TV channels count without a gap: ' +
         kept.map(c => c[2]).join()

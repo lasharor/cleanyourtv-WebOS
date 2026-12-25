@@ -57,9 +57,9 @@ computer instead of the remote:
   favourites a number, open the guide on **Favourites**, and let new categories of the provider start hidden. A category the page has not
   shown before is marked **New**.
 - **Numbers only for favourites**: the favourites are 1, 2, 3… in their order, the digits of the remote go to them, and no other channel
-  shows a number. A new favourite gets the last number. Radio stations count on their own: the digits go to them while one plays.
+  shows a number. A new favourite gets the last number.
 - The TV leaves hidden categories and channels out everywhere: the tabs, **All channels**, Up/Down and the channel numbers (which
-  count again from 1; without the title channels, the radio stations come after the TV channels, so there are no gaps).
+  count again from 1).
   Changes show when you press Back on the code screen, or the next time Live TV opens.
 
 - **Parental PIN** (under **Options**): set four digits, then the lock button next to a category of **Channels**, **Movies** or **Series**
@@ -77,7 +77,7 @@ The page answers only on your network, after the code, for **15 minutes**; three
 not: the page ends when its time is up. What you hide is stored on the TV (`manage.json` in Live TV's folder) and goes away with
 **Remove the playlist**.
 
-## Films, series and radio (Xtream Codes)
+## Films and series (Xtream Codes)
 
 When the playlist address is an Xtream Codes one (`…/get.php?username=…&password=…`), Live TV reads the account from the same server's
 `player_api.php` instead of the M3U:
@@ -85,8 +85,8 @@ When the playlist address is an Xtream Codes one (`…/get.php?username=…&pass
 - **Live channels** come from the API. Its answer holds only the live channels, while the M3U of many accounts also lists every film and
   episode (tens of thousands of lines, which can time out on the TV). Channels keep the key they have in the M3U, so favourites and
   recent channels stay. When the API does not answer, the M3U is read as before.
-- **Radio**: stations of the account (and of any playlist that marks them `radio="true"`) are under **Radio** in the menu. A station
-  keeps its banner on screen, and Up/Down steps through stations only (TV channels step through TV channels only).
+- **Radio** is off for now: on webOS 10 a station plays without an error and without sound. Stations of the account, and those a playlist
+  marks `radio="true"`, are not listed.
 - **Movies** and **Series** are in the menu too, each with the provider's categories; **OK** opens a category, then a film plays, or a
   series lists its seasons (one OK further, a season's episodes; a series of one season lists its episodes at once). **Back**
   goes up a level. Films and series show as posters, with the title, the year,
@@ -178,11 +178,11 @@ cannot be chosen.
 
 The guide has three levels, from left to right. **Left** or **Back** goes up one, **Right** or **OK** goes into what is selected:
 
-1. **The menu**: **Live TV** (the list of channels), **TV guide** (the [time grid](#the-time-grid)), **Movies**, **Series** and **Radio**
-   (those you have, see [Films, series and radio](#films-series-and-radio-xtream-codes)), **Search** and **Manage your content**. Back
+1. **The menu**: **Live TV** (the list of channels), **TV guide** (the [time grid](#the-time-grid)), **Movies** and **Series**
+   (those you have, see [Films and series](#films-and-series-xtream-codes)), **Search** and **Manage your content**. Back
    here closes the guide.
 2. **The categories**. For Live TV: **Favourites** and **Recent** (when there are any), **All channels**, then the categories of your
-   playlist with their number of channels. Radio has the same with only stations, and radio stations are left out of Live TV. Movies and
+   playlist with their number of channels. Movies and
    Series have the provider's categories, with **Continue watching** on top when something was left half-way. What is in the category
    shows beside it as you move.
 3. **The content**: channels, films, or a series, its seasons and its episodes. OK plays, or opens a series or a season.
@@ -190,7 +190,7 @@ The guide has three levels, from left to right. **Left** or **Back** goes up one
 OK while watching opens the guide on the content, at the channel that plays.
 
 The number, the logo, the name and what is on (with how far it is) are shown for each channel, and a badge when it has
-[Replay](#films-series-and-radio-xtream-codes). **Options** (Yellow) make the channel a favourite, move it (in Favourites), open its Replay, and narrow the list by
+[Replay](#films-and-series-xtream-codes). **Options** (Yellow) make the channel a favourite, move it (in Favourites), open its Replay, and narrow the list by
 country, language and quality when the playlist names them (for example `NL`, `EN`, `HD`).
 
 The guide opens on the category you last chose a channel from (in **All channels** you
@@ -201,20 +201,20 @@ stay in **All channels**), or on the channel's category when that one does not h
 **Red** anywhere in the guide, or **Search** in the menu, looks through everything: channels, the programme guide, and (with an Xtream
 account) films and series. Type on the TV's keyboard; what is found shows while you type, per kind, on the left with its number:
 
-- **Channels** and **Radio**: every word is in the name, the category, the country or the language. Names that start with it come first.
+- **Channels**: every word is in the name, the category, the country or the language. Names that start with it come first.
 - **Programmes**: what is on now or later, by its title, in order of time (at most 100). The channels that share a guide count once. OK
   plays the channel, also when the programme is on later; a message then says when.
 - **Movies** and **Series**: by title (at most 60 of each).
 
 Programmes, films and series are searched from two letters on. OK or Back closes the keyboard; then Up / Down choose a kind and Right or
 OK goes into it. Back from a film or a series returns to the results, and Back from the results to where you were. Case and accents do not
-matter. In a [Replay](#films-series-and-radio-xtream-codes) list, Red searches that list only.
+matter. In a [Replay](#films-and-series-xtream-codes) list, Red searches that list only.
 
 ### The channel banner
 
 Changing channel shows a banner with the channel, what is on, how long it still takes, what comes next and the time. **Left / Right**
 while watching add the programmes around it, with a description, and go through them; **OK** on a past one plays it again when the
-channel has [Replay](#films-series-and-radio-xtream-codes), otherwise OK opens the guide. The banner leaves by itself after
+channel has [Replay](#films-and-series-xtream-codes), otherwise OK opens the guide. The banner leaves by itself after
 a few seconds. The programmes of the two channels above and below are read ahead (from the TV's own service, not from your provider), so
 Up and Down show a complete banner at once.
 
@@ -227,12 +227,12 @@ the hours across. The channel that plays goes on in the corner.
 
 - **Up / Down** change the channel at the same hour, **Left / Right** go to the previous or next programme and scroll the hours. A red
   line marks now. The top shows the title, the time and the description of the selected programme.
-- **OK** plays the channel. On a past programme of a channel with [Replay](#films-series-and-radio-xtream-codes) it plays that
+- **OK** plays the channel. On a past programme of a channel with [Replay](#films-and-series-xtream-codes) it plays that
   programme, and **Back** returns to the grid.
 - **Back** goes to now first when you have scrolled away from it, then to the categories (Left and Right move through the hours here).
 
 The grid shows what the TV keeps of the XMLTV guide: up to 36 hours ahead, and what was on from an hour before the guide was last read (a day
-before it for a channel with Replay). Older programmes are in the channel's **Replay** list (Blue). Radio, Movies, Series and a Replay list are always lists.
+before it for a channel with Replay). Older programmes are in the channel's **Replay** list (Blue). Movies, Series and a Replay list are always lists.
 
 ### The Guide button
 
