@@ -741,6 +741,13 @@ var LIVE = (function () {
     return null;
   }
   /* the banner: what is on and how long it takes; the programmes around it after Left or Right */
+  /* the colour keys while watching: Yellow has the languages when there is something to choose */
+  function playKeys(c) {
+    var opt = [t('Options')];
+    if (audioList().length > 1) opt.push(t('Audio language'));
+    if (textList().length) opt.push(t('Subtitles'));
+    return keysHtml((c.key || libFav(c) ? [['kg', t('Favourite')]] : []).concat([['ky', opt.join('  ·  ')]]));
+  }
   function fillOsd() {
     var c = byNum[cur];
     if (!c) return;
@@ -752,6 +759,7 @@ var LIVE = (function () {
     cl.toggle('vod', c.num === -1);
     $('lv-oclock').textContent = new Date().toLocaleTimeString(LOC, clockOpts());
     setLogo(c.logo);
+    setHtml($('lv-okeys'), playKeys(c));
     if (c.num === -1) {
       fillVodOsd(c);
       return;
@@ -3469,6 +3477,7 @@ var LIVE = (function () {
       hit = hit || first;
       if (hit && !hit.on) pickText(hit.i);
     }
+    if ($('lv-osd').classList.contains('on')) fillOsd(); /* its legend says what there is to choose */
   }
 
   /* Manage your content: a code and a QR code for the phone page; the TV reads its channels again once the page changed them */

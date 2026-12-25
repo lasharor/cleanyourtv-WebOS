@@ -125,6 +125,11 @@
 #lv-oline {
   display: none;
 }
+#lv-okeys {
+  position: absolute;
+  right: 72px;
+  bottom: 36px;
+}
 /* with the programmes (Left, Right), and a film: a line of text under the title */
 #lv-osd.tl .desc,
 #lv-osd.vod .desc {

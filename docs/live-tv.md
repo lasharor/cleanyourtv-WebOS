@@ -101,6 +101,7 @@ While a film or an episode plays:
 | Left / Right, Rewind / Forward | Back 10 s / forward 30 s                                                    |
 | Back, Stop                     | Back to the list it was chosen from; the live channel plays again behind it |
 | Up / Down                      | Show the banner (time played and length)                                    |
+| Yellow                         | Player menu: audio language, subtitles, sleep timer                         |
 
 The place you left a film or an episode is kept on the TV (the last 60 titles); the list shows it as a badge, and **OK** then asks whether
 to resume there or to start from the beginning. **Continue watching**, at the top of **Movies** and of **Series**, lists what was left
@@ -152,6 +153,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Back                 | Open the guide on the channels; twice in a row: return to the launcher (the Home key does it at once)                                                                                                             | Clear filters and search, bring the time grid back to now, then one level up: the categories, the menu, and out of the guide                                                                    |
 
 The colour keys that do something are shown at the bottom right, at the same place on every page of the guide, each with its coloured frame.
+While watching they are in the banner, where Yellow also says whether there is an audio language or subtitles to choose.
 In the menu and the categories only Red does something.
 
 Left alone for 20 seconds, the menu, the categories, the channel list and the time grid close on the channel that plays. Films, series,
