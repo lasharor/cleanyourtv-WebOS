@@ -767,6 +767,22 @@ run(async () => {
         'the season after the last episode of one'
       );
     }
+    // a film left in its first seconds keeps the place it had, so it stays in Continue watching
+    {
+      const kept = [],
+        leave = (currentTime, duration) =>
+          pageFn(['saveVodPos'], {
+            byNum: { '-1': { vod: 'movie:1' } },
+            cur: -1,
+            started: true,
+            video: { currentTime, duration },
+            vodPos: () => 600,
+            vodKeep: (k, at) => kept.push(at),
+            seriesAt: () => 0,
+          })();
+      [9, 700, 5900].forEach(at => leave(at, 6000));
+      ok(kept.join() === '700,0', 'a film left at once keeps its place; later it is the new one, and none at the end');
+    }
     // the menu on top separates radio from TV: each has its own total and its own categories
     const kat = src.indexOf('  function countKinds(');
     const kinds = new Function('return ' + src.slice(kat, src.indexOf('\n  }\n', kat) + 4))()([
@@ -1276,6 +1292,9 @@ run(async () => {
     });
     r = { j: await sx.list() };
     ok(r.j.tracks.length === 2 && r.j.on === -1, 'subtitles: a playing film lists its tracks from the log');
+    pipes.push({ type: 'media', id: '_Z' });
+    ok((await sx.list()).tracks.length === 2, "subtitles: another player of the TV, without a name, does not hide the film's tracks");
+    pipes.pop();
     calls.length = 0;
     r = { j: await sx.set(1) };
     ok(
@@ -1318,7 +1337,7 @@ run(async () => {
     );
     let n = 0;
     const sw = sb.create({
-      luna: async () => (++n > 2 ? pipes.concat([{ type: 'media', id: '_C' }]) : pipes),
+      luna: async () => (++n > 2 ? pipes.concat([{ type: 'media', id: '_C', appId: 'com.webos.app.home' }]) : pipes),
       run: async () => ({ out: '{"returnValue":true}\n{"sourceInfo":{"subtitleTrackInfo":[{"language":"de"}]}}\n' }),
       logFile: logf,
       sleep: async () => {},
