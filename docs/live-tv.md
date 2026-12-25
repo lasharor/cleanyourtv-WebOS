@@ -201,10 +201,18 @@ stay in **All channels**), or on the channel's category when that one does not h
 **Red** anywhere in the guide, or **Search** in the menu, looks through everything: channels, the programme guide, and (with an Xtream
 account) films and series. Type on the TV's keyboard; what is found shows while you type, per kind, on the left with its number:
 
+- **The cast** of the selected film or series shows above the posters: the director (the creator of a series), then the actors. **Up** from the
+  first row goes into it, **Left** / **Right** move, **OK** lists the films and series of the account with that person, **Back** or **Down**
+  returns. The provider gives names only. With a key of [The Movie Database](https://www.themoviedb.org/settings/api) (TMDB; free, entered on
+  the phone page under **Options**) there are photos and roles too. The TV then asks TMDB for the title or its TMDB id, or for the person,
+  and nothing else; the key stays on the TV and is removed with the playlist. Without a key TMDB is never asked. This product uses the TMDB API
+  but is not endorsed or certified by TMDB.
 - **Channels** and **Radio**: every word is in the name, the category, the country or the language. Names that start with it come first.
 - **Programmes**: what is on now or later, by its title, in order of time (at most 100). The channels that share a guide count once. OK
   plays the channel, also when the programme is on later; a message then says when.
 - **Movies** and **Series**: by title (at most 60 of each).
+- **Actors and directors**: people by name; OK lists their films and series. Without a TMDB key only the names in the provider's list of series
+  are known (its list of films has none).
 
 Programmes, films and series are searched from two letters on. OK or Back closes the keyboard; then Up / Down choose a kind and Right or
 OK goes into it. Back from a film or a series returns to the results, and Back from the results to where you were. Case and accents do not

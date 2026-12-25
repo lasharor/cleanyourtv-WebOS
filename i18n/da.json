@@ -1926,5 +1926,15 @@
  "All episodes": "Alle afsnit",
  "Remove from Continue watching": "Fjern fra Se videre",
  "Removed from Continue watching": "Fjernet fra Se videre",
- "New categories": "Nye kategorier"
+ "New categories": "Nye kategorier",
+ "Director": "Instruktør",
+ "Creator": "Skaber",
+ "Actors and directors": "Skuespillere og instruktører",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "Med en TMDB-nøgle (gratis, fra themoviedb.org) viser film og serier billeder og roller for de medvirkende, og søgningen finder film efter skuespiller eller instruktør.",
+ "A key is set.": "Der er gemt en nøgle.",
+ "TMDB key": "TMDB-nøgle",
+ "Save the key": "Gem nøglen",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Dette produkt bruger TMDB’s API, men er ikke godkendt eller certificeret af TMDB.",
+ "This is not a TMDB key.": "Dette er ikke en TMDB-nøgle.",
+ "TMDB refuses this key.": "TMDB afviser denne nøgle."
 }

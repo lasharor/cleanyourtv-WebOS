@@ -922,5 +922,16 @@
   "All episodes": "Minden epizód",
   "Remove from Continue watching": "Eltávolítás innen: Nézés folytatása",
   "Removed from Continue watching": "Eltávolítva innen: Nézés folytatása",
-  "New categories": "Új kategóriák"
+  "New categories": "Új kategóriák",
+ "Director": "Rendező",
+ "Creator": "Alkotó",
+ "Actors and directors": "Színészek és rendezők",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "TMDB-kulccsal (ingyenes, a themoviedb.org oldalról) a filmeknél és sorozatoknál látszanak a szereplők fotói és szerepei, és a keresés színész vagy rendező szerint is talál filmeket.",
+ "A key is set.": "Van beállított kulcs.",
+ "TMDB key": "TMDB-kulcs",
+ "Save the key": "Kulcs mentése",
+ "Remove the key": "Kulcs eltávolítása",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Ez a termék a TMDB API-t használja, de a TMDB nem támogatja és nem tanúsítja.",
+ "This is not a TMDB key.": "Ez nem TMDB-kulcs.",
+ "TMDB refuses this key.": "A TMDB elutasítja ezt a kulcsot."
 }

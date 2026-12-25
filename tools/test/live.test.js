@@ -986,6 +986,121 @@ run(async () => {
         (await ask('/api/live/status')).j.library === true,
       'Xtream: the live channels come from the API (not the M3U), in the order of the categories, with radio marked as radio'
     );
+    // the cast: the provider's names without a key; photos, roles and a person's films with one
+    {
+      const J0 = JSON.stringify([J.get_vod_streams, J.get_series]),
+        cast = async (kind, id, more) => (await ask('/api/live/lib/cast?kind=' + kind + '&id=' + id + (more || ''))).j.people,
+        find = async qs => (await ask('/api/live/lib/search?' + qs)).j.items,
+        asked = [];
+      const tm = await serve((q, r) => {
+        const u = new nc.URL(q.url, 'http://x'),
+          p = u.pathname;
+        asked.push(p + (u.searchParams.get('query') ? '?' + u.searchParams.get('query') : ''));
+        r.setHeader('content-type', 'application/json');
+        const out = o => r.end(JSON.stringify(o));
+        if (u.searchParams.get('api_key') !== 'a'.repeat(32)) {
+          r.writeHead(401);
+          return out({});
+        }
+        if (p === '/configuration') return out({ images: {} });
+        if (p === '/movie/603')
+          return out({
+            credits: {
+              cast: [
+                { id: 2, name: 'Second', character: 'Two', order: 1 },
+                { id: 1, name: 'First', character: 'One', order: 0, profile_path: '/a.jpg' },
+              ],
+              crew: [
+                { id: 9, name: 'Boss', job: 'Director' },
+                { id: 8, name: 'Tune', job: 'Composer' },
+              ],
+            },
+          });
+        if (p === '/tv/77')
+          return out({
+            created_by: [{ id: 5, name: 'Maker' }],
+            aggregate_credits: { cast: [{ id: 1, name: 'First', order: 0, roles: [{ character: 'Cop' }] }], crew: [] },
+          });
+        if (p === '/search/person')
+          return out({ results: [{ id: 1, name: 'First', profile_path: '/a.jpg', known_for: [{ title: 'Known' }] }] });
+        if (p === '/person/1/combined_credits')
+          return out({
+            cast: [
+              { media_type: 'movie', id: 603, character: 'One' },
+              { media_type: 'tv', id: 77, character: 'Cop' },
+              { media_type: 'movie', id: 5555, character: 'Elsewhere' },
+            ],
+            crew: [],
+          });
+        r.writeHead(404);
+        out({});
+      });
+      const fresh = async tmdb => live.manageSet({ tmdb });
+      live.setTmdb(tm.url);
+      J.get_vod_streams = [
+        { name: '|FR| Matrix (1999) 4K', stream_id: 900, tmdb_id: '603', category_id: '1', container_extension: 'mkv' },
+        { name: 'Other', stream_id: 901, tmdb_id: '604', category_id: '1', container_extension: 'mkv' },
+      ];
+      J.get_series = [{ name: 'Cops', series_id: 910, tmdb_id: '77', category_id: '1', cast: 'Zoé First, Ann Other, N/A', director: 'NA' }];
+      const vi = J.get_vod_info,
+        si = J.get_series_info;
+      J.get_vod_info = { info: { name: 'Matrix', director: 'Boss Name', cast: 'Zoé First, Ann Other' } };
+      J.get_series_info = { info: { name: 'Cops', director: 'NA', cast: 'Zoé First' }, episodes: {} };
+      await fresh('');
+      ok(
+        JSON.stringify(await cast('movie', 900)) ===
+          '[[0,"Boss Name","","","director"],[0,"Zoé First","","",""],[0,"Ann Other","","",""]]' &&
+          JSON.stringify(await find('kind=person&q=zoe')) === '[[0,"Zoé First","",""]]' &&
+          (await find('kind=series&person=' + encodeURIComponent('Zoé First'))).map(x => x[1]).join() === 'Cops' &&
+          !asked.length,
+        "the cast without a key: the provider's names, found in the list of series, and TMDB is never asked"
+      );
+      ok(live.manageSet({ tmdb: 'nope' }) !== '', 'what is no TMDB key is refused');
+      await fresh('a'.repeat(32));
+      await find('kind=movie&q=matrix');
+      await find('kind=series&q=cops');
+      const P0 = 'https://image.tmdb.org/t/p/w185/a.jpg';
+      ok(
+        JSON.stringify(await cast('movie', 900)) ===
+          JSON.stringify([
+            [9, 'Boss', '', '', 'director'],
+            [1, 'First', 'One', P0, ''],
+            [2, 'Second', 'Two', '', ''],
+          ]) &&
+          JSON.stringify(await cast('series', 910)) ===
+            JSON.stringify([
+              [5, 'Maker', '', '', 'creator'],
+              [1, 'First', 'Cop', '', ''],
+            ]),
+        'with a key: the director or the creator first, then the cast in order with roles and photos'
+      );
+      const bm = await find('kind=movie&person=1'),
+        bs = await find('kind=series&person=1');
+      ok(
+        bm.length === 1 &&
+          bm[0][0] === '900' &&
+          bm[0][7] === 'One' &&
+          /\/900\.mkv$/.test(bm[0][5]) &&
+          bs.length === 1 &&
+          bs[0][7] === 'Cop',
+        "a person's films and series: those the account has, with the role"
+      );
+      ok(JSON.stringify(await find('kind=person&q=first')) === JSON.stringify([[1, 'First', P0, 'Known']]), 'people are found by name');
+      await fresh('b'.repeat(32));
+      ok((await cast('movie', 900))[0][1] === 'Boss Name', "a key TMDB refuses: the provider's names");
+      ok(
+        live.titleOf('|FR| Dune (2021) 4K') === 'Dune' &&
+          live.titleOf('[FR] Sinners | 2025') === 'Sinners' &&
+          live.titleOf('FR - Up') === 'Up',
+        'a title without its language, year and quality'
+      );
+      await fresh('');
+      live.setTmdb('');
+      tm.server.close();
+      [J.get_vod_streams, J.get_series] = JSON.parse(J0);
+      J.get_vod_info = vi;
+      J.get_series_info = si;
+    }
     const same = live.parseM3U(
       '#EXTM3U\n#EXTINF:-1 tvg-id="News24.be" tvg-logo="http://i/x.png" group-title="News",News "24"\n' + xs.url + '/live/u/p%26q/10.ts\n'
     );

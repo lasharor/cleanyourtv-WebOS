@@ -1927,5 +1927,15 @@
  "All episodes": "Alla avsnitt",
  "Remove from Continue watching": "Ta bort från Fortsätt titta",
  "Removed from Continue watching": "Borttagen från Fortsätt titta",
- "New categories": "Nya kategorier"
+ "New categories": "Nya kategorier",
+ "Director": "Regi",
+ "Creator": "Skapare",
+ "Actors and directors": "Skådespelare och regissörer",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "Med en TMDB-nyckel (gratis, från themoviedb.org) visar filmer och serier foton och roller för de medverkande, och sökningen hittar filmer efter skådespelare eller regissör.",
+ "A key is set.": "En nyckel är sparad.",
+ "TMDB key": "TMDB-nyckel",
+ "Save the key": "Spara nyckeln",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Den här produkten använder TMDB:s API men är inte godkänd eller certifierad av TMDB.",
+ "This is not a TMDB key.": "Det här är ingen TMDB-nyckel.",
+ "TMDB refuses this key.": "TMDB nekar den här nyckeln."
 }

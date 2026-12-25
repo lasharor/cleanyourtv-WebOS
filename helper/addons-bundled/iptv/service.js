@@ -74,6 +74,11 @@ function pruneState() {
 // whether only favourites have a number (favNum). rev counts the changes, so the TV page knows when
 // to read its channels again.
 const KINDS = ['live', 'movie', 'series'];
+// a TMDB key: the short one (32 hex digits) or the long "read access token"; anything else is no key
+function tmdbKeyOf(v) {
+  const k = String(v || '').trim();
+  return /^[0-9a-f]{32}$/i.test(k) || (k.length < 1000 && /^[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}$/.test(k)) ? k : '';
+}
 let manage = (o => {
   const m = {
     rev: +o.rev || 0,
@@ -81,6 +86,7 @@ let manage = (o => {
     startFav: !!o.startFav,
     clean: !!o.clean,
     favNum: !!o.favNum,
+    tmdb: tmdbKeyOf(o.tmdb), // the viewer's own key for The Movie Database: photos, roles, search by person
   };
   m.order = Array.isArray(o.order) ? o.order.filter(x => typeof x === 'string').slice(0, 5000) : [];
   // the parental PIN (salted hash) and the categories it locks
@@ -858,8 +864,9 @@ const rateOf = v => {
   const n = parseFloat(v);
   return n > 0 ? String(Math.round(n * 10) / 10) : '';
 };
-// kind: movie or series. No category: the categories as [id, name]. A category: its items as [id, name, cover, rating, year, url]
-// (url only for a film; a series is opened with libInfo).
+const tmdbOf = s => +(s.tmdb_id || s.tmdb) || 0;
+// kind: movie or series. No category: the categories as [id, name]. A category: its items as [id, name, cover, rating, year, url,
+// TMDB id] (url only for a film; a series is opened with libInfo).
 async function libList(x, kind, cat) {
   const k = kind === 'series' ? 'series' : 'vod';
   if (!cat)
@@ -876,7 +883,15 @@ async function libList(x, kind, cat) {
         .slice(0, 5000)
         .map(s =>
           k === 'series'
-            ? [String(s.series_id), str(s.name), str(s.cover, 500), rateOf(s.rating), yearOf(s.releaseDate || s.release_date || s.year), '']
+            ? [
+                String(s.series_id),
+                str(s.name),
+                str(s.cover, 500),
+                rateOf(s.rating),
+                yearOf(s.releaseDate || s.release_date || s.year),
+                '',
+                tmdbOf(s),
+              ]
             : [
                 String(s.stream_id),
                 str(s.name),
@@ -884,6 +899,7 @@ async function libList(x, kind, cat) {
                 rateOf(s.rating),
                 yearOf(s.year || s.releasedate || s.name),
                 xtStream(x, 'movie', s.stream_id, str(s.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4'),
+                tmdbOf(s),
               ]
         ),
     };
@@ -923,12 +939,10 @@ async function guideSearch(q, now) {
   }
   return { items: out.sort((a, b) => a[1] - b[1] || a[0] - b[0]).slice(0, 100) };
 }
-async function libSearch(x, kind, q, unlocked) {
-  const k = kind === 'series' ? 'series' : 'vod',
-    words = fold(q).split(/\s+/).filter(Boolean);
-  if (!words.length) return { items: [] };
-  // kept small: [id, name, folded name, cover, rating, year, file type, category id] (a big account lists tens of thousands)
-  const all = await libCached(k + ':all', async () =>
+// the whole list, kept small: [id, name, folded name, cover, rating, year, file type, category id, TMDB id, names of the cast and the
+// director] (a big account lists tens of thousands). The names are only in a list of series, and only kept without a TMDB key.
+const libAll = (x, k) =>
+  libCached(k + ':all' + (manage.tmdb ? '' : ':names'), async () =>
     arr(await xtApi(x, k === 'series' ? 'get_series' : 'get_vod_streams'))
       .filter(s => s && s.name && (k === 'series' ? s.series_id : s.stream_id) !== undefined)
       .map(s => [
@@ -940,28 +954,256 @@ async function libSearch(x, kind, q, unlocked) {
         yearOf(k === 'series' ? s.releaseDate || s.release_date || s.year : s.year || s.releasedate || s.name),
         str(s.container_extension, 8).replace(/[^a-z0-9]/gi, '') || 'mp4',
         catOf(s),
+        tmdbOf(s),
+        manage.tmdb ? '' : namesOf(s.director).concat(namesOf(s.cast)).join(', '),
       ])
   );
-  const cats = (await libList(x, kind, '')).cats,
-    catName = {};
-  cats.forEach(c => (catName[c[0]] = c[1]));
-  const mk = kind === 'series' ? 'series' : 'movie',
+// what the viewer may see of that list: not the hidden categories, nor the locked ones until the PIN is given
+async function libShown(x, kind, unlocked) {
+  const catName = {},
+    mk = kind === 'series' ? 'series' : 'movie',
     hid = hiddenTest(mk),
-    locked = manage.pin && !unlocked ? new Set(manage[mk].lock) : null; // locked categories stay out until the PIN is given
+    locked = manage.pin && !unlocked ? new Set(manage[mk].lock) : null;
+  (await libList(x, kind, '')).cats.forEach(c => (catName[c[0]] = c[1]));
+  return s => {
+    const cn = catName[s[7]];
+    return !(cn && (hid(cn) || (locked && locked.has(cn))));
+  };
+}
+const libFound = (x, k, s, role) => [
+  s[0],
+  s[1],
+  s[3],
+  s[4],
+  s[5],
+  k === 'series' ? '' : xtStream(x, 'movie', s[0], s[6]),
+  s[8],
+  role || '',
+];
+async function libSearch(x, kind, q, unlocked) {
+  const k = kind === 'series' ? 'series' : 'vod',
+    words = fold(q).split(/\s+/).filter(Boolean);
+  if (!words.length) return { items: [] };
+  const all = await libAll(x, k),
+    shows = await libShown(x, kind, unlocked);
   const out = [];
   for (const s of all) {
-    if (!words.every(w => s[2].indexOf(w) >= 0)) continue;
-    const cn = catName[s[7]];
-    if (cn && (hid(cn) || (locked && locked.has(cn)))) continue;
+    if (!words.every(w => s[2].indexOf(w) >= 0) || !shows(s)) continue;
     out.push([s[2].indexOf(words[0]) === 0 ? 0 : 1, s]);
     if (out.length > 2000) break;
   }
   out.sort((a, b) => a[0] - b[0]);
+  return { items: out.slice(0, 60).map(o => libFound(x, k, o[1])) };
+}
+
+// ---- The cast: who plays in a film or a series, and what else of theirs the account has ----
+// The provider gives names only. With a key of the viewer's own, The Movie Database (TMDB) adds photos and roles, and finds a person's
+// films by the TMDB id most providers list. TMDB is asked for an id, a title with its year or a person's name: nothing of the account
+// is sent, and without a key nothing is asked. The key is never written to a log (fetch.js notes addresses without their query).
+const TMDB = 'https://api.themoviedb.org/3',
+  TMDB_IMG = 'https://image.tmdb.org/t/p/w185',
+  TMDB_MS = 12 * 3600 * 1000,
+  tmdbCache = new Map();
+let tmdbAt = TMDB; // another address: the tests
+async function tmdbGet(p, params, key) {
+  const k = key || manage.tmdb,
+    long = k.length > 40,
+    qs = Object.keys(params || {})
+      .filter(n => params[n])
+      .map(n => n + '=' + encodeURIComponent(params[n]))
+      .concat(long ? [] : ['api_key=' + k])
+      .join('&'),
+    id = p + '?' + JSON.stringify(params || {}),
+    c = tmdbCache.get(id);
+  if (!key && c && Date.now() - c.at < TMDB_MS) return c.v;
+  const ask = () =>
+    fetch.read(tmdbAt + p + '?' + qs, {
+      headers: Object.assign({ accept: 'application/json' }, long ? { authorization: 'Bearer ' + k } : {}),
+      idleMs: 5000,
+      maxBytes: 8e6,
+      anyStatus: true,
+    });
+  const r = await ask().catch(ask); // no answer: once more
+  if (r.status !== 200 && r.status !== 404) {
+    // a refused key or a server that is down is asked again next time
+    const e = /** @type {Error & {status?: number}} */ (new Error('TMDB answered ' + r.status));
+    e.status = r.status;
+    throw e;
+  }
+  const v = r.status === 404 ? {} : JSON.parse(r.body.toString('utf8')) || {};
+  if (key) return v;
+  tmdbCache.set(id, { at: Date.now(), v: tmdbKeep(v) });
+  if (tmdbCache.size > 60) tmdbCache.delete(tmdbCache.keys().next().value);
+  return tmdbCache.get(id).v;
+}
+const photoOf = p => (/^\/[\w.-]+$/.test(String(p || '')) ? TMDB_IMG + p : '');
+// of an answer only what is used here: a film's full credits are hundreds of names
+function tmdbKeep(v) {
+  const cr = v.aggregate_credits || v.credits || {},
+    job = c => c.job || (arr(c.jobs)[0] || {}).job || '',
+    out = {};
+  if (v.results) out.results = arr(v.results).slice(0, 40);
+  if (v.credits || v.aggregate_credits || v.created_by)
+    out.people = arr(v.created_by)
+      .map(c => [c.id, str(c.name, 80), '', photoOf(c.profile_path), 'creator'])
+      .concat(
+        arr(cr.crew)
+          .filter(c => job(c) === 'Director' && v.credits)
+          .map(c => [c.id, str(c.name, 80), '', photoOf(c.profile_path), 'director']),
+        arr(cr.cast)
+          .sort((a, b) => a.order - b.order)
+          .slice(0, 24)
+          .map(c => [c.id, str(c.name, 80), str(c.character || (arr(c.roles)[0] || {}).character, 80), photoOf(c.profile_path), ''])
+      )
+      .filter((p, i, all) => p[0] && p[1] && all.findIndex(o => o[0] === p[0]) === i)
+      .slice(0, 24);
+  // the works of a person: [TMDB id, role, job, plays themselves]
+  if (v.cast || v.crew)
+    out.works = arr(v.cast)
+      .map(c => [c.media_type, c.id, str(c.character, 80), '', /^(self|himself|herself|themselves)\b/i.test(c.character || '') ? 1 : 0])
+      .concat(
+        arr(v.crew)
+          .filter(c => /^(Director|Creator)$/.test(c.job))
+          .map(c => [c.media_type, c.id, '', c.job.toLowerCase(), 0])
+      );
+  return out;
+}
+// a title as TMDB knows it: without the provider's language, year and quality
+const titleOf = s =>
+  String(s || '')
+    .replace(/^\s*(?:\[[^\]]{1,12}\]|\|[^|]{1,12}\||[A-Z]{2,3}\s*[-:|]\s)\s*/, '')
+    .replace(/[([]\s*(?:19|20)\d\d\s*[)\]]|[|-]\s*(?:19|20)\d\d\s*$/g, ' ')
+    .replace(/\b(?:4K|UHD|FHD|HD|SD|HEVC|MULTI|VOSTFR|VF|VO)\b/g, ' ')
+    .replace(/[([]\s*[)\]]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s|:-]+|[\s|:-]+$/g, '');
+// "NA", "N/A" and empty names say nothing
+const namesOf = v =>
+  String(v || '')
+    .split(/\s*[,;/]\s*/)
+    .map(n => str(n, 80))
+    .filter(n => n.length > 2 && !/^n\/?a$/i.test(n));
+// the TMDB id of a title: from what the provider said about it or in the lists that were read, else looked up by its name
+async function tmdbId(kind, id, info, name) {
+  const k = (kind === 'series' ? 'series' : 'vod') + ':';
+  if (info.tmdb) return info.tmdb;
+  for (const c of Object.keys(libCache)) {
+    if (c.indexOf(k) !== 0) continue;
+    const v = libCache[c].v,
+      hit = (Array.isArray(v) ? v : v.items || []).find(s => s[0] === id);
+    if (hit) {
+      const n = Array.isArray(v) ? hit[8] : hit[6];
+      if (n) return n;
+    }
+  }
+  const query = titleOf(name || info.name);
+  if (!query) return 0;
+  const year = info.year || yearOf(name),
+    look = async y =>
+      (
+        arr(
+          (
+            await tmdbGet('/search/' + (kind === 'series' ? 'tv' : 'movie'), {
+              query,
+              [kind === 'series' ? 'first_air_date_year' : 'year']: y,
+            })
+          ).results
+        )[0] || {}
+      ).id;
+  return (year && (await look(year))) || (await look('')) || 0; // the provider's year can be one off
+}
+// → {people: [TMDB id or 0, name, role, photo, 'director' | 'creator' | '']}, the director first
+async function libCast(x, kind, id, name, lang) {
+  const info = await libInfo(x, kind, id);
+  if (manage.tmdb)
+    try {
+      const n = await tmdbId(kind, id, info, name);
+      const r = n
+        ? await tmdbGet((kind === 'series' ? '/tv/' : '/movie/') + n, {
+            append_to_response: kind === 'series' ? 'aggregate_credits' : 'credits',
+            language: lang,
+          })
+        : {};
+      if (r.people && r.people.length) return { people: r.people };
+    } catch (_) {} // the provider's names, then
+  const seen = new Set();
   return {
-    items: out
-      .slice(0, 60)
-      .map(o => [o[1][0], o[1][1], o[1][3], o[1][4], o[1][5], k === 'series' ? '' : xtStream(x, 'movie', o[1][0], o[1][6])]),
+    people: info.director
+      .map(n => [0, n, '', '', 'director'])
+      .concat(info.cast.map(n => [0, n, '', '', '']))
+      .filter(p => !seen.has(p[1]) && seen.add(p[1]))
+      .slice(0, 24),
   };
+}
+// the people whose name has the words: [TMDB id or 0, name, photo, known for]. Without a key: the names in the list of series
+async function peopleSearch(x, q, lang, unlocked) {
+  const words = fold(q).split(/\s+/).filter(Boolean);
+  if (words.join('').length < 3) return { items: [] };
+  if (manage.tmdb) {
+    const r = await tmdbGet('/search/person', { query: q, language: lang });
+    return {
+      items: arr(r.results)
+        .filter(p => p && p.id && p.name)
+        .slice(0, 28)
+        .map(p => [
+          p.id,
+          str(p.name, 80),
+          photoOf(p.profile_path),
+          arr(p.known_for)
+            .map(w => str(w.title || w.name, 60))
+            .filter(Boolean)
+            .join('  ·  '),
+        ]),
+    };
+  }
+  const found = new Map(),
+    shows = await libShown(x, 'series', unlocked);
+  let n = 0;
+  for (const s of await libAll(x, 'series')) {
+    if (++n % 4000 === 0) await new Promise(r => setImmediate(r));
+    const f = fold(s[9]);
+    if (!words.every(w => f.indexOf(w) >= 0) || !shows(s)) continue;
+    for (const p of s[9].split(', ')) {
+      const fp = fold(p);
+      if (!words.every(w => fp.indexOf(w) >= 0)) continue;
+      const e = found.get(fp) || [p, 0];
+      e[1]++;
+      found.set(fp, e);
+    }
+  }
+  return {
+    items: Array.from(found.values())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 28)
+      .map(e => [0, e[0], '', '']),
+  };
+}
+// the films or series of the account with a person in them, the latest first. person: a TMDB id, or a name
+async function libByPerson(x, kind, person, lang, unlocked) {
+  const k = kind === 'series' ? 'series' : 'vod',
+    out = [];
+  let pid = /^\d+$/.test(person) ? person : '';
+  if (manage.tmdb && !pid) pid = (arr((await tmdbGet('/search/person', { query: person, language: lang })).results)[0] || {}).id || '';
+  if (manage.tmdb && !pid) return { items: [] };
+  const all = await libAll(x, k),
+    shows = await libShown(x, kind, unlocked);
+  if (manage.tmdb) {
+    const works = new Map();
+    for (const w of arr((await tmdbGet('/person/' + pid + '/combined_credits', { language: lang })).works)) {
+      if (w[0] !== (k === 'series' ? 'tv' : 'movie')) continue;
+      const had = works.get(w[1]);
+      if (!had || (had[4] && !w[4]) || (!had[2] && w[2] && !had[3])) works.set(w[1], w);
+    }
+    for (const s of all) {
+      const w = s[8] && works.get(s[8]);
+      if (w && shows(s)) out.push([w[4], s, w[3] || w[2]]);
+    }
+  } else {
+    const f = fold(person);
+    for (const s of all) if (s[9] && fold(s[9]).split(', ').indexOf(f) >= 0 && shows(s)) out.push([0, s, '']);
+  }
+  out.sort((a, b) => a[0] - b[0] || (+b[1][5] || 0) - (+a[1][5] || 0));
+  return { items: out.slice(0, 300).map(o => libFound(x, k, o[1], o[2])) };
 }
 // A film: {plot, genre, year, duration, cover, back}. A series: the same and its episodes as [season, number, title, url, plot, duration].
 async function libInfo(x, kind, id) {
@@ -976,6 +1218,10 @@ async function libInfo(x, kind, id) {
       duration: str(i.duration, 20),
       cover: str(i.movie_image || i.cover_big || i.cover, 500),
       back: str(Array.isArray(i.backdrop_path) ? i.backdrop_path[0] : i.backdrop_path, 500), // a wide picture
+      name: str(i.name || i.title, 200),
+      tmdb: tmdbOf(i),
+      director: namesOf(i.director).slice(0, 3),
+      cast: namesOf(i.cast || i.actors).slice(0, 24),
     };
     if (series) {
       const eps = [];
@@ -1206,6 +1452,7 @@ function settingsFrom(f) {
 
 const clearLib = () => {
   for (const k of Object.keys(libCache)) delete libCache[k];
+  tmdbCache.clear();
 };
 
 // source counts the changes of what the provider gave (setup, removal): whatever was asked with the old one and answers afterwards
@@ -1399,8 +1646,14 @@ function startPairing(mode) {
           try {
             o = JSON.parse(b);
           } catch (_) {}
-          const r = manageSet(o);
-          return r ? send(400, JSON.stringify({ error: r }), 'application/json') : ok({ ok: true, rev: manage.rev });
+          const done = r => (r ? send(400, JSON.stringify({ error: r }), 'application/json') : ok({ ok: true, rev: manage.rev }));
+          const key = o && tmdbKeyOf(o.tmdb);
+          if (!key) return done(manageSet(o));
+          // a key TMDB refuses is not kept; when TMDB cannot be reached it is
+          return tmdbGet('/configuration', null, key).then(
+            () => done(manageSet({ tmdb: key })),
+            e => done(e.status === 401 ? 'TMDB refuses this key.' : manageSet({ tmdb: key }))
+          );
         });
     }
     send(404, page('Not found', false, lg));
@@ -1473,6 +1726,7 @@ async function manageData() {
     // the favourites that show, in their order: [key, name, logo, radio]
     favs: state.fav.filter(k => byKey[k]).map(k => [k, byKey[k].name, byKey[k].logo || '', !!(byKey[k].fl & FL_RADIO)]),
     pin: !!manage.pin,
+    tmdb: !!manage.tmdb, // the key itself never leaves the TV
     lib: xtOn(),
     live: { autoHideNew: manage.live.autoHideNew, items: rows('live', liveNames, count, radio) },
   };
@@ -1512,7 +1766,12 @@ function manageSet(o) {
   else if (typeof o.clean === 'boolean') manage.clean = o.clean;
   else if (typeof o.favNum === 'boolean') manage.favNum = o.favNum;
   else if (strs(o.favOrder)) orderFavs(o.favOrder);
-  else if (typeof o.pin === 'string') {
+  else if (typeof o.tmdb === 'string') {
+    if (o.tmdb && !tmdbKeyOf(o.tmdb)) return 'This is not a TMDB key.';
+    manage.tmdb = tmdbKeyOf(o.tmdb);
+    tmdbCache.clear();
+    for (const k of Object.keys(libCache)) if (/:all/.test(k)) delete libCache[k];
+  } else if (typeof o.pin === 'string') {
     // the count of wrong tries belongs to a PIN: it starts again when there was none (a count left from before must not lock the next one)
     if (o.pin === '' || !manage.pin) {
       pinTries.bad = 0;
@@ -1559,6 +1818,8 @@ function manageSet(o) {
   return '';
 }
 
+// the language of the TV page, for TMDB: 'fr' or 'fr-FR'
+const langOf = q => (/^[a-z]{2}(-[A-Z]{2})?$/.test(q.get('lang') || '') ? q.get('lang') : '');
 // ---- HTTP API (mounted under /api/live by the helper) ----
 async function handle(req, res, u, body) {
   const json = (o, c) => {
@@ -1614,21 +1875,26 @@ async function handle(req, res, u, body) {
   if (u === '/api/live/search') return json(await guideSearch(String(q.get('q') || '').slice(0, 80), Math.floor(Date.now() / 1000)));
   if (u === '/api/live/lib/search') {
     const x = xtOn() && xtreamOf(settings.playlistUrl),
-      qq = String(q.get('q') || '').slice(0, 80);
+      qq = String(q.get('q') || '').slice(0, 80),
+      person = String(q.get('person') || '').slice(0, 80);
     if (!x) return json({ error: 'films and series need an Xtream playlist address' }, 404);
     try {
+      // the people with that name, or the films or series of one of them (?person=<TMDB id or name>)
+      if (q.get('kind') === 'person') return json(await peopleSearch(x, qq, langOf(q), q.get('unlocked') === '1'));
+      if (person)
+        return json(await libByPerson(x, q.get('kind') === 'series' ? 'series' : 'movie', person, langOf(q), q.get('unlocked') === '1'));
       return json(await libSearch(x, q.get('kind') === 'series' ? 'series' : 'movie', qq, q.get('unlocked') === '1'));
     } catch (e) {
       return json({ error: e.message }, 502);
     }
   }
-  if (u === '/api/live/lib' || u === '/api/live/lib/info') {
+  if (u === '/api/live/lib' || u === '/api/live/lib/info' || u === '/api/live/lib/cast') {
     const x = xtOn() && xtreamOf(settings.playlistUrl),
       kind = q.get('kind') === 'series' ? 'series' : 'movie',
       id = q.get(u === '/api/live/lib' ? 'cat' : 'id') || '';
     if (!x) return json({ error: 'films and series need an Xtream playlist address' }, 404);
     if (id && !/^[\w.-]{1,40}$/.test(id)) return json({ error: 'bad request' }, 400);
-    if (u === '/api/live/lib/info' && !id) return json({ error: 'bad request' }, 400);
+    if (u !== '/api/live/lib' && !id) return json({ error: 'bad request' }, 400);
     try {
       if (u === '/api/live/lib' && !id) {
         // the categories the viewer did not hide on the phone page
@@ -1636,6 +1902,7 @@ async function handle(req, res, u, body) {
           hid = hiddenTest(kind);
         return json({ cats: all.cats.filter(c => !hid(c[1])) });
       }
+      if (u === '/api/live/lib/cast') return json(await libCast(x, kind, id, String(q.get('name') || '').slice(0, 200), langOf(q)));
       return json(u === '/api/live/lib' ? await libList(x, kind, id) : await libInfo(x, kind, id));
     } catch (e) {
       return json({ error: e.message }, 502);
@@ -1960,4 +2227,6 @@ module.exports = {
   xtOffset,
   xtStreamId,
   manageSet,
+  titleOf,
+  setTmdb: u => (tmdbAt = u || TMDB),
 };

@@ -1917,5 +1917,15 @@
     "All episodes": "Tots els episodis",
     "Remove from Continue watching": "Treu de Continua mirant",
     "Removed from Continue watching": "S'ha tret de Continua mirant",
-    "New categories": "Categories noves"
+    "New categories": "Categories noves",
+ "Director": "Direcció",
+ "Creator": "Creació",
+ "Actors and directors": "Actors i directors",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "Amb una clau de TMDB (gratuïta, de themoviedb.org), les pel·lícules i sèries mostren les fotos i els papers del repartiment, i la cerca troba pel·lícules per actor o director.",
+ "A key is set.": "Hi ha una clau desada.",
+ "TMDB key": "Clau de TMDB",
+ "Save the key": "Desa la clau",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Aquest producte fa servir l'API de TMDB però no està avalat ni certificat per TMDB.",
+ "This is not a TMDB key.": "Això no és una clau de TMDB.",
+ "TMDB refuses this key.": "TMDB rebutja aquesta clau."
 }

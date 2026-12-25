@@ -60,6 +60,9 @@ var LIVE = (function () {
     startFav = false,
     favNum = false /* chosen on the phone page: only the favourites have a number, their place */,
     MG = { open: false, t: 0 };
+  /* the people of the selected film or series, above the posters: Up from the first row goes into them, OK looks for a person's films and
+     series. on: the remote is there, at person i of title k; data the people per title */
+  var PP = { on: false, i: 0, k: '', data: {} };
   var EX = [],
     LB = {},
     LI = {},
@@ -1229,6 +1232,7 @@ var LIVE = (function () {
     fetchVisible();
   }
   function closeList() {
+    PP.on = false;
     /* closed on a category that has the channel on: Up and Down go on in it, and the guide opens on it again */
     if (L.open && L.col === 'c' && !RP.on && cur > 0 && L.list.indexOf(byNum[cur]) >= 0) keepTab();
     L.open = false;
@@ -1305,7 +1309,7 @@ var LIVE = (function () {
       (isLib() || L.m === 'search') &&
       !!c &&
       !!c.lib &&
-      (/^(movie|series|go)$/.test(c.lib.type) || !!(c.lib.extra && c.lib.extra.cont))
+      (/^(movie|series|go|person)$/.test(c.lib.type) || !!(c.lib.extra && c.lib.extra.cont))
     );
   }
   /* how many posters are beside each other: fewer next to the categories */
@@ -1344,8 +1348,8 @@ var LIVE = (function () {
     var ft = menu || searching || isLib() ? '' : filterText();
     setHtml($('lv-gtabs'), ft ? '<div class="ctab f">' + lesc(t('Filters') + ': ' + ft) + '</div>' : '');
     $('lv-gclock').textContent = new Date().toLocaleTimeString(LOC, clockOpts());
-    var chan = !pan && !RP.on && !isLib() && !rowsLib,
-      at = L.list[L.ci];
+    var at = L.list[L.ci],
+      chan = !pan && !RP.on && !isLib() && !rowsLib && !(at && at.lib && at.lib.type === 'person');
     setHtml(
       $('lv-gkeys'),
       MV.on
@@ -1366,7 +1370,10 @@ var LIVE = (function () {
             )
     );
     drawCats();
-    if (!posters || pan || menu) drawBack('');
+    if (!posters || pan || menu) {
+      drawBack('');
+      $('lv-detail').classList.remove('wp');
+    }
     if (menu) {
       setHtml($('lv-rows'), '');
       setHtml($('lv-detail'), '');
@@ -1461,7 +1468,8 @@ var LIVE = (function () {
         at = vodPos(vodKey(c));
       h +=
         '<div class="pc' +
-        (j === L.ci && !pan ? ' f' : '') +
+        (c.lib.type === 'person' ? ' who' : '') +
+        (j === L.ci && !pan && !(PP.on && PP.k === libKey(c)) ? ' f' : '') +
         '" data-j="' +
         j +
         '"><span>' +
@@ -1478,6 +1486,13 @@ var LIVE = (function () {
   }
   /* a picture that does not load leaves the name (a poster) or nothing (a logo) */
   $('lv-rows').addEventListener(
+    'error',
+    function (ev) {
+      if (ev.target.tagName === 'IMG') ev.target.style.display = 'none';
+    },
+    true
+  );
+  $('lv-detail').addEventListener(
     'error',
     function (ev) {
       if (ev.target.tagName === 'IMG') ev.target.style.display = 'none';
@@ -1567,6 +1582,29 @@ var LIVE = (function () {
           },
           function () {
             LI[lk] = {};
+          }
+        );
+      }
+      var pk = posterOn() ? libKey(c) : '';
+      if (pk && !PP.data[pk]) {
+        PP.data[pk] = [];
+        api(
+          LIVE_API +
+            '/lib/cast?kind=' +
+            c.lib.kind +
+            '&id=' +
+            encodeURIComponent(c.lib.id) +
+            '&name=' +
+            encodeURIComponent(c.name) +
+            '&lang=' +
+            encodeURIComponent(LOC || '')
+        ).then(
+          function (x) {
+            PP.data[pk] = (x && x.people) || [];
+            if (L.open && libKey(L.list[L.ci]) === pk) drawDetail();
+          },
+          function () {
+            delete PP.data[pk];
           }
         );
       }
@@ -2070,6 +2108,10 @@ var LIVE = (function () {
       });
       return;
     }
+    if (ch.lib && ch.lib.type === 'person') {
+      findPerson([ch.lib.id, ch.name]);
+      return;
+    }
     if (ch.lib && ch.lib.type === 'prog') {
       /* a past programme: the server gives its address, it plays like a film */
       var px = ch.lib.extra,
@@ -2151,12 +2193,89 @@ var LIVE = (function () {
     fetchVisible();
     return true;
   }
+  function libKey(c) {
+    return c && c.lib && /^(movie|series|go)$/.test(c.lib.type) ? c.lib.kind + ':' + c.lib.id : '';
+  }
+  function people(c) {
+    return (posterOn() && PP.data[libKey(c)]) || [];
+  }
+  /* the cast of the selected title, six beside each other */
+  function peopleHtml(c) {
+    var list = people(c),
+      n = 6,
+      on = PP.on && PP.k === libKey(c),
+      from = on ? Math.max(0, Math.min(PP.i - 2, list.length - n)) : 0,
+      h = '';
+    for (var i = from; i < Math.min(list.length, from + n); i++) {
+      var p = list[i],
+        role = p[4] === 'director' ? t('Director') : p[4] === 'creator' ? t('Creator') : p[2];
+      h +=
+        '<div class="pp' +
+        (on && i === PP.i ? ' f' : '') +
+        '" data-p="' +
+        i +
+        '"><div class="ph">' +
+        lesc(initials(p[1])) +
+        (p[3] ? '<img src="' + lesc(p[3]) + '" alt="">' : '') +
+        '</div><div class="pt"><div class="pn">' +
+        lesc(p[1]) +
+        '</div>' +
+        (role ? '<div class="pr">' + lesc(role) + '</div>' : '') +
+        '</div></div>';
+    }
+    return h ? '<div class="pps">' + h + '</div>' : '';
+  }
+  function initials(name) {
+    var w = name.split(/\s+/);
+    return (w[0].charAt(0) + (w.length > 1 ? w[w.length - 1].charAt(0) : '')).toUpperCase();
+  }
+  /* the keys in the row of people; false: the remote is not there */
+  function peopleKey(k) {
+    var c = L.list[L.ci],
+      list = people(c);
+    if (PP.on && (PP.k !== libKey(c) || !list.length)) PP.on = false;
+    if (!PP.on) {
+      if (k !== 38 || !list.length || L.ci >= across()) return false;
+      PP.on = true;
+      PP.i = 0;
+      PP.k = libKey(c);
+    } else if (k === 37) {
+      if (PP.i > 0) PP.i--;
+    } else if (k === 39) {
+      if (PP.i < list.length - 1) PP.i++;
+    } else if (k === 13) {
+      findPerson(list[PP.i]);
+      return true;
+    } else if (k === 40 || k === 461 || k === 27 || k === 8) PP.on = false;
+    else if (k !== 38) {
+      PP.on = false; /* the colour keys do what they do on the poster */
+      return false;
+    }
+    drawList(true);
+    return true;
+  }
+  /* what the account has with a person in it: a search of its own, on top of where it was asked from. p: [TMDB id or 0, name] */
+  function findPerson(p) {
+    var from = { m: L.m, g: L.g, ci: L.ci, col: L.col, st: isLib() ? LB[L.m].stack.slice() : null, sr: L.m === 'search' ? SR : null };
+    clearTimeout(SR.t);
+    clearTimeout(CT.t);
+    PP.on = false;
+    if (L.m !== 'search') CT.last[L.m] = L.g;
+    SR = { text: p[1], q: 'person:' + (p[0] || p[1]), rows: {}, k: '', at: 0, from: from, busy: true, t: 0, person: String(p[0] || p[1]) };
+    L.m = 'search';
+    L.g = 0;
+    L.col = 'g';
+    L.ci = 0;
+    showFound();
+    searchFetch();
+  }
   function drawLibDetail(c) {
     var inf = LI[c.lib.kind + ':' + c.lib.id] || null,
       vod = posterOn(),
       plot = (c.lib.extra && c.lib.extra.plot) || (inf && inf.plot) || '',
       cover = (inf && inf.cover) || c.logo,
       pos = vodPos(vodKey(c)),
+      cast = peopleHtml(c),
       line = [
         c.lib.type === 'prog' || c.lib.type === 'air' ? c.lib.extra.ch : '',
         c.lib.sub,
@@ -2164,6 +2283,7 @@ var LIVE = (function () {
         (inf && inf.duration) || '',
         pos ? t('Resume from') + ' ' + clock(pos) : '',
       ].filter(Boolean);
+    $('lv-detail').classList.toggle('wp', !!cast);
     setHtml(
       $('lv-detail'),
       '<div class="dn">' +
@@ -2172,9 +2292,11 @@ var LIVE = (function () {
         lesc(line.join('   ·   ')) +
         '</div>' +
         (plot ? '<div class="dd">' + lesc(plot) + '</div>' : '') +
+        cast +
         (!posterOn() && cover && c.lib.type !== 'prog' && c.lib.type !== 'air' ? '<img class="lbc" src="' + lesc(cover) + '" alt="">' : '')
     );
-    if (posterOn() && vod) drawBack((inf && inf.back) || cover || '', !(inf && inf.back));
+    if (c.lib.type === 'person') drawBack('');
+    else if (posterOn() && vod) drawBack((inf && inf.back) || cover || '', !(inf && inf.back));
   }
 
   /* a film or an episode: channel -1, its place kept on this TV (at most 60 titles) */
@@ -2431,7 +2553,7 @@ var LIVE = (function () {
       clearTimeout(CT.t);
       if (L.m !== 'search') {
         CT.last[L.m] = L.g;
-        SR.from = { m: L.m, g: L.g, ci: L.ci, col: L.col };
+        SR.from = { m: L.m, g: L.g, ci: L.ci, col: L.col, st: isLib() ? LB[L.m].stack.slice() : null };
         F = { cc: '', lang: '', q: '' };
         L.m = 'search';
         L.g = 0;
@@ -2467,7 +2589,17 @@ var LIVE = (function () {
     var f = SR.from || { m: 'live', g: 0, ci: 0, col: 'm' };
     clearTimeout(SR.t);
     clearTimeout(CT.t);
+    if (f.sr) {
+      /* a person, looked for from a search: back in that one */
+      SR = f.sr;
+      L.col = f.col;
+      L.ci = f.ci;
+      if (SR.busy) searchFetch();
+      showFound();
+      return;
+    }
     setFound('');
+    if (f.st) LB[f.m].stack = f.st; /* a series that was found may have taken its place */
     L.m = f.m;
     L.g = f.g;
     L.col = f.col;
@@ -2487,13 +2619,14 @@ var LIVE = (function () {
   }
   function foundName(k) {
     if (k === 'live') return t('Channels');
+    if (k === 'person') return t('Actors and directors');
     return k === 'prog' ? t('Programmes') : exIndex(k) ? EX[exIndex(k) - 3].name : t('Search');
   }
   function foundText() {
     return SR.text ? '   “' + SR.text + '”' : '';
   }
   function foundRows() {
-    return ['live', 'prog', 'movie', 'series', 'radio']
+    return ['live', 'prog', 'movie', 'series', 'person', 'radio']
       .filter(function (k) {
         return SR.rows[k] && SR.rows[k].length;
       })
@@ -2525,6 +2658,7 @@ var LIVE = (function () {
     SR.k = '';
     SR.at = 0;
     SR.busy = false;
+    SR.person = '';
     if (SR.q) SR.rows = findChannels(chans.filter(passes), SR.q);
   }
   /* draws what there is so far; the kind that shows stays, unless it has nothing */
@@ -2546,8 +2680,9 @@ var LIVE = (function () {
     clearTimeout(SR.t);
     var q = SR.q,
       jobs = [];
-    if (ADDON === 'iptv') jobs.push('prog');
+    if (ADDON === 'iptv' && !SR.person) jobs.push('prog');
     if (exIndex('movie')) jobs.push('movie', 'series');
+    if (exIndex('movie') && !SR.person) jobs.push('person');
     if (q.length < 2 || !jobs.length) return;
     SR.busy = true;
     function next() {
@@ -2561,16 +2696,21 @@ var LIVE = (function () {
       api(
         LIVE_API +
           (kind === 'prog' ? '/search?q=' : '/lib/search?kind=' + kind + '&q=') +
-          encodeURIComponent(q) +
-          (kind !== 'prog' && LK.open ? '&unlocked=1' : '')
+          encodeURIComponent(SR.person ? '' : q) +
+          (SR.person ? '&person=' + encodeURIComponent(SR.person) : '') +
+          (kind !== 'prog' ? '&lang=' + encodeURIComponent(LOC || '') + (LK.open ? '&unlocked=1' : '') : '')
       ).then(function (r) {
         if (q !== SR.q) return;
-        SR.rows[kind] = ((r && r.items) || []).map(kind === 'prog' ? airRow : filmRow).filter(Boolean);
+        SR.rows[kind] = ((r && r.items) || []).map(kind === 'prog' ? airRow : kind === 'person' ? whoRow : filmRow).filter(Boolean);
         showFound();
         next();
       }, next);
       function filmRow(i) {
-        return libRow(kind, kind, i[0], i[1], i[2], [i[4], i[3] ? '★ ' + i[3] : ''].filter(Boolean).join('  ·  '), i[5]);
+        var role = i[7] === 'director' ? t('Director') : i[7] === 'creator' ? t('Creator') : i[7];
+        return libRow(kind, kind, i[0], i[1], i[2], [i[4], i[3] ? '★ ' + i[3] : '', role].filter(Boolean).join('  ·  '), i[5]);
+      }
+      function whoRow(i) {
+        return libRow('person', 'person', i[0] || '', i[1], i[2], i[3]);
       }
     }
     SR.t = setTimeout(next, 450);
@@ -3519,6 +3659,7 @@ var LIVE = (function () {
             LB = {};
             LI = {};
             loadedRev = x.rev === undefined ? -1 : x.rev;
+            PP.data = {}; /* a key for photos may have come */
             startFav = !!x.startFav;
             favNum = !!x.favNum;
             libOn = !!x.lib;
@@ -3762,6 +3903,7 @@ var LIVE = (function () {
     if (L.open) {
       var n7 = 7;
       if (L.col !== 'c' && catKey(k)) return;
+      if (L.col === 'c' && peopleKey(k)) return;
       var pc = posterOn() ? across() : 0;
       if (k === 38) {
         if (L.ci >= (pc || 1)) L.ci -= pc || 1;
@@ -4033,6 +4175,11 @@ var LIVE = (function () {
         } else pick(L.list[L.ci]);
         return;
       }
+      el = near(ev, '.pp');
+      if (el) {
+        findPerson(people(L.list[L.ci])[num(el, 'data-p')]);
+        return;
+      }
       el = near(ev, '.crow,.pc');
       if (el) {
         pick(L.list[num(el, 'data-j')]);
@@ -4081,6 +4228,7 @@ var LIVE = (function () {
           catKey(d < 0 ? 38 : 40);
           return;
         }
+        PP.on = false;
         L.ci = Math.max(0, Math.min(L.list.length - 1, L.ci + d * (posterOn() ? across() : 1)));
         drawList();
         fetchVisible();

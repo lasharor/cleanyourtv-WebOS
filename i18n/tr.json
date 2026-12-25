@@ -922,5 +922,16 @@
  "All episodes": "Tüm bölümler",
  "Remove from Continue watching": "İzlemeye devam et listesinden kaldır",
  "Removed from Continue watching": "İzlemeye devam et listesinden kaldırıldı",
- "New categories": "Yeni kategoriler"
+ "New categories": "Yeni kategoriler",
+ "Director": "Yönetmen",
+ "Creator": "Yaratıcı",
+ "Actors and directors": "Oyuncular ve yönetmenler",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "Bir TMDB anahtarıyla (ücretsiz, themoviedb.org) filmler ve diziler oyuncularının fotoğraflarını ve rollerini gösterir, arama da filmleri oyuncuya veya yönetmene göre bulur.",
+ "A key is set.": "Bir anahtar kayıtlı.",
+ "TMDB key": "TMDB anahtarı",
+ "Save the key": "Anahtarı kaydet",
+ "Remove the key": "Anahtarı kaldır",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Bu ürün TMDB API’sini kullanır ancak TMDB tarafından onaylanmamış veya sertifikalandırılmamıştır.",
+ "This is not a TMDB key.": "Bu bir TMDB anahtarı değil.",
+ "TMDB refuses this key.": "TMDB bu anahtarı reddediyor."
 }

@@ -54,6 +54,15 @@ const TEXTS = [
   'Leave out the channels that are only a title between the others',
   'Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab',
   'New categories',
+  'Actors and directors',
+  'With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.',
+  'A key is set.',
+  'TMDB key',
+  'Save the key',
+  'Remove the key',
+  'This is not a TMDB key.',
+  'TMDB refuses this key.',
+  'This product uses the TMDB API but is not endorsed or certified by TMDB.',
   'Radio',
 ];
 
@@ -119,7 +128,8 @@ summary{cursor:pointer}
 .act>*{margin:0 8px 8px 0}
 .act button{height:auto;min-height:42px;padding:8px 14px}
 .act input{width:150px;letter-spacing:.3em}
-.act input:placeholder-shown{letter-spacing:normal}
+.act input:placeholder-shown,.act.key input{letter-spacing:normal}
+.act.key input{flex:1;min-width:180px}
 @media(max-width:600px){.row.w{flex-wrap:wrap}.row.w label{flex-basis:100%}.row.w label+*{margin-left:auto}}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#f5f6f8;color:#111;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s}
 #toast.on{opacity:1}
@@ -153,7 +163,7 @@ function $(i){return document.getElementById(i)}
 function h(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(s){var t=$('toast');t.textContent=s;t.className='on';clearTimeout(toast.t);toast.t=setTimeout(function(){t.className=''},1500)}
 function req(m,u,b){return fetch(u,{method:m,headers:b?{'content-type':'application/json'}:{},body:b?JSON.stringify(b):undefined,credentials:'same-origin'}).then(function(r){if(r.status===401){closed();throw new Error('closed')}return r.json()})}
-function set(b){return req('POST','/m/set',b).then(function(r){if(r.error)throw new Error(r.error);toast(L.Saved);return r}).catch(function(e){if(e.message!=='closed')toast(L['Could not save:']+' '+e.message)})}
+function set(b){return req('POST','/m/set',b).then(function(r){if(r.error)throw new Error(r.error);toast(L.Saved);return r}).catch(function(e){if(e.message!=='closed')toast(L['Could not save:']+' '+(L[e.message]||e.message))})}
 function closed(){$('closed').className='on';left=0}
 function clock(ms){var s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+':'+('0'+s%60).slice(-2)}
 function timer(){left-=1000;if(left<=0){closed();return}$('left').textContent=clock(left);var w=left<=180000;$('warn').className=w?'on':'';if(w)$('warnt').textContent=L['The session closes in']+' '+clock(left)}
@@ -230,7 +240,11 @@ function drawOpts(){
   (D.movie.error?'':opt('movie',L['New film categories start hidden'],D.movie.autoHideNew)+opt('series',L['New series categories start hidden'],D.series.autoHideNew))+
   '<div class=act><button id=seen>'+h(L['Mark the new categories as seen'])+'</button></div></div>'+
   '<h2>'+h(L['Parental PIN'])+'</h2><div class=card><p class=hint>'+h(L['Locked categories ask for this PIN on the TV before they open or play.'])+(D.pin?' '+h(L['A PIN is set.']):'')+'</p>'+
-  '<div class=act><input id=pinv type=password inputmode=numeric maxlength=4 autocomplete=off placeholder="'+h(L['Four digits'])+'"><button class=p id=pinsave>'+h(L['Save the PIN'])+'</button>'+(D.pin?'<button id=pinoff>'+h(L['Remove the PIN'])+'</button>':'')+'</div></div>';
+  '<div class=act><input id=pinv type=password inputmode=numeric maxlength=4 autocomplete=off placeholder="'+h(L['Four digits'])+'"><button class=p id=pinsave>'+h(L['Save the PIN'])+'</button>'+(D.pin?'<button id=pinoff>'+h(L['Remove the PIN'])+'</button>':'')+'</div></div>'+
+  (D.lib?'<h2>'+h(L['Actors and directors'])+'</h2><div class=card><p class=hint>'+h(L['With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.'])+(D.tmdb?' '+h(L['A key is set.']):'')+'</p>'+
+  '<div class="act key"><input id=tmv type=password autocomplete=off placeholder="'+h(L['TMDB key'])+'"><button class=p id=tmsave>'+h(L['Save the key'])+'</button>'+(D.tmdb?'<button id=tmoff>'+h(L['Remove the key'])+'</button>':'')+'</div><p class=hint>'+h(L['This product uses the TMDB API but is not endorsed or certified by TMDB.'])+'</p></div>':'');
+ if($('tmsave'))$('tmsave').onclick=function(){var v=$('tmv').value.trim();if(v)set({tmdb:v}).then(function(r){if(r){D.tmdb=true;drawOpts()}})};
+ if($('tmoff'))$('tmoff').onclick=function(){set({tmdb:''}).then(function(r){if(r){D.tmdb=false;drawOpts()}})};
  [].forEach.call(document.querySelectorAll('[data-o]'),function(c){c.onchange=function(){var k=c.getAttribute('data-o');if(k==='startFav'||k==='clean'||k==='favNum'){var b={};b[k]=D[k]=c.checked;set(b)}else{D[k].autoHideNew=c.checked;set({kind:k,autoHideNew:c.checked})}}});
  $('seen').onclick=function(){set({seen:true}).then(load)};
  $('pinsave').onclick=function(){var v=$('pinv').value;if(!/^\\d{4}$/.test(v)){toast(L['Four digits']);return}set({pin:v}).then(function(r){if(r){D.pin=true;drawOpts()}})};

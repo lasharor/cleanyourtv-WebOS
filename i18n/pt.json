@@ -1930,5 +1930,15 @@
  "All episodes": "Todos os episódios",
  "Remove from Continue watching": "Remover de Continuar assistindo",
  "Removed from Continue watching": "Removido de Continuar assistindo",
- "New categories": "Novas categorias"
+ "New categories": "Novas categorias",
+ "Director": "Direção",
+ "Creator": "Criação",
+ "Actors and directors": "Atores e diretores",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "Com uma chave do TMDB (grátis, em themoviedb.org), filmes e séries mostram as fotos e os papéis do elenco, e a busca encontra filmes por ator ou diretor.",
+ "A key is set.": "Há uma chave salva.",
+ "TMDB key": "Chave do TMDB",
+ "Save the key": "Salvar a chave",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.",
+ "This is not a TMDB key.": "Isto não é uma chave do TMDB.",
+ "TMDB refuses this key.": "O TMDB recusa esta chave."
 }

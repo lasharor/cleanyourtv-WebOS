@@ -903,5 +903,16 @@
  "All episodes": "Tất cả các tập",
  "Remove from Continue watching": "Xóa khỏi Xem tiếp",
  "Removed from Continue watching": "Đã xóa khỏi Xem tiếp",
- "New categories": "Danh mục mới"
+ "New categories": "Danh mục mới",
+ "Director": "Đạo diễn",
+ "Creator": "Người sáng tạo",
+ "Actors and directors": "Diễn viên và đạo diễn",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "Với khóa TMDB (miễn phí, từ themoviedb.org), phim và phim bộ hiển thị ảnh và vai diễn của diễn viên, và tìm kiếm có thể tìm phim theo diễn viên hoặc đạo diễn.",
+ "A key is set.": "Đã lưu một khóa.",
+ "TMDB key": "Khóa TMDB",
+ "Save the key": "Lưu khóa",
+ "Remove the key": "Xóa khóa",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Sản phẩm này sử dụng API của TMDB nhưng không được TMDB xác nhận hay chứng nhận.",
+ "This is not a TMDB key.": "Đây không phải là khóa TMDB.",
+ "TMDB refuses this key.": "TMDB từ chối khóa này."
 }

@@ -956,5 +956,16 @@
  "All episodes": "Все серии",
  "Remove from Continue watching": "Убрать из «Продолжить просмотр»",
  "Removed from Continue watching": "Убрано из «Продолжить просмотр»",
- "New categories": "Новые категории"
+ "New categories": "Новые категории",
+ "Director": "Режиссёр",
+ "Creator": "Создатель",
+ "Actors and directors": "Актёры и режиссёры",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "С ключом TMDB (бесплатно, на themoviedb.org) у фильмов и сериалов видны фото и роли актёров, а поиск находит фильмы по актёру или режиссёру.",
+ "A key is set.": "Ключ сохранён.",
+ "TMDB key": "Ключ TMDB",
+ "Save the key": "Сохранить ключ",
+ "Remove the key": "Удалить ключ",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "Этот продукт использует API TMDB, но не одобрен и не сертифицирован TMDB.",
+ "This is not a TMDB key.": "Это не ключ TMDB.",
+ "TMDB refuses this key.": "TMDB отклоняет этот ключ."
 }

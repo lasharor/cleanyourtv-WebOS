@@ -693,6 +693,18 @@ svg.st {
   background: rgba(0, 0, 0, 0.72);
   font-size: 21px;
 }
+/* a person who was found: the name stays readable on the photo */
+.pc.who span {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 12px 14px;
+  border-radius: 0 0 14px 14px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 25px;
+  line-height: 30px;
+}
 .pc svg.st {
   position: absolute;
   right: 8px;
@@ -750,6 +762,85 @@ svg.st {
 }
 .po #lv-detail .dd {
   max-height: 120px;
+}
+/* with the cast under it there is one line for the title and two for the plot */
+.po #lv-detail.wp {
+  width: 1776px;
+}
+#lv-detail.wp .dn {
+  max-height: 76px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#lv-detail.wp .dd {
+  width: 1100px;
+  max-height: 80px;
+}
+#lv-detail .pps {
+  position: absolute;
+  left: 0;
+  top: 236px;
+  width: 1800px;
+  height: 104px;
+}
+.pp {
+  display: flex;
+  float: left;
+  align-items: center;
+  width: 288px;
+  height: 104px;
+  margin-right: 10px;
+  padding: 0 12px;
+  border-radius: 14px;
+}
+.pp .ph {
+  position: relative;
+  flex: none;
+  width: 80px;
+  height: 80px;
+  margin-right: 14px;
+  border-radius: 50%;
+  background: var(--panel2);
+  color: var(--ink2);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 80px;
+  text-align: center;
+}
+.pp .ph img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.pp .pt {
+  min-width: 0;
+}
+.pp .pn {
+  max-height: 56px;
+  overflow: hidden;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 28px;
+}
+.pp .pr {
+  overflow: hidden;
+  font-size: 21px;
+  line-height: 28px;
+  color: var(--ink2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pp.f {
+  background: var(--acc);
+  color: var(--acc-ink);
+}
+.pp.f .pr {
+  color: inherit;
+  opacity: 0.74;
 }
 #lv-detail .lbc {
   display: block;

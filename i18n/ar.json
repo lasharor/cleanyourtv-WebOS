@@ -968,5 +968,16 @@
  "All episodes": "كل الحلقات",
  "Remove from Continue watching": "إزالة من متابعة المشاهدة",
  "Removed from Continue watching": "أُزيل من متابعة المشاهدة",
- "New categories": "الفئات الجديدة"
+ "New categories": "الفئات الجديدة",
+ "Director": "إخراج",
+ "Creator": "ابتكار",
+ "Actors and directors": "الممثلون والمخرجون",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "مع مفتاح TMDB (مجاني من themoviedb.org) تعرض الأفلام والمسلسلات صور الممثلين وأدوارهم، ويجد البحث الأفلام حسب الممثل أو المخرج.",
+ "A key is set.": "تم حفظ مفتاح.",
+ "TMDB key": "مفتاح TMDB",
+ "Save the key": "حفظ المفتاح",
+ "Remove the key": "إزالة المفتاح",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "يستخدم هذا المنتج واجهة TMDB البرمجية لكنه غير معتمد أو مصدّق من TMDB.",
+ "This is not a TMDB key.": "هذا ليس مفتاح TMDB.",
+ "TMDB refuses this key.": "يرفض TMDB هذا المفتاح."
 }

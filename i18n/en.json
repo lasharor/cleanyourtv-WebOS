@@ -1925,5 +1925,15 @@
  "All episodes": "All episodes",
  "Remove from Continue watching": "Remove from Continue watching",
  "Removed from Continue watching": "Removed from Continue watching",
- "New categories": "New categories"
+ "New categories": "New categories",
+ "Director": "Director",
+ "Creator": "Creator",
+ "Actors and directors": "Actors and directors",
+ "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.": "With a TMDB key (free, from themoviedb.org) films and series show the photos and roles of their cast, and the search finds films by actor or director.",
+ "A key is set.": "A key is set.",
+ "TMDB key": "TMDB key",
+ "Save the key": "Save the key",
+ "This product uses the TMDB API but is not endorsed or certified by TMDB.": "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+ "This is not a TMDB key.": "This is not a TMDB key.",
+ "TMDB refuses this key.": "TMDB refuses this key."
 }
