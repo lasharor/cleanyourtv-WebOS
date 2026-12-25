@@ -724,6 +724,49 @@ run(async () => {
         !/stepFilter/.test(src),
       'Live TV guide Options: Country, Language and Quality open a list (current choice ticked); Favourite is a switch'
     );
+    // a page function by its name, with the page variables it uses
+    const pageFn = (names, env) => {
+      const body = names.map(n => {
+        const f = src.indexOf('\n  function ' + n + '(');
+        return src.slice(f, src.indexOf('\n  }\n', f) + 4);
+      });
+      const keys = Object.keys(env);
+      return new Function(...keys, body.join('') + '\nreturn ' + names[0] + ';')(...keys.map(k => env[k]));
+    };
+    // Continue watching: a series has one entry, which follows its episodes
+    {
+      const ep = (sid, id) => ({
+        name: id,
+        logo: '',
+        url: 'u' + id,
+        lib: { type: 'ep', id, sub: 'E' + id, extra: { sid, sn: 'Show ' + sid } },
+      });
+      const seq = [ep('5', 'a'), ep('5', 'b')];
+      let ser = {};
+      const at = pageFn(['seriesAt', 'epOf'], { kept: () => JSON.parse(JSON.stringify(ser)), keep: (n, v) => (ser = v) });
+      at({ row: ep('6', 'z'), seq: null }, false);
+      at({ row: seq[0], seq }, false);
+      ok(Object.keys(ser).length === 2 && ser[5].ep === 'a' && ser[5].sn === 'Show 5', 'Continue watching: one entry per series');
+      at({ row: seq[0], seq }, true);
+      ok(ser[5].ep === 'b' && ser[6].ep === 'z', 'an episode seen to its end: the entry moves on to the next one of that series');
+      at({ row: seq[1], seq }, true);
+      ok(!ser[5] && ser[6], 'the last episode seen: the series leaves the list');
+      // what was left half-way holds episodes of several series: that list is not what plays next
+      const LB = { series: { stack: [{ rows: [] }, { cid: 'cont', rows: [ep('5', 'a'), ep('6', 'z')] }] } };
+      const next = pageFn(['epSeq', 'episodes'], { LB });
+      ok(next('series') === null, 'an episode from Continue watching is not followed by one of another series');
+      LB.series.stack = [
+        { rows: [] },
+        { rows: [{ lib: { type: 'season', extra: { eps: [seq[0]] } } }, { lib: { type: 'season', extra: { eps: [seq[1]] } } }] },
+        { rows: [seq[0]] },
+      ];
+      ok(
+        next('series')
+          .map(e => e.lib.id)
+          .join('') === 'ab',
+        'the season after the last episode of one'
+      );
+    }
     // the menu on top separates radio from TV: each has its own total and its own categories
     const kat = src.indexOf('  function countKinds(');
     const kinds = new Function('return ' + src.slice(kat, src.indexOf('\n  }\n', kat) + 4))()([
