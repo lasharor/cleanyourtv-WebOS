@@ -7,6 +7,8 @@
 // rewritten in place. Edit the sources, then run:
 //   node tools/build-pages.js           writes the pages
 //   node tools/build-pages.js --check   only checks that the pages match their sources (tools/check.sh runs this)
+// A page under addons/catalog/ is part of the catalog: addons/index.json lists the SHA-256 of every file there, so it is written again
+// when such a page changes, and --check fails (naming node tools/addon-index.js) when the index does not match the catalog.
 // The pages run on Chromium 68 (webOS 5): the script stays ES5 (tools/test/pages.test.js checks it). Runs on Node 8.
 'use strict';
 const fs = require('fs'),
@@ -155,9 +157,22 @@ function fresh(p) {
   return build(p[0]) === (fs.existsSync(file) ? readPage(file) : '');
 }
 
+// addons/index.json against the catalog it lists: '' when it is current, else what is wrong and the command that fixes it
+const INDEX_CMD = 'node tools/addon-index.js';
+function indexProblem(addonsDir) {
+  const dir = addonsDir || path.join(root, 'addons'),
+    file = path.join(dir, 'index.json');
+  const cur = fs.existsSync(file) ? readPage(file) : '';
+  return require('./addon-index').build(dir) === cur
+    ? ''
+    : path.relative(root, file) + ' does not match ' + path.relative(root, path.join(dir, 'catalog')) + ' (run: ' + INDEX_CMD + ')';
+}
+const inCatalog = f => f.indexOf('addons/catalog/') === 0;
+
 if (require.main === module) {
   const check = process.argv.indexOf('--check') >= 0;
-  let stale = 0;
+  let stale = 0,
+    catalogWritten = false;
   for (const p of PAGES) {
     const file = path.join(root, p[1]);
     if (fresh(p)) {
@@ -171,6 +186,7 @@ if (require.main === module) {
       if (!fs.existsSync(path.dirname(file))) fs.mkdirSync(path.dirname(file));
       fs.writeFileSync(file, build(p[0]));
       console.log('wrote ' + p[1]);
+      catalogWritten = catalogWritten || inCatalog(p[1]);
     }
   }
   for (const c of COPIES)
@@ -190,8 +206,22 @@ if (require.main === module) {
         if (!fs.existsSync(path.dirname(to))) fs.mkdirSync(path.dirname(to));
         fs.writeFileSync(to, out);
         console.log('wrote ' + c[1] + '/' + f);
+        catalogWritten = catalogWritten || inCatalog(c[1]);
       }
     }
+  // the catalog index follows the catalog pages: written again after a catalog page changed (a page's translations are part of it)
+  const problem = indexProblem();
+  if (check && problem) {
+    stale++;
+    console.log('FAIL ' + problem);
+  } else if (!check && catalogWritten && problem) {
+    require('fs').writeFileSync(path.join(root, 'addons', 'index.json'), require('./addon-index').build(path.join(root, 'addons')));
+    console.log('wrote addons/index.json (a catalog page changed: the index lists its checksum)');
+  } else if (!check && problem) {
+    console.log('WARN ' + problem);
+  } else {
+    console.log('ok   addons/index.json matches addons/catalog');
+  }
   process.exit(stale ? 1 : 0);
 }
-module.exports = { build, fresh, PAGES, COPIES, langs, english, usedIn, plain, filled, addonText };
+module.exports = { build, fresh, indexProblem, PAGES, COPIES, langs, english, usedIn, plain, filled, addonText };
