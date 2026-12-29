@@ -1339,6 +1339,7 @@ var LIVE = (function () {
                 : [],
               !menu && !pan && !RP.on && hasReplay(at) ? [['kb', t('Replay')]] : []
             )
+          )
     );
     drawCats();
     if (!posters || pan || menu) drawBack('');
@@ -3307,6 +3308,7 @@ var LIVE = (function () {
       hit = hit || first;
       if (hit && !hit.on) pickText(hit.i);
     }
+    if ($('lv-osd').classList.contains('on')) fillOsd(); /* its legend says what there is to choose */
   }
 
   /* Manage your content: a code and a QR code for the phone page; the TV reads its channels again once the page changed them */
