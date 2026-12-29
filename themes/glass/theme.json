@@ -1,7 +1,7 @@
 {
   "name": "Glass",
   "author": "BKNadir",
-  "description": "Dark glass: a soft night gradient, translucent tiles and pills, white focus, and the Glass look for Live TV.",
+  "description": "Dark glass: a soft night gradient, a glass dock panel at the bottom, cards on the side and above the dock, and the Glass look for Live TV.",
   "extends": "classic",
   "colors": {
     "night": "#05060a",
@@ -12,9 +12,9 @@
     "pill": "#ffffff"
   },
   "surface": {
-    "pillAlpha": 0.1,
-    "pillRing": 0.18,
-    "pillRadius": 30,
+    "pillAlpha": 0.12,
+    "pillRing": 0.22,
+    "pillRadius": 32,
     "menuAlpha": 0.88,
     "rowRadius": 24
   },
@@ -26,18 +26,18 @@
     "show": true,
     "date": true,
     "greeting": false,
-    "layout": "inline",
+    "layout": "stack",
     "anchor": "top",
     "align": "left",
     "x": 96,
-    "y": 52,
-    "scale": 1.15,
+    "y": 54,
+    "scale": 1.45,
     "dateScale": 1,
     "style": "text"
   },
   "bar": {
     "show": true,
-    "style": "pill",
+    "style": "round",
     "labels": "auto",
     "anchor": "top",
     "align": "right",
@@ -53,68 +53,69 @@
     "colors": "colour",
     "anchor": "bottom",
     "align": "center",
-    "y": 24,
-    "size": 0.95
+    "y": 14,
+    "size": 0.92
   },
   "shelf": {
-    "show": true,
-    "align": "left",
-    "x": 96,
-    "y": 150,
-    "scale": 1.05,
-    "dockAlign": false
+    "show": false
   },
   "dock": {
-    "anchor": "top",
-    "align": "left",
-    "x": 96,
-    "y": 348,
-    "count": 4,
-    "w": 404,
-    "h": 220,
+    "anchor": "bottom",
+    "align": "center",
+    "y": 68,
+    "count": 6,
+    "w": 236,
+    "h": 142,
     "gap": 28,
-    "radius": 26,
-    "panel": 0,
-    "tileAlpha": 0.55,
-    "tileFrost": 0.2,
-    "tileFrostColor": "#ffffff",
-    "lift": 8,
-    "focusScale": 1.04,
+    "radius": 38,
+    "panel": 0.14,
+    "tileAlpha": 1,
+    "tileFrost": 0,
+    "lift": 10,
+    "focusScale": 1.05,
     "iconScale": 1
   },
   "grid": {
-    "mode": "below",
-    "align": "left",
-    "cols": 10,
+    "mode": "push",
+    "dockUp": 230,
+    "align": "center",
+    "cols": 8,
     "tileH": 150,
-    "gapX": 24,
+    "gapX": 26,
     "gapY": 26,
-    "radius": 24,
+    "radius": 30,
     "x": 96,
     "width": 1728,
-    "clipTop": 300,
-    "focusScale": 1.12,
+    "clipTop": 210,
+    "focusScale": 1.1,
+    "overlayDim": 0.55,
     "iconScale": 1
   },
   "tile": {
-    "gloss": 0.2,
-    "border": 0.38,
+    "gloss": 0.55,
+    "border": 0.28,
     "ringWidth": 4,
     "ringOffset": 6,
     "iconScale": 1
   },
   "effects": {
-    "glow": 0.55,
+    "glow": 0.35,
     "focusIcon": false,
     "glowColor": "accent",
     "speed": 1,
     "wallpaper": "glass.jpg",
-    "wallpaperDim": 0.25,
+    "wallpaperDim": 0.2,
     "scenes": "off"
   },
   "cards": {
     "style": "glass"
   },
+  "slots": [
+    { "id": "greeting", "anchor": "top", "align": "left", "x": 102, "y": 214, "w": 800, "h": 30, "grid": "keep" },
+    { "id": "clock-side", "anchor": "top", "align": "left", "x": 560, "y": 60, "w": 420, "h": 140, "grid": "keep" },
+    { "id": "side", "anchor": "top", "align": "right", "x": 96, "y": 150, "w": 520, "h": 460 },
+    { "id": "row", "anchor": "bottom", "align": "center", "x": 0, "y": 290, "w": 1200, "h": 250 }
+  ],
   "live": {
     "style": "glass"
   }

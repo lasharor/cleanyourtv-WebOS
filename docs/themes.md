@@ -28,7 +28,7 @@ folder of the GitHub repository (the `main` branch):
 | Theme | What it is |
 |---|---|
 | Classic | The original look: near-black, white focus, ten columns. The default. |
-| Glass | Dark glass: a soft night gradient, translucent tiles and pills, white focus, and the Glass look for Live TV (`live.style`). |
+| Glass | Dark glass: a soft night gradient, a glass dock panel at the bottom, card places (greeting, beside the clock, right column, above the dock), white focus, and the Glass look for Live TV (`live.style`). |
 | Midnight | Deep blue with a wallpaper and a blue focus. |
 | OLED black | Pure black and no ambient glow, so unlit pixels stay off. |
 | Warm | Brown and amber, with the glow in the accent colour and a wallpaper. |
