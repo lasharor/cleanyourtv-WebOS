@@ -2864,12 +2864,8 @@ var LIVE = (function () {
       var c = byNumber(parseInt(numBuf, 10));
       numBuf = '';
       layer('lv-numin', false);
-<<<<<<< HEAD
-      if (c) play(c.num);
+      if (c) watch(c.num);
       else if (favNum) toastL(t('No favourite has this number'));
-=======
-      if (byNum[n]) watch(n);
->>>>>>> 5039750 (Live TV: picking the channel that is already on shows its banner without reloading)
       else showOsd();
     }, 1800);
   }

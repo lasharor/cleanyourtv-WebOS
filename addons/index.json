@@ -248,7 +248,7 @@
       ],
       "files": {
         "addon.json": "eea21c2528a9abb5997d7ad2d146b6840081bc4b48dc9a94fd6541533df28a4d",
-        "page/index.html": "96bece4ceb884611f9d3744483085e31a64141bab857720eb9403540603950d4",
+        "page/index.html": "e49a66a437a1558f93a57ee669c19ad07a58d91c914fc90e577ca54e69830079",
         "service.js": "9ec8b88db4b510e9de7181f0a8b88e3aca73889e9d2c92bd94c6812753becf5a",
         "src/index.html": "a97da7e3f223e4830404f92b5184cc647777cf4934acd13a960cecddd980e560",
         "tuner.js": "8c22501e09f98da5269c2fd0451f5d769931282d058094324dd8e5e340dfbd40"
