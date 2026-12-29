@@ -45,8 +45,8 @@ var LIVE = (function () {
      the categories, mi the row in the menu, n the channels per category, last the category each kind was left at */
   var CT = { i: 0, mi: 0, t: 0, n: null, last: {} };
   var L = { open: false, g: 0, m: 'live', col: 'c', ci: 0, list: [] },
-    FP = { open: false, i: 0 },
-    M = { open: false, i: 0, items: [] },
+    FP = { open: false, i: 0, page: '' },
+    M = { open: false, i: 0, items: [], page: '' },
     o = { on: false };
   var tuneAt = 0; /* when the channel was chosen, for the timing in perfMark */
   /* the tabs after Recent: Radio (stations of the playlist), Movies and Series (an Xtream account, read from the service a level at a time).
@@ -2212,78 +2212,162 @@ var LIVE = (function () {
   function filterRows() {
     var c = L.col === 'c' ? L.list[L.ci] : null,
       r = [];
-    if (c && c.key) r.push({ k: 'fav', label: t('Favourite'), val: isFav(c) ? t('On') : t('Off') });
-    if (c && hasReplay(c)) r.push({ k: 'replay', label: t('Replay'), val: '', go: true });
-    if (fac.cc.length) r.push({ k: 'cc', label: t('Country'), val: F.cc ? cname(F.cc) : t('All') });
-    if (fac.lang.length) r.push({ k: 'lang', label: t('Language'), val: F.lang || t('All') });
-    if (fac.q.length) r.push({ k: 'q', label: t('Quality'), val: F.q || t('All') });
-    if (F.cc || F.lang || F.q) r.push({ k: 'clear', label: t('Clear filters'), val: '', go: true });
+    if (c && c.key)
+      r.push({
+        k: 'fav',
+        label: t('Favourite'),
+        sw: true,
+        on: isFav(c),
+        fn: function () {
+          toggleFav(c);
+          drawFilter();
+        },
+      });
+    if (c && hasReplay(c))
+      r.push({
+        k: 'replay',
+        label: t('Replay'),
+        go: true,
+        fn: function () {
+          FP.open = false;
+          layer('lv-filter', false);
+          askReplay(c);
+        },
+      });
+    if (fac.cc.length) r.push({ k: 'cc', label: t('Country'), val: F.cc ? cname(F.cc) : t('All'), more: true });
+    if (fac.lang.length) r.push({ k: 'lang', label: t('Language'), val: F.lang || t('All'), more: true });
+    if (fac.q.length) r.push({ k: 'q', label: t('Quality'), val: F.q || t('All'), more: true });
+    if (F.cc || F.lang || F.q)
+      r.push({
+        k: 'clear',
+        label: t('Clear filters'),
+        go: true,
+        fn: function () {
+          F = { cc: '', lang: '', q: '' };
+          relist();
+          FP.i = 0;
+          drawFilter();
+        },
+      });
     return r;
   }
-  /* OK (or a click) on a row: does it, or steps to its next value */
-  function filterDo(r) {
-    if (r.k === 'replay') {
-      FP.open = false;
-      layer('lv-filter', false);
-      askReplay(L.list[L.ci]);
-    } else if (r.k === 'clear') {
-      F = { cc: '', lang: '', q: '' };
-      relist();
-      FP.i = 0;
-      drawFilter();
-    } else stepFilter(r.k, 1);
+  /* the list of choices of a filter row, current one ticked; choosing returns to the Options on that row */
+  function filterChoices(k) {
+    return fvals(k).map(function (val) {
+      return filterChoice(val ? (k === 'cc' ? cname(val) : val) : t('All'), F[k] === val, function () {
+        F[k] = val;
+        relist();
+      });
+    });
+  }
+  function filterChoice(label, tick, pick) {
+    return {
+      label: label,
+      tick: !!tick,
+      sub: tick ? '✓' : '',
+      fn: function () {
+        pick();
+        filterBack();
+      },
+    };
+  }
+  function filterBack() {
+    var k = FP.page;
+    FP.page = '';
+    FP.i = 0;
+    filterRows().forEach(function (r, i) {
+      if (r.k === k) FP.i = i;
+    });
+    drawFilter();
+  }
+  function filterOpen(k) {
+    FP.page = k;
+    FP.i = 0;
+    filterChoices(k).forEach(function (r, i) {
+      if (r.tick) FP.i = i;
+    });
+    drawFilter();
   }
   function openFilter() {
     if (!filterRows().length) return;
     FP.open = true;
+    FP.page = '';
     FP.i = 0;
     drawFilter();
     layer('lv-filter', true);
   }
   function drawFilter() {
-    var r = filterRows(),
-      h = '<h3>' + lesc(t('Options')) + '</h3>';
-    for (var i = 0; i < r.length; i++)
+    var page = FP.page,
+      rows = page ? filterChoices(page) : filterRows(),
+      title = page ? '‹   ' + { cc: t('Country'), lang: t('Language'), q: t('Quality') }[page] : t('Options');
+    if (FP.i >= rows.length) FP.i = rows.length - 1;
+    if (FP.i < 0) FP.i = 0;
+    var h = '<h3>' + lesc(title) + '</h3>';
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
       h +=
         '<div class="mrow' +
         (i === FP.i ? ' f' : '') +
         '" data-i="' +
         i +
         '"><div class="ml">' +
-        lesc(r[i].label) +
-        '</div><div class="mv">' +
-        (r[i].go ? '' : '‹ ') +
-        lesc(r[i].val) +
-        (r[i].go ? '' : ' ›') +
-        '</div></div>';
+        lesc(r.label) +
+        '</div>' +
+        (page
+          ? '<div class="mv">' + lesc(r.sub || '') + '</div>'
+          : r.sw
+            ? '<div class="sw' + (r.on ? ' on' : '') + '"></div>'
+            : r.more
+              ? '<div class="mv">' + lesc(r.val || '') + '  ›</div>'
+              : '') +
+        '</div>';
+    }
     setHtml($('lv-filter'), h);
   }
-  function stepFilter(k, d) {
-    if (k === 'fav') {
-      toggleFav(L.list[L.ci]);
-      drawFilter();
-      return;
-    }
-    var v = fvals(k),
-      i = v.indexOf(F[k]);
-    i = (i + d + v.length) % v.length;
-    F[k] = v[i];
-    relist();
-    drawFilter();
+  function filterPick(r) {
+    if (r.fn) r.fn();
   }
   function filterKey(k) {
+    var rows = FP.page ? filterChoices(FP.page) : filterRows(),
+      r;
     if (k === 38) {
       if (FP.i > 0) FP.i--;
     } else if (k === 40) {
-      if (FP.i < filterRows().length - 1) FP.i++;
-    } else if (k === 37 || k === 39) {
-      var r = filterRows()[FP.i];
-      if (!r.go) stepFilter(r.k, k === 37 ? -1 : 1);
+      if (FP.i < rows.length - 1) FP.i++;
+    } else if (k === 39) {
+      if (FP.page) {
+        filterPick(rows[FP.i]);
+        return;
+      }
+      r = rows[FP.i];
+      if (r.more) {
+        filterOpen(r.k);
+        return;
+      }
+      return;
+    } else if (k === 37) {
+      if (FP.page) {
+        filterBack();
+        return;
+      }
       return;
     } else if (k === 13) {
-      filterDo(filterRows()[FP.i]);
+      if (FP.page) {
+        filterPick(rows[FP.i]);
+        return;
+      }
+      r = rows[FP.i];
+      if (r.more) {
+        filterOpen(r.k);
+        return;
+      }
+      filterPick(r);
       return;
     } else if (k === 405 || k === 461 || k === 27 || k === 8) {
+      if (FP.page) {
+        filterBack();
+        return;
+      }
       FP.open = false;
     }
     if (!FP.open) {
@@ -2295,13 +2379,106 @@ var LIVE = (function () {
   }
 
   /* the player menu (Yellow while watching) */
+  /* a row that opens the list of its choices */
+  function menuList(k, label, val) {
+    return {
+      ic: k,
+      label: label,
+      sub: val + '  ›',
+      more: true,
+      fn: function () {
+        M.page = k;
+        M.items = menuChoices(k);
+        M.i = 0;
+        M.items.forEach(function (r, i) {
+          if (r.tick) M.i = i;
+        });
+        drawMenu();
+      },
+    };
+  }
+  function menuChoice(label, tick, pick) {
+    return {
+      label: label,
+      tick: !!tick,
+      sub: tick ? '✓' : '',
+      fn: function () {
+        pick();
+        menuBack();
+      },
+    };
+  }
+  function streamName(i) {
+    return t('Stream') + ' ' + (i + 1) + (streams[i].q ? '  ' + streams[i].q : '');
+  }
+  function menuChoices(k) {
+    if (k === 'audio')
+      return audioList().map(function (x) {
+        return menuChoice(x.name, x.on, function () {
+          pickAudio(x.i);
+        });
+      });
+    if (k === 'text') {
+      var l = textList(),
+        any = l.some(function (x) {
+          return x.on;
+        });
+      return [
+        menuChoice(t('Off'), !any, function () {
+          pickText(-1);
+        }),
+      ].concat(
+        l.map(function (x) {
+          return menuChoice(x.name, x.on, function () {
+            pickText(x.i);
+          });
+        })
+      );
+    }
+    if (k === 'stream')
+      return streams.map(function (s, i) {
+        return menuChoice(streamName(i), i === si, function () {
+          pickStream(i);
+        });
+      });
+    var left = SL.at ? sleepLeft() : 0,
+      near = 0;
+    SLEEPS.forEach(function (m) {
+      if (!near && left && m >= left) near = m;
+    });
+    return SLEEPS.map(function (m) {
+      return menuChoice(m ? m + ' ' + t('min') : t('Off'), m === near, function () {
+        setSleep(m);
+      });
+    });
+  }
+  /* from a list of choices back to the menu, on the row it came from */
+  function menuBack() {
+    var k = M.page;
+    M.page = '';
+    M.items = menuItems();
+    M.i = 0;
+    M.items.forEach(function (r, i) {
+      if (r.ic === k) M.i = i;
+    });
+    drawMenu();
+  }
   function menuItems() {
     var c = byNum[cur],
-      it = [];
+      it = [],
+      au = audioList(),
+      su = textList(),
+      onOf = function (l) {
+        return l.filter(function (x) {
+          return x.on;
+        })[0];
+      };
     if (c && c.key)
       it.push({
+        ic: 'fav',
         label: t('Favourite'),
-        sub: t(isFav(c) ? 'On' : 'Off'),
+        sw: true,
+        on: isFav(c),
         fn: function () {
           toggleFav(c);
           drawMenu();
@@ -2310,6 +2487,7 @@ var LIVE = (function () {
     var pv = previous();
     if (pv)
       it.push({
+        ic: 'prev',
         label: t('Previous channel'),
         sub: pv.name,
         fn: function () {
@@ -2320,6 +2498,7 @@ var LIVE = (function () {
       });
     if (ADDON === 'iptv')
       it.push({
+        ic: 'guide',
         label: t('TV guide'),
         fn: function () {
           M.open = false;
@@ -2327,58 +2506,12 @@ var LIVE = (function () {
           openList(true);
         },
       });
-    var au = audioList(),
-      su = textList();
-    if (au.length > 1) {
-      var ai = 0;
-      au.forEach(function (x, j) {
-        if (x.on) ai = j;
-      });
-      it.push({
-        label: t('Audio language'),
-        sub: au[ai].name + '  ›',
-        fn: function () {
-          pickAudio(au[(ai + 1) % au.length].i);
-          drawMenu();
-        },
-      });
-    }
-    if (su.length) {
-      var si2 = -1;
-      su.forEach(function (x, j) {
-        if (x.on) si2 = j;
-      });
-      it.push({
-        label: t('Subtitles'),
-        sub: (si2 < 0 ? t('Off') : su[si2].name) + '  ›',
-        fn: function () {
-          var n = si2 + 1;
-          pickText(n >= su.length ? -1 : su[n].i);
-          drawMenu();
-        },
-      });
-    }
-    if (streams.length > 1)
-      streams.forEach(function (s, i) {
-        it.push({
-          label: t('Stream') + ' ' + (i + 1) + (s.q ? '  ' + s.q : ''),
-          sub: i === si ? '✓' : '',
-          fn: function () {
-            M.open = false;
-            layer('lv-menu', false);
-            pickStream(i);
-          },
-        });
-      });
+    if (au.length > 1) it.push(menuList('audio', t('Audio language'), (onOf(au) || au[0]).name));
+    if (su.length) it.push(menuList('text', t('Subtitles'), onOf(su) ? onOf(su).name : t('Off')));
+    if (streams.length > 1) it.push(menuList('stream', t('Quality'), streams[si].q || t('Stream') + ' ' + (si + 1)));
+    it.push(menuList('sleep', t('Sleep timer'), SL.at ? sleepLeft() + ' ' + t('min') : t('Off')));
     it.push({
-      label: t('Sleep timer'),
-      sub: (SL.at ? sleepLeft() + ' ' + t('min') : t('Off')) + '  ›',
-      fn: function () {
-        setSleep(sleepNext());
-        drawMenu();
-      },
-    });
-    it.push({
+      ic: 'manage',
       label: t('Manage channels and VOD'),
       fn: function () {
         M.open = false;
@@ -2387,8 +2520,10 @@ var LIVE = (function () {
       },
     });
     it.push({
+      ic: 'stats',
       label: t('Statistics'),
-      sub: t(stats ? 'On' : 'Off'),
+      sw: true,
+      on: !!stats,
       fn: function () {
         setStats(!stats);
         drawMenu();
@@ -2397,25 +2532,39 @@ var LIVE = (function () {
     return it;
   }
   function drawMenu() {
-    M.items = menuItems();
+    var was = (M.items[M.i] || {}).ic,
+      name = byNum[cur] ? byNum[cur].name : '';
+    if (M.page) M.items = menuChoices(M.page);
+    else {
+      M.items = menuItems();
+      /* the languages can come while the menu is open: the row that is selected stays so */
+      M.items.forEach(function (r, i) {
+        if (was && r.ic === was) M.i = i;
+      });
+    }
     if (M.i >= M.items.length) M.i = M.items.length - 1;
-    var h = '<h3>' + lesc(byNum[cur].name) + '</h3>';
-    for (var i = 0; i < M.items.length; i++)
+    if (M.i < 0) M.i = 0;
+    var over = { audio: t('Audio language'), text: t('Subtitles'), stream: t('Quality'), sleep: t('Sleep timer') }[M.page];
+    var h = '<h3>' + lesc(over ? '‹   ' + over : name) + '</h3>';
+    for (var i = 0; i < M.items.length; i++) {
+      var r = M.items[i];
       h +=
         '<div class="mrow' +
         (i === M.i ? ' f' : '') +
         '" data-i="' +
         i +
         '"><div class="ml">' +
-        lesc(M.items[i].label) +
-        '</div><div class="mv">' +
-        lesc(M.items[i].sub || '') +
-        '</div></div>';
+        lesc(r.label) +
+        '</div>' +
+        (r.sw ? '<div class="sw' + (r.on ? ' on' : '') + '"></div>' : '<div class="mv">' + lesc(r.sub || '') + '</div>') +
+        '</div>';
+    }
     setHtml($('lv-menu'), h);
   }
   function openMenu() {
     M.open = true;
     M.i = 0;
+    M.page = '';
     drawMenu();
     layer('lv-menu', true);
   }
@@ -2424,14 +2573,17 @@ var LIVE = (function () {
       if (M.i > 0) M.i--;
     } else if (k === 40) {
       if (M.i < M.items.length - 1) M.i++;
-    } else if (k === 13) {
+    } else if (k === 13 || (k === 39 && M.items[M.i].more)) {
       M.items[M.i].fn();
+      return;
+    } else if (M.page && (k === 37 || k === 461 || k === 27 || k === 8)) {
+      menuBack();
       return;
     } else if (k === 405 || k === 461 || k === 27 || k === 8) {
       M.open = false;
       layer('lv-menu', false);
       return;
-    }
+    } else return;
     drawMenu();
   }
 
@@ -3475,13 +3627,19 @@ var LIVE = (function () {
     if (FP.open) {
       el = near(ev, '#lv-filter .mrow');
       if (!el) {
+        if (FP.page) {
+          filterBack();
+          return;
+        }
         FP.open = false;
         layer('lv-filter', false);
         drawList();
         return;
       }
       FP.i = num(el, 'data-i');
-      filterDo(filterRows()[FP.i]);
+      var fr = FP.page ? filterChoices(FP.page)[FP.i] : filterRows()[FP.i];
+      if (!FP.page && fr.more) filterOpen(fr.k);
+      else filterPick(fr);
       return;
     }
     if (M.open) {
@@ -3552,7 +3710,8 @@ var LIVE = (function () {
       if (FP.open) {
         if (now - wheelAt < 90) return;
         wheelAt = now;
-        FP.i = Math.max(0, Math.min(filterRows().length - 1, FP.i + d));
+        var fw = FP.page ? filterChoices(FP.page).length : filterRows().length;
+        FP.i = Math.max(0, Math.min(fw - 1, FP.i + d));
         drawFilter();
         return;
       }

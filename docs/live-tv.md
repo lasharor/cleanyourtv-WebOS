@@ -143,6 +143,9 @@ that only plays a playlist or external boxes. The two switches are independent, 
 The colour keys that do something are shown at the bottom of the channel list, each with its coloured frame.
 On **Movies** and **Series** only Red does something.
 
+**Themes.** The banner, the guide and the menus follow the launcher's theme: its colours, accent, focus ring, typeface, corners and
+speed (see [Themes](themes.md)).
+
 **Sleep timer.** The Yellow menu also has **Sleep timer** (15, 30, 60, 90 or 120 minutes, then off). A minute before
 the end a message counts down, and any key switches the timer off (the TV stays on); at the end the TV turns off (a full power-off, as the manager's power button).
 Closing Live TV stops the timer.

@@ -513,6 +513,72 @@ run(async () => {
         order(['a', 'b'], 5).join('') === 'ab',
       'Live TV player: the try that worked last time comes first, and none is lost'
     );
+    // the player menu opens a list of choices for the audio language, the subtitles, the quality and the sleep timer
+    const mjat = src.indexOf('  function menuList('),
+      mjend = src.indexOf('  function menuBack('),
+      mj = new Function(
+        src.slice(mjat, mjend) +
+          'var OUT = [];' +
+          'var t = function (s) { return s; };' +
+          'var streams = [{ q: "HD" }, { q: "" }], si = 0, SLEEPS = [0, 15, 30], SL = { at: 0 }, sleepLeft = function () { return 0; };' +
+          'var audioList = function () { return [{ i: 0, name: "English", on: false }, { i: 1, name: "French", on: true }]; };' +
+          'var textList = function () { return [{ i: 1, name: "English", on: true }]; };' +
+          'var menuBack = function () { OUT.push("b"); };' +
+          'var pickAudio = function (i) { OUT.push("a" + i); }, pickText = function (i) { OUT.push("t" + i); },' +
+          '  pickStream = function (i) { OUT.push("s" + i); }, setSleep = function (m) { OUT.push("z" + m); };' +
+          'return { choices: menuChoices, out: function () { return OUT; } };'
+      )(),
+      au = mj.choices('audio'),
+      tx = mj.choices('text'),
+      qs = mj.choices('stream'),
+      zs = mj.choices('sleep');
+    au[0].fn();
+    tx[0].fn();
+    qs[1].fn();
+    zs[2].fn();
+    ok(
+      mj.out().join() === 'a0,b,t-1,b,s1,b,z30,b' &&
+        au.length === 2 &&
+        au[0].label === 'English' &&
+        !au[0].tick &&
+        au[1].tick &&
+        tx.map(x => x.label).join() === 'Off,English' &&
+        !tx[0].tick &&
+        tx[1].tick &&
+        qs[0].label === 'Stream 1  HD' &&
+        qs[0].tick &&
+        qs[1].label === 'Stream 2' &&
+        zs.map(x => x.label).join() === 'Off,15 min,30 min' &&
+        /menuList\('audio', t\('Audio language'\)/.test(src) &&
+        /menuList\('text', t\('Subtitles'\)/.test(src) &&
+        /menuList\('stream', t\('Quality'\)/.test(src) &&
+        !/pickAudio\(au\[\(ai \+ 1\)/.test(src),
+      'Live TV player menu: Audio language, Subtitles, Quality and Sleep timer open a list to choose from (the choice is ticked)'
+    );
+    // the Options panel of the guide opens lists too: countries, languages, qualities; booleans are switches
+    const fcat = src.indexOf('  function filterChoices('),
+      fcend = src.indexOf('  function filterBack('),
+      fc = new Function(
+        src.slice(fcat, fcend) +
+          'var OUT = [], F = { cc: "", lang: "", q: "" }, fac = { cc: ["NL", "FR"], lang: [], q: [] };' +
+          'var t = function (s) { return s; }, cname = function (x) { return "c:" + x; };' +
+          'var fvals = function (k) { return [""].concat(fac[k]); };' +
+          'var filterBack = function () { OUT.push("b"); }, relist = function () { OUT.push("r"); };' +
+          'return { choices: filterChoices, F: function () { return F.cc; }, out: function () { return OUT; } };'
+      )(),
+      ccs = fc.choices('cc');
+    ccs[2].fn();
+    ok(
+      ccs.map(x => x.label).join() === 'All,c:NL,c:FR' &&
+        ccs[0].tick &&
+        !ccs[1].tick &&
+        fc.F() === 'FR' &&
+        fc.out().join() === 'r,b' &&
+        /k: 'cc', label: t\('Country'\), val: [^,]+, more: true/.test(src) &&
+        /sw: true,\s*on: isFav\(c\)/.test(src) &&
+        !/stepFilter/.test(src),
+      'Live TV guide Options: Country, Language and Quality open a list (current choice ticked); Favourite is a switch'
+    );
     // the menu on top separates radio from TV: each has its own total and its own categories
     const kat = src.indexOf('  function countKinds(');
     const kinds = new Function('return ' + src.slice(kat, src.indexOf('\n  }\n', kat) + 4))()([
@@ -1855,6 +1921,19 @@ run(async () => {
     });
   }
   ok(!animBad.length, 'the Live TV page animates only transform and opacity' + (animBad.length ? ': ' + animBad.join(', ') : ''));
+  // the look follows the theme and paints no gradient
+  {
+    const css = fs.readFileSync(path.join(iptv, 'src', 'css', 'live.css'), 'utf8');
+    const base = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    ok(!/gradient\(/.test(base), 'Live TV look: no gradient (theme colours, panels, flat grounds)');
+    ok(
+      /#lv-guide\s*\{[^}]*background:\s*var\(--menu-bg\)/.test(base) &&
+        /#lv-osd\s*\{[^}]*background:\s*var\(--panel\)/.test(base) &&
+        /var\(--focus\)/.test(base) &&
+        !/#lv\s*\{[^}]*--ink2/.test(base),
+      'Live TV look: the banner is the theme panel, the guide the theme menu ground, the focus the theme focus, ink follows the theme'
+    );
+  }
   // flex gap is ignored before Chromium 84: the Live TV styles space flex children with margins (pages.test.js checks one rule at a time,
   // this one reads the whole sheet of the add-on, including media queries and the script's inline styles)
   const gapIn = [];

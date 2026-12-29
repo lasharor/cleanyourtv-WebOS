@@ -2,7 +2,7 @@
 
 A theme changes how the home screen looks: colours, the size of tiles and text, the number of columns, the clock, the ambient glow,
 the speed of animations and a wallpaper. Themes apply to the launcher's home screen (dock, top shelf, grid, top buttons and menus).
-Live TV, the Inputs picker and the notification cards keep their own look.
+Live TV's banner, guide and menus follow the theme's colours, accent, focus ring, typeface, corners and speed; the Inputs picker and the notification cards keep their own look.
 
 In the launcher, **Customise** > **Theme** lists the themes; choosing one applies it at once (a theme that is not on the TV yet is
 downloaded first). **Go back to the previous theme** is at the bottom of the list. **Customise** > **Accent colour** sets the colour of
