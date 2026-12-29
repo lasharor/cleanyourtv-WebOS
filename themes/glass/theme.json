@@ -37,7 +37,7 @@
   },
   "bar": {
     "show": true,
-    "style": "round",
+    "style": "pill",
     "labels": "auto",
     "anchor": "top",
     "align": "right",
