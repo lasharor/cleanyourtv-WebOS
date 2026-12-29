@@ -1,7 +1,7 @@
 /* Live TV (the page of the iptv add-on, shown by the launcher in a frame). The channel banner, the guide and its menus take the theme's
    colours, typeface, radii and speed (--night, --panel, --panel2, --ink, --ink2, --acc, --acc-ink, --focus, --pill-bg, --pill-ring,
    --menu-bg, --row-r, --fs, --spd); the error and setup cards keep their own. Nothing is drawn with a gradient: the banner is a panel
-   and the guide a flat ground, so the weak GPU has little to paint over the picture. A theme with live.style glass (the Glass theme)
+   and the guide a flat ground, so the weak GPU has little to paint over the picture. A theme with live.style glass (the Modern theme)
    gets the previous look, with fades over the picture, under #lv.glass at the end of this file. */
 #lv {
   position: absolute;
@@ -1089,7 +1089,7 @@ svg.st.lk {
 .crow.f svg.st.lk {
   fill: currentColor;
 }
-/* the Glass look (a theme with live.style glass, such as the Glass theme): the previous design, with dark fades over the picture
+/* the Glass look (a theme with live.style glass, such as the Modern theme): the previous design, with dark fades over the picture
    and gradient overlays. Every gradient lives in this section; the default look above paints none. #lv.glass is set by js/start.js
    from the theme's --live-glass. */
 #lv.glass #lv-osd {
