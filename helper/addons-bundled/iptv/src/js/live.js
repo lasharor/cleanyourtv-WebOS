@@ -525,6 +525,12 @@ var LIVE = (function () {
     if (!quiet) showOsd();
     else fillOsd();
   }
+  /* picking the channel that is already playing only shows its banner: the stream is not loaded again */
+  function watch(num) {
+    var on = num === cur && num !== -1 && !failed && video && !isLocked(byNum[num]);
+    if (on && (!started || (!video.paused && video.readyState >= 3))) showOsd();
+    else play(num);
+  }
   function pickStream(i) {
     var c = byNum[cur];
     if (!c || i < 0 || i >= streams.length) return;
@@ -1855,7 +1861,7 @@ var LIVE = (function () {
     if (!ch.lib) {
       keepTab();
       closeList();
-      play(ch.num);
+      watch(ch.num);
       return;
     }
     var k = ch.lib.kind;
@@ -2673,7 +2679,7 @@ var LIVE = (function () {
       var n = parseInt(numBuf, 10);
       numBuf = '';
       layer('lv-numin', false);
-      if (byNum[n]) play(n);
+      if (byNum[n]) watch(n);
       else showOsd();
     }, 1800);
   }
