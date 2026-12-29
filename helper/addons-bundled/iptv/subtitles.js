@@ -61,11 +61,14 @@ function create(deps) {
     sleep = deps.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const tracks = {}, // mediaId → [{i, lang}]
     on = {}; // mediaId → the track shown, -1 none
-  // the launcher's media pipelines, oldest first
+  // the launcher's media pipelines, oldest first. Another player of the TV can be open without saying whose it is, and come after the
+  // film's: one without a name only counts when none has the launcher's
   async function medias() {
     const r = await luna(MEDIA + 'getActivePipelines', {});
     const list = Array.isArray(r) ? r : (r && (r.pipelines || r.list)) || [];
-    return list.filter(p => p && p.type === 'media' && p.id && (!p.appId || p.appId === HOME)).map(p => p.id);
+    const media = list.filter(p => p && p.type === 'media' && p.id),
+      own = media.filter(p => p.appId === HOME);
+    return (own.length ? own : media.filter(p => !p.appId)).map(p => p.id);
   }
   async function current() {
     const ids = await medias();
