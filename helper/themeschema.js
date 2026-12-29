@@ -265,7 +265,7 @@ const SCHEMA = [
     'enum',
     ['plain', 'glass'],
     'plain',
-    "The look of Live TV's banner, guide and menus: `plain` follows the theme's colours, flat panels and no gradient; `glass` (the Glass theme) draws dark fades and gradient overlays over the picture, as Live TV did before.",
+    "The look of Live TV's banner, guide and menus: `plain` follows the theme's colours, flat panels and no gradient; `glass` (the Modern theme) draws dark fades and gradient overlays over the picture, as Live TV did before.",
   ],
 ];
 const DEFAULTS = {};

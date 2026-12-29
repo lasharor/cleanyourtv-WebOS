@@ -28,7 +28,7 @@ folder of the GitHub repository (the `main` branch):
 | Theme | What it is |
 |---|---|
 | Classic | The original look: near-black, white focus, ten columns. The default. |
-| Glass | Dark glass: a soft night gradient, a glass dock panel at the bottom, card places (greeting, beside the clock, right column, above the dock), white focus, and the Glass look for Live TV (`live.style`). |
+| Modern | Modern glass: a deep blue and violet mesh with translucent glass panes, a glass dock panel at the bottom, card places (greeting, beside the clock, right column, above the dock), white focus, and the Glass look for Live TV (`live.style`). |
 | Midnight | Deep blue with a wallpaper and a blue focus. |
 | OLED black | Pure black and no ambient glow, so unlit pixels stay off. |
 | Warm | Brown and amber, with the glow in the accent colour and a wallpaper. |
@@ -256,7 +256,7 @@ when the focus moves down into it (Back or Up closes it); a dock at the top leav
 | **cards** | | | |
 | `cards.style` | `flat`, `glass` | `flat` | `glass`: the weather and Home Assistant cards sit on frosted glass (a blurred copy of the scene behind them, no live blur). |
 | **live** | | | |
-| `live.style` | `plain`, `glass` | `plain` | The look of Live TV's banner, guide and menus: `plain` follows the theme's colours, flat panels and no gradient; `glass` (the Glass theme) draws dark fades and gradient overlays over the picture, as Live TV did before. |
+| `live.style` | `plain`, `glass` | `plain` | The look of Live TV's banner, guide and menus: `plain` follows the theme's colours, flat panels and no gradient; `glass` (the Modern theme) draws dark fades and gradient overlays over the picture, as Live TV did before. |
 <!-- schema:end -->
 
 ### Scenes and the glass clock

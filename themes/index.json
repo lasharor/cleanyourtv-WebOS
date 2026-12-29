@@ -65,13 +65,6 @@
    "preview": "frosted-glass/preview.jpg"
   },
   {
-   "id": "glass",
-   "name": "Glass",
-   "author": "BKNadir",
-   "description": "Dark glass: a soft night gradient, a glass dock panel at the bottom, cards on the side and above the dock, and the Glass look for Live TV.",
-   "preview": "glass/preview.jpg"
-  },
-  {
    "id": "horizon",
    "name": "Horizon",
    "author": "CleanYourTV",
@@ -105,6 +98,13 @@
    "author": "CleanYourTV",
    "description": "Deep blue with a soft wallpaper and a blue focus.",
    "preview": "midnight/preview.jpg"
+  },
+  {
+   "id": "modern",
+   "name": "Modern",
+   "author": "BKNadir",
+   "description": "Modern glass: a deep blue and violet mesh with translucent glass panes, a glass dock panel, cards on the side and above the dock, and the Glass look for Live TV.",
+   "preview": "modern/preview.jpg"
   },
   {
    "id": "moon",

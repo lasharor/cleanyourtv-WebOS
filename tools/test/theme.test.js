@@ -111,26 +111,26 @@ run(async () => {
       JSON.stringify([wet.scenes, plainScenes.scenes])
   );
 
-  // the Glass theme asks Live TV for the glass look (live.style); other themes keep the plain look
+  // the Modern theme asks Live TV for the Glass look (live.style); other themes keep the plain look
   const gth = themeMod.resolve(
       themeMod.normalize(
-        JSON.parse(fs.readFileSync(path.join(tdir, 'glass', 'theme.json'), 'utf8')),
-        'glass',
+        JSON.parse(fs.readFileSync(path.join(tdir, 'modern', 'theme.json'), 'utf8')),
+        'modern',
         null,
-        path.join(tdir, 'glass')
+        path.join(tdir, 'modern')
       )
     ),
     cth = themeMod.resolve(themeMod.normalize({}, 'classic'));
   ok(
     gth.vars['--live-glass'] === '1' && !('--live-glass' in cth.vars),
-    'the Glass theme asks Live TV for the Glass look (live.style glass); other themes keep the plain look'
+    'the Modern theme asks Live TV for the Glass look (live.style glass); other themes keep the plain look'
   );
   const gslots = (
       themeMod.normalize(
-        JSON.parse(fs.readFileSync(path.join(tdir, 'glass', 'theme.json'), 'utf8')),
-        'glass',
+        JSON.parse(fs.readFileSync(path.join(tdir, 'modern', 'theme.json'), 'utf8')),
+        'modern',
         null,
-        path.join(tdir, 'glass')
+        path.join(tdir, 'modern')
       ).v.slots || []
     ).map(x => x.id),
     bslots = (
@@ -143,7 +143,8 @@ run(async () => {
     ).map(x => x.id);
   ok(
     gslots.join() === bslots.join() && gslots.indexOf('side') >= 0 && gslots.indexOf('row') >= 0,
-    'the Glass theme keeps the same places for cards as Bloom (greeting, clock-side, side, row), so the chosen cards show: ' + gslots.join()
+    'the Modern theme keeps the same places for cards as Bloom (greeting, clock-side, side, row), so the chosen cards show: ' +
+      gslots.join()
   );
 
   ok(themeMod.normalize({}, '../x') === null, 'a bad theme id is refused');
