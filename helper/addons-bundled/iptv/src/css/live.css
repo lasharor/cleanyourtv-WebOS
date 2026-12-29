@@ -1325,6 +1325,7 @@ svg.st.lk {
 }
 #lv.glass .po #lv-gkeys,
 #lv.glass .gr #lv-gkeys {
+  display: flex;
   z-index: 1;
 }
 #lv.glass .gr #lv-rows {
@@ -1342,6 +1343,9 @@ svg.st.lk {
 }
 
 /* the original Live TV look: banner keys bottom right, guide parts under the keys fade */
+#lv.glass {
+  --ink2: rgba(245, 246, 248, 0.76);
+}
 #lv.glass #lv-okeys {
   right: 72px;
   bottom: 36px;
