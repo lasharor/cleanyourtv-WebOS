@@ -111,6 +111,21 @@ run(async () => {
       JSON.stringify([wet.scenes, plainScenes.scenes])
   );
 
+  // the Glass theme asks Live TV for the glass look (live.style); other themes keep the plain look
+  const gth = themeMod.resolve(
+      themeMod.normalize(
+        JSON.parse(fs.readFileSync(path.join(tdir, 'glass', 'theme.json'), 'utf8')),
+        'glass',
+        null,
+        path.join(tdir, 'glass')
+      )
+    ),
+    cth = themeMod.resolve(themeMod.normalize({}, 'classic'));
+  ok(
+    gth.vars['--live-glass'] === '1' && !('--live-glass' in cth.vars),
+    'the Glass theme asks Live TV for the Glass look (live.style glass); other themes keep the plain look'
+  );
+
   ok(themeMod.normalize({}, '../x') === null, 'a bad theme id is refused');
   // clock.greeting and dock.tileAlpha: a stacked greeting over the clock and a see-through dock
   const glass = themeMod.resolve(themeMod.normalize({ clock: { layout: 'stack', greeting: true }, dock: { tileAlpha: 0.3 } }, 'glass'));

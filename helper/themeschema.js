@@ -260,6 +260,13 @@ const SCHEMA = [
     'flat',
     '`glass`: the weather and Home Assistant cards sit on frosted glass (a blurred copy of the scene behind them, no live blur).',
   ],
+  [
+    'live.style',
+    'enum',
+    ['plain', 'glass'],
+    'plain',
+    "The look of Live TV's banner, guide and menus: `plain` follows the theme's colours, flat panels and no gradient; `glass` (the Glass theme) draws dark fades and gradient overlays over the picture, as Live TV did before.",
+  ],
 ];
 const DEFAULTS = {};
 for (const r of SCHEMA) DEFAULTS[r[0]] = r[3];
@@ -578,6 +585,7 @@ function resolve(t, accent) {
   if (v['picker.iconScale'] !== 1) vars['--icon-s-picker'] = String(v['picker.iconScale']);
   const w = v['effects.wallpaper'];
   // glass and scenes: only themes that use them carry these keys, so the replies for every other theme stay as they were
+  if (v['live.style'] === 'glass') vars['--live-glass'] = '1';
   const attrs = { bar: v['bar.style'], labels, clock: v['clock.layout'], grid: mode, galign: v['grid.align'] };
   if (v['clock.style'] === 'glass') attrs.cstyle = 'glass';
   if (v['cards.style'] === 'glass') attrs.cards = 'glass';

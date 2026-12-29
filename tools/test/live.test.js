@@ -1921,17 +1921,27 @@ run(async () => {
     });
   }
   ok(!animBad.length, 'the Live TV page animates only transform and opacity' + (animBad.length ? ': ' + animBad.join(', ') : ''));
-  // the look follows the theme and paints no gradient
+  // the look follows the theme and paints no gradient; the Glass look (a theme with live.style glass) is the gradient section
   {
     const css = fs.readFileSync(path.join(iptv, 'src', 'css', 'live.css'), 'utf8');
-    const base = css.replace(/\/\*[\s\S]*?\*\//g, '');
-    ok(!/gradient\(/.test(base), 'Live TV look: no gradient (theme colours, panels, flat grounds)');
+    const gs = css.indexOf('/* the Glass look');
+    const base = (gs >= 0 ? css.slice(0, gs) : css).replace(/\/\*[\s\S]*?\*\//g, '');
+    ok(
+      gs > 0 && !/gradient\(/.test(base) && /linear-gradient\(/.test(css.slice(gs).replace(/\/\*[\s\S]*?\*\//g, '')),
+      'Live TV look: no gradient in the plain look (theme colours, panels, flat grounds); gradients only for a theme with live.style glass'
+    );
     ok(
       /#lv-guide\s*\{[^}]*background:\s*var\(--menu-bg\)/.test(base) &&
         /#lv-osd\s*\{[^}]*background:\s*var\(--panel\)/.test(base) &&
         /var\(--focus\)/.test(base) &&
         !/#lv\s*\{[^}]*--ink2/.test(base),
       'Live TV look: the banner is the theme panel, the guide the theme menu ground, the focus the theme focus, ink follows the theme'
+    );
+    const start = fs.readFileSync(path.join(iptv, 'src', 'js', 'start.js'), 'utf8');
+    ok(
+      /classList\.toggle\('glass',\s*!!v\['live-glass'\]\)/.test(start) &&
+        /#lv\.glass \.mrow\.f,[\s\S]*?#lv\.glass \.crow\.f \{[^}]*background:\s*var\(--acc\);[^}]*color:\s*var\(--acc-ink\)/.test(css),
+      'Live TV Glass look: chosen by the theme (live-glass), the selected row keeps the accent and its readable text colour'
     );
   }
   // flex gap is ignored before Chromium 84: the Live TV styles space flex children with margins (pages.test.js checks one rule at a time,

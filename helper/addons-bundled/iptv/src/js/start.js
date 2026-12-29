@@ -9,6 +9,8 @@ window.addEventListener('message', function (ev) {
   if (d.cytv === 'init') {
     var v = d.vars || {};
     for (var k in v) if (v[k]) document.documentElement.style.setProperty('--' + k, v[k]);
+    var lv = document.getElementById('lv');
+    if (lv) lv.classList.toggle('glass', !!v['live-glass']); /* the theme's live.style glass: fades and gradient overlays */
   } else if (d.cytv === 'guide') LIVE.toggleGuide();
   else if (d.cytv === 'resume') LIVE.resume();
   else if (d.cytv === 'key')

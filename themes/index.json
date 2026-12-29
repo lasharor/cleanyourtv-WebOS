@@ -65,6 +65,13 @@
    "preview": "frosted-glass/preview.jpg"
   },
   {
+   "id": "glass",
+   "name": "Glass",
+   "author": "BKNadir",
+   "description": "Dark glass: a soft night gradient, translucent tiles and pills, white focus, and the Glass look for Live TV.",
+   "preview": "glass/preview.jpg"
+  },
+  {
    "id": "horizon",
    "name": "Horizon",
    "author": "CleanYourTV",

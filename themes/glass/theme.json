@@ -1,0 +1,121 @@
+{
+  "name": "Glass",
+  "author": "BKNadir",
+  "description": "Dark glass: a soft night gradient, translucent tiles and pills, white focus, and the Glass look for Live TV.",
+  "extends": "classic",
+  "colors": {
+    "night": "#05060a",
+    "panel": "#12141a",
+    "ink": "#f5f6f8",
+    "accent": "#f5f6f8",
+    "focus": "#ffffff",
+    "pill": "#ffffff"
+  },
+  "surface": {
+    "pillAlpha": 0.1,
+    "pillRing": 0.18,
+    "pillRadius": 30,
+    "menuAlpha": 0.88,
+    "rowRadius": 24
+  },
+  "type": {
+    "font": "default",
+    "scale": 1
+  },
+  "clock": {
+    "show": true,
+    "date": true,
+    "greeting": false,
+    "layout": "inline",
+    "anchor": "top",
+    "align": "left",
+    "x": 96,
+    "y": 52,
+    "scale": 1.15,
+    "dateScale": 1,
+    "style": "text"
+  },
+  "bar": {
+    "show": true,
+    "style": "pill",
+    "labels": "auto",
+    "anchor": "top",
+    "align": "right",
+    "x": 96,
+    "y": 54,
+    "size": 58,
+    "gap": 14
+  },
+  "strip": {
+    "show": true,
+    "style": "pills",
+    "labels": "current",
+    "colors": "colour",
+    "anchor": "bottom",
+    "align": "center",
+    "y": 24,
+    "size": 0.95
+  },
+  "shelf": {
+    "show": true,
+    "align": "left",
+    "x": 96,
+    "y": 150,
+    "scale": 1.05,
+    "dockAlign": false
+  },
+  "dock": {
+    "anchor": "top",
+    "align": "left",
+    "x": 96,
+    "y": 348,
+    "count": 4,
+    "w": 404,
+    "h": 220,
+    "gap": 28,
+    "radius": 26,
+    "panel": 0,
+    "tileAlpha": 0.55,
+    "tileFrost": 0.2,
+    "tileFrostColor": "#ffffff",
+    "lift": 8,
+    "focusScale": 1.04,
+    "iconScale": 1
+  },
+  "grid": {
+    "mode": "below",
+    "align": "left",
+    "cols": 10,
+    "tileH": 150,
+    "gapX": 24,
+    "gapY": 26,
+    "radius": 24,
+    "x": 96,
+    "width": 1728,
+    "clipTop": 300,
+    "focusScale": 1.12,
+    "iconScale": 1
+  },
+  "tile": {
+    "gloss": 0.2,
+    "border": 0.38,
+    "ringWidth": 4,
+    "ringOffset": 6,
+    "iconScale": 1
+  },
+  "effects": {
+    "glow": 0.55,
+    "focusIcon": false,
+    "glowColor": "accent",
+    "speed": 1,
+    "wallpaper": "glass.jpg",
+    "wallpaperDim": 0.25,
+    "scenes": "off"
+  },
+  "cards": {
+    "style": "glass"
+  },
+  "live": {
+    "style": "glass"
+  }
+}

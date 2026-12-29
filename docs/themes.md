@@ -28,6 +28,7 @@ folder of the GitHub repository (the `main` branch):
 | Theme | What it is |
 |---|---|
 | Classic | The original look: near-black, white focus, ten columns. The default. |
+| Glass | Dark glass: a soft night gradient, translucent tiles and pills, white focus, and the Glass look for Live TV (`live.style`). |
 | Midnight | Deep blue with a wallpaper and a blue focus. |
 | OLED black | Pure black and no ambient glow, so unlit pixels stay off. |
 | Warm | Brown and amber, with the glow in the accent colour and a wallpaper. |
@@ -254,6 +255,8 @@ when the focus moves down into it (Back or Up closes it); a dock at the top leav
 | `effects.sceneWeather` | `true` or `false` | `false` | The weather over the scene (`effects.scenes`): while the weather says rain, drizzle, snow, fog or a thunderstorm, that falls over the photo behind Home. The weather is the one the weather card already shows; with no card at all the launcher asks for the weather of the place the TV stands, when it knows one (see `effects.sceneSun`). Nothing is drawn in dry weather. |
 | **cards** | | | |
 | `cards.style` | `flat`, `glass` | `flat` | `glass`: the weather and Home Assistant cards sit on frosted glass (a blurred copy of the scene behind them, no live blur). |
+| **live** | | | |
+| `live.style` | `plain`, `glass` | `plain` | The look of Live TV's banner, guide and menus: `plain` follows the theme's colours, flat panels and no gradient; `glass` (the Glass theme) draws dark fades and gradient overlays over the picture, as Live TV did before. |
 <!-- schema:end -->
 
 ### Scenes and the glass clock

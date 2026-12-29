@@ -316,6 +316,7 @@ var PAGER = {
       'pill-ring',
       'row-r',
       'menu-bg',
+      'live-glass',
     ].forEach(function (n) {
       out[n] = cs.getPropertyValue('--' + n).trim();
     });
