@@ -125,6 +125,26 @@ run(async () => {
     gth.vars['--live-glass'] === '1' && !('--live-glass' in cth.vars),
     'the Glass theme asks Live TV for the Glass look (live.style glass); other themes keep the plain look'
   );
+  const gslots = (
+      themeMod.normalize(
+        JSON.parse(fs.readFileSync(path.join(tdir, 'glass', 'theme.json'), 'utf8')),
+        'glass',
+        null,
+        path.join(tdir, 'glass')
+      ).v.slots || []
+    ).map(x => x.id),
+    bslots = (
+      themeMod.normalize(
+        JSON.parse(fs.readFileSync(path.join(tdir, 'bloom', 'theme.json'), 'utf8')),
+        'bloom',
+        null,
+        path.join(tdir, 'bloom')
+      ).v.slots || []
+    ).map(x => x.id);
+  ok(
+    gslots.join() === bslots.join() && gslots.indexOf('side') >= 0 && gslots.indexOf('row') >= 0,
+    'the Glass theme keeps the same places for cards as Bloom (greeting, clock-side, side, row), so the chosen cards show: ' + gslots.join()
+  );
 
   ok(themeMod.normalize({}, '../x') === null, 'a bad theme id is refused');
   // clock.greeting and dock.tileAlpha: a stacked greeting over the clock and a see-through dock
