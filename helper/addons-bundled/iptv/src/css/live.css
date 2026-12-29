@@ -256,6 +256,7 @@
 }
 .mrow {
   display: flex;
+  position: relative;
   align-items: center;
   height: 76px;
   margin-bottom: 6px;
@@ -266,6 +267,61 @@
   background: var(--panel2);
   box-shadow: inset 0 0 0 1px var(--pill-ring);
 }
+.mo {
+  margin-left: 10px;
+  font-size: 24px;
+  line-height: 32px;
+  color: var(--ink2);
+}
+.mrow.sep {
+  margin-top: 29px;
+}
+.mrow.sep:before {
+  content: "";
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: -15px;
+  height: 2px;
+  background: var(--panel2);
+}
+.mrow svg {
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mrow > svg {
+  margin-right: 24px;
+  opacity: 0.76;
+}
+.mrow .mk {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-right: 24px;
+}
+.mrow .mk svg {
+  stroke-width: 2.6;
+}
+.mrow .mm {
+  flex: none;
+  margin: 0 -6px 0 10px;
+  opacity: 0.5;
+}
+.mrow .mm svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.4;
+}
+.mrow.f > svg {
+  opacity: 1;
+}
 .mrow .ml {
   flex: 1;
   white-space: nowrap;
@@ -275,8 +331,10 @@
 .mrow .mv {
   color: var(--ink2);
   flex: none;
-  max-width: 55%;
+  max-width: 46%;
   margin-left: 20px;
+  font-size: 25px;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -319,7 +377,7 @@
 }
 .mrow.f .mv {
   color: inherit;
-  opacity: 0.62;
+  opacity: 0.66;
 }
 .bds {
   display: flex;
@@ -553,6 +611,9 @@ svg.st {
 }
 .keys .ky {
   border-color: #f5d90a;
+}
+.keys .kb {
+  border-color: #3e8ef7;
 }
 #lv-gkeys {
   position: absolute;
@@ -1183,4 +1244,94 @@ svg.st.lk {
 #lv.glass .crow.f .bd.w {
   background: rgba(160, 100, 0, 0.2);
   color: #6a4200;
+}
+
+/* the original Live TV look (the pull request): the options panel takes the right side from top to bottom, with icons and a fade,
+   and the colour keys sit at the bottom right on a fade, over the picture and the posters */
+#lv.glass #lv-menu,
+#lv.glass #lv-filter {
+  right: 0;
+  top: 0;
+  width: 700px;
+  height: 1080px;
+  padding: 64px 40px 0 48px;
+  border-radius: 0;
+  background: linear-gradient(90deg, rgba(var(--night-rgb), 0.92) 0, rgb(var(--night-rgb)) 30%);
+  border-left: 2px solid rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+  transform: translateX(36px);
+}
+#lv.glass .layer#lv-menu,
+#lv.glass .layer#lv-filter {
+  transition:
+    opacity 0.18s linear,
+    transform 0.18s ease-out;
+}
+#lv.glass #lv-menu.on,
+#lv.glass #lv-filter.on {
+  transform: none;
+}
+#lv.glass #lv-menu .mo,
+#lv.glass #lv-filter .mo {
+  margin-left: 24px;
+}
+#lv.glass #lv-menu h3,
+#lv.glass #lv-filter h3 {
+  max-height: 96px;
+  margin: 6px 0 30px 24px;
+  font-size: 38px;
+  line-height: 48px;
+  white-space: normal;
+  overflow: hidden;
+}
+#lv.glass .mrow {
+  height: 72px;
+  margin-bottom: 4px;
+  padding: 0 24px;
+  font-size: 28px;
+}
+#lv.glass .mrow.sep:before {
+  background: rgba(255, 255, 255, 0.12);
+}
+#lv.glass .mrow .sw {
+  background: rgba(255, 255, 255, 0.22);
+  box-shadow: none;
+}
+#lv.glass .mrow .sw:after {
+  background: #fff;
+}
+#lv.glass .mrow .sw.on {
+  background: #30a46c;
+}
+#lv.glass .mrow.f .sw:not(.on) {
+  background: rgba(11, 12, 16, 0.32);
+}
+#lv.glass #lv-gkeys {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 50px 72px 36px;
+  justify-content: flex-end;
+  background: linear-gradient(0deg, rgba(var(--night-rgb), 0.96) 60%, rgba(var(--night-rgb), 0) 100%);
+  pointer-events: none;
+}
+#lv.glass #lv-gkeys:empty {
+  display: none;
+}
+#lv.glass .po #lv-gkeys,
+#lv.glass .gr #lv-gkeys {
+  z-index: 1;
+}
+#lv.glass .gr #lv-rows {
+  top: 430px;
+}
+#lv.glass .gr .grow,
+#lv.glass .gr .gc {
+  height: 76px;
+}
+#lv.glass .gr .grow {
+  margin-bottom: 8px;
+}
+#lv.glass .gr .gc > div {
+  line-height: 76px;
 }

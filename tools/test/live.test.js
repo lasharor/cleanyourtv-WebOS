@@ -574,8 +574,8 @@ run(async () => {
         !ccs[1].tick &&
         fc.F() === 'FR' &&
         fc.out().join() === 'r,b' &&
-        /k: 'cc', label: t\('Country'\), val: [^,]+, more: true/.test(src) &&
-        /sw: true,\s*on: isFav\(c\)/.test(src) &&
+        /k: 'cc', ic: 'place', label: t\('Country'\), val: [^,]+, more: true/.test(src) &&
+        /ic: 'fav',\s*label: t\('Favourite'\),\s*on: isFav\(c\)/.test(src) &&
         !/stepFilter/.test(src),
       'Live TV guide Options: Country, Language and Quality open a list (current choice ticked); Favourite is a switch'
     );
