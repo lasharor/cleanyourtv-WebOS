@@ -2505,8 +2505,16 @@ var LIVE = (function () {
           return x.on;
         })[0];
       };
-    if (au.length > 1) it.push(menuList('audio', t('Audio language'), (onOf(au) || au[0]).name));
+    var film = cur === -1;
+    if (au.length > 1 || (film && au.length)) it.push(menuList('audio', t('Audio language'), (onOf(au) || au[0]).name));
     if (su.length) it.push(menuList('text', t('Subtitles'), onOf(su) ? onOf(su).name : t('Off')));
+    else if (film)
+      it.push({
+        ic: 'text',
+        label: t('Subtitles'),
+        val: LGS.gen === gen && LGS.tries > 3 ? '—' : '…',
+        fn: function () {},
+      });
     if (streams.length > 1) it.push(menuList('stream', t('Quality'), streams[si].q || t('Stream') + ' ' + (si + 1)));
     if (c && c.key)
       it.push({
@@ -2519,6 +2527,7 @@ var LIVE = (function () {
         },
       });
     it.push(menuList('sleep', t('Sleep timer'), SL.at ? sleepLeft() + ' ' + t('min') : t('Off')));
+    if (film) return it; /* the rest is about channels */
     var pv = previous();
     if (pv)
       it.push({
@@ -2584,7 +2593,13 @@ var LIVE = (function () {
     M.i = 0;
     M.page = '';
     drawMenu();
+    layer('lv-osd', false); /* the panel stands over its right side */
     layer('lv-menu', true);
+  }
+  function closeMenu() {
+    M.open = false;
+    layer('lv-menu', false);
+    if (osdHeld) showOsd(); /* a paused film shows where it is */
   }
   function menuKey(k) {
     if (k === 38) {
@@ -2598,8 +2613,7 @@ var LIVE = (function () {
       menuBack();
       return;
     } else if (k === 405 || k === 461 || k === 27 || k === 8) {
-      M.open = false;
-      layer('lv-menu', false);
+      closeMenu();
       return;
     } else return;
     drawMenu();

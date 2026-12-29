@@ -100,6 +100,11 @@
   letter-spacing: -0.01em;
   line-height: 66px;
 }
+#lv-okeys {
+  position: absolute;
+  right: 44px;
+  bottom: 36px;
+}
 #lv-oclock {
   font-size: 56px;
   font-weight: 500;
@@ -1334,4 +1339,19 @@ svg.st.lk {
 }
 #lv.glass .gr .gc > div {
   line-height: 76px;
+}
+
+/* the original Live TV look: banner keys bottom right, guide parts under the keys fade */
+#lv.glass #lv-okeys {
+  right: 72px;
+  bottom: 36px;
+}
+#lv.glass #lv-guide {
+  z-index: 0;
+}
+#lv.glass #lv-cats {
+  z-index: 2;
+}
+#lv.glass .po #lv-rows {
+  top: 520px;
 }

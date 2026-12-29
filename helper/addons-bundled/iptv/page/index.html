@@ -137,6 +137,11 @@ body {
   letter-spacing: -0.01em;
   line-height: 66px;
 }
+#lv-okeys {
+  position: absolute;
+  right: 44px;
+  bottom: 36px;
+}
 #lv-oclock {
   font-size: 56px;
   font-weight: 500;
@@ -1371,6 +1376,21 @@ svg.st.lk {
 }
 #lv.glass .gr .gc > div {
   line-height: 76px;
+}
+
+/* the original Live TV look: banner keys bottom right, guide parts under the keys fade */
+#lv.glass #lv-okeys {
+  right: 72px;
+  bottom: 36px;
+}
+#lv.glass #lv-guide {
+  z-index: 0;
+}
+#lv.glass #lv-cats {
+  z-index: 2;
+}
+#lv.glass .po #lv-rows {
+  top: 520px;
 }
 </style></head><body>
 <div id="lv"><div id="lv-stage"></div><div id="lv-spin" class="layer"></div><div id="lv-osd" class="layer"><img class="logo" id="lv-ologo" alt=""><div class="info"><div class="name" id="lv-oname"></div><div class="now" id="lv-onow"></div><div class="next" id="lv-onext"></div></div><div class="side"><div id="lv-oclock"></div><div class="next" id="lv-oafter"></div></div><div class="desc" id="lv-odesc"></div><div id="lv-oline"></div><div class="pbar"><i id="lv-obar"></i></div><div class="keys" id="lv-okeys"></div></div><div id="lv-numin" class="layer"></div><div id="lv-guide" class="layer"><img id="lv-back" alt=""><div id="lv-shade"></div><div id="lv-gtop"><div id="lv-gtitle"></div><div id="lv-gtabs"></div><input id="lv-search" type="text" autocomplete="off"><div id="lv-gclock"></div></div><div id="lv-rows"></div><div id="lv-detail"></div><div id="lv-cats"></div><div class="keys" id="lv-gkeys"></div></div><div id="lv-filter" class="layer"></div><div id="lv-menu" class="layer"></div><div id="lv-msg" class="layer"></div><div id="lv-tune" class="layer"></div><div id="lv-pin" class="layer"></div><div id="lv-toast" class="layer"></div><div id="lv-stats" class="layer"></div></div>
@@ -4065,8 +4085,16 @@ var LIVE = (function () {
           return x.on;
         })[0];
       };
-    if (au.length > 1) it.push(menuList('audio', t('Audio language'), (onOf(au) || au[0]).name));
+    var film = cur === -1;
+    if (au.length > 1 || (film && au.length)) it.push(menuList('audio', t('Audio language'), (onOf(au) || au[0]).name));
     if (su.length) it.push(menuList('text', t('Subtitles'), onOf(su) ? onOf(su).name : t('Off')));
+    else if (film)
+      it.push({
+        ic: 'text',
+        label: t('Subtitles'),
+        val: LGS.gen === gen && LGS.tries > 3 ? '—' : '…',
+        fn: function () {},
+      });
     if (streams.length > 1) it.push(menuList('stream', t('Quality'), streams[si].q || t('Stream') + ' ' + (si + 1)));
     if (c && c.key)
       it.push({
@@ -4079,6 +4107,7 @@ var LIVE = (function () {
         },
       });
     it.push(menuList('sleep', t('Sleep timer'), SL.at ? sleepLeft() + ' ' + t('min') : t('Off')));
+    if (film) return it; /* the rest is about channels */
     var pv = previous();
     if (pv)
       it.push({
@@ -4144,7 +4173,13 @@ var LIVE = (function () {
     M.i = 0;
     M.page = '';
     drawMenu();
+    layer('lv-osd', false); /* the panel stands over its right side */
     layer('lv-menu', true);
+  }
+  function closeMenu() {
+    M.open = false;
+    layer('lv-menu', false);
+    if (osdHeld) showOsd(); /* a paused film shows where it is */
   }
   function menuKey(k) {
     if (k === 38) {
@@ -4158,8 +4193,7 @@ var LIVE = (function () {
       menuBack();
       return;
     } else if (k === 405 || k === 461 || k === 27 || k === 8) {
-      M.open = false;
-      layer('lv-menu', false);
+      closeMenu();
       return;
     } else return;
     drawMenu();
