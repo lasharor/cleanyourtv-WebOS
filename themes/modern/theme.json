@@ -12,11 +12,11 @@
     "pill": "#ffffff"
   },
   "surface": {
-    "pillAlpha": 0.13,
-    "pillRing": 0.24,
+    "pillAlpha": 0.14,
+    "pillRing": 0.28,
     "pillRadius": 32,
-    "menuAlpha": 0.88,
-    "rowRadius": 24
+    "menuAlpha": 0.86,
+    "rowRadius": 26
   },
   "type": {
     "font": "default",
@@ -31,7 +31,7 @@
     "align": "left",
     "x": 96,
     "y": 54,
-    "scale": 1.45,
+    "scale": 1.5,
     "dateScale": 1,
     "style": "text"
   },
@@ -67,13 +67,15 @@
     "w": 236,
     "h": 142,
     "gap": 28,
-    "radius": 38,
-    "panel": 0.14,
+    "radius": 34,
+    "panel": 0.16,
     "tileAlpha": 1,
-    "tileFrost": 0,
+    "tileFrost": 0.22,
     "lift": 10,
-    "focusScale": 1.05,
-    "iconScale": 1
+    "focusScale": 1.06,
+    "iconScale": 1,
+    "panelPad": 28,
+    "tileFrostColor": "#ffffff"
   },
   "grid": {
     "mode": "push",
@@ -82,7 +84,7 @@
     "cols": 8,
     "tileH": 150,
     "gapX": 26,
-    "gapY": 26,
+    "gapY": 28,
     "radius": 30,
     "x": 96,
     "width": 1728,
@@ -92,10 +94,10 @@
     "iconScale": 1
   },
   "tile": {
-    "gloss": 0.55,
-    "border": 0.28,
+    "gloss": 0.6,
+    "border": 0.3,
     "ringWidth": 4,
-    "ringOffset": 6,
+    "ringOffset": 7,
     "iconScale": 1
   },
   "effects": {
