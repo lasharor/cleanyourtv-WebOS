@@ -4,16 +4,16 @@
   "description": "Dark glass: a soft night gradient, a glass dock panel at the bottom, cards on the side and above the dock, and the Glass look for Live TV.",
   "extends": "classic",
   "colors": {
-    "night": "#05060a",
-    "panel": "#12141a",
-    "ink": "#f5f6f8",
-    "accent": "#f5f6f8",
+    "night": "#070a12",
+    "panel": "#141a26",
+    "ink": "#f2f6ff",
+    "accent": "#f2f6ff",
     "focus": "#ffffff",
     "pill": "#ffffff"
   },
   "surface": {
-    "pillAlpha": 0.12,
-    "pillRing": 0.22,
+    "pillAlpha": 0.13,
+    "pillRing": 0.24,
     "pillRadius": 32,
     "menuAlpha": 0.88,
     "rowRadius": 24
@@ -99,22 +99,56 @@
     "iconScale": 1
   },
   "effects": {
-    "glow": 0.35,
+    "glow": 0.45,
     "focusIcon": false,
     "glowColor": "accent",
     "speed": 1,
     "wallpaper": "glass.jpg",
-    "wallpaperDim": 0.2,
+    "wallpaperDim": 0.15,
     "scenes": "off"
   },
   "cards": {
-    "style": "glass"
+    "style": "flat"
   },
   "slots": [
-    { "id": "greeting", "anchor": "top", "align": "left", "x": 102, "y": 214, "w": 800, "h": 30, "grid": "keep" },
-    { "id": "clock-side", "anchor": "top", "align": "left", "x": 560, "y": 60, "w": 420, "h": 140, "grid": "keep" },
-    { "id": "side", "anchor": "top", "align": "right", "x": 96, "y": 150, "w": 520, "h": 460 },
-    { "id": "row", "anchor": "bottom", "align": "center", "x": 0, "y": 290, "w": 1200, "h": 250 }
+    {
+      "id": "greeting",
+      "anchor": "top",
+      "align": "left",
+      "x": 102,
+      "y": 214,
+      "w": 800,
+      "h": 30,
+      "grid": "keep"
+    },
+    {
+      "id": "clock-side",
+      "anchor": "top",
+      "align": "left",
+      "x": 560,
+      "y": 60,
+      "w": 420,
+      "h": 140,
+      "grid": "keep"
+    },
+    {
+      "id": "side",
+      "anchor": "top",
+      "align": "right",
+      "x": 96,
+      "y": 150,
+      "w": 520,
+      "h": 460
+    },
+    {
+      "id": "row",
+      "anchor": "bottom",
+      "align": "center",
+      "x": 0,
+      "y": 290,
+      "w": 1200,
+      "h": 250
+    }
   ],
   "live": {
     "style": "glass"
