@@ -513,6 +513,53 @@ run(async () => {
         order(['a', 'b'], 5).join('') === 'ab',
       'Live TV player: the try that worked last time comes first, and none is lost'
     );
+    // picking the channel that is already on only shows its banner: the stream is not loaded again
+    {
+      const wf = src.indexOf('  function watch('),
+        watch = new Function(
+          'cur',
+          'failed',
+          'video',
+          'byNum',
+          'isLocked',
+          'started',
+          'showOsd',
+          'play',
+          'return ' + src.slice(wf, src.indexOf('\n  }\n', wf) + 4)
+        );
+      const did = [];
+      const run1 = (num, env) => {
+        did.length = 0;
+        const base = {
+          cur: 4,
+          failed: false,
+          video: { paused: false, readyState: 4 },
+          byNum: { 4: {}, 5: {} },
+          isLocked: () => false,
+          started: true,
+        };
+        const e = Object.assign({}, base, env || {});
+        watch(
+          e.cur,
+          e.failed,
+          e.video,
+          e.byNum,
+          e.isLocked,
+          e.started,
+          () => did.push('osd'),
+          n => did.push(n)
+        )(num);
+        return did.join();
+      };
+      ok(run1(4) === 'osd' && run1(4, { started: false }) === 'osd', 'the channel that is on, picked again: only the banner');
+      ok(
+        run1(5) === '5' &&
+          run1(4, { failed: true }) === '4' &&
+          run1(4, { video: { paused: true, readyState: 4 } }) === '4' &&
+          run1(4, { video: { paused: false, readyState: 2 } }) === '4',
+        'another channel, or the same one when it failed, stopped or hangs: loads'
+      );
+    }
     // the player menu opens a list of choices for the audio language, the subtitles, the quality and the sleep timer
     const mjat = src.indexOf('  function menuList('),
       mjend = src.indexOf('  function menuBack('),
