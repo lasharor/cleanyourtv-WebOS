@@ -141,7 +141,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 
 | Key | Watching | In the guide (OK) |
 |---|---|---|
-| Up / Down, CH+ / CH- | Next / previous channel | Move; CH+ / CH- page |
+| Up / Down, CH+ / CH- | Next / previous channel of the category it was chosen in (in **Favourites**: the next favourite) | Move; CH+ / CH- page |
 | Left / Right | The [programmes of the channel](#the-channel-banner) | Left: one level up, to the [categories and the menu](#finding-your-way-in-the-guide); between posters the previous / next one; in the [time grid](#the-time-grid) the previous / next programme |
 | Digits | Jump to a channel number (playlist order, or [only favourites](#managing-what-shows-from-a-phone-or-computer)); 0 on its own: the channel watched before | Same |
 | OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (the one already on goes on without loading again; in the time grid, a past programme with Replay plays again) |
@@ -158,6 +158,9 @@ and in the banner while watching, each with its coloured frame.
 On Home, the row of pages at the bottom (Home, Live TV, ...) can also be reached without the colour keys: press Down from the last row of
 tiles, move with Left and Right, and OK turns to that page; Up or Back returns to the tiles (a row at the top of the screen is left with Down).
 The Magic Remote pointer highlights a page it hovers over and turns to it on a click.
+
+Left alone for 20 seconds, the menu, the categories, the channel list and the time grid close on the channel that plays. Films, series,
+a search and a replay stay open.
 
 **Themes.** The banner, the guide and the menus follow the launcher's theme: its colours, accent, focus ring, typeface, corners and
 speed (see [Themes](themes.md)).
@@ -233,8 +236,8 @@ the hours across. The channel that plays goes on in the corner.
   programme, and **Back** returns to the grid.
 - **Back** closes the guide. Left and Right move through the hours here; a click on the title at the top goes to the categories.
 
-The grid shows what the TV keeps of the XMLTV guide: up to 36 hours ahead, and what was on from an hour before the guide was last read.
-Older programmes are in the channel's **Replay** list (Blue). Radio, Movies, Series and a Replay list are always lists.
+The grid shows what the TV keeps of the XMLTV guide: up to 36 hours ahead, and what was on from an hour before the guide was last read (a day
+before it for a channel with Replay). Older programmes are in the channel's **Replay** list (Blue). Radio, Movies, Series and a Replay list are always lists.
 
 ### The Guide button
 
@@ -272,7 +275,7 @@ The Magic Remote's pointer works on every Live TV screen, with the same actions 
 - A channel whose address only played when it was opened another way starts that way for a day, instead of waiting for the first try to
   fail again. The TV remembers this per channel, without the address. It always starts with the channel's first stream, also when another one played last.
 - The player uses one video element for the whole session instead of creating one per channel.
-- The guide (XMLTV) is refreshed every six hours (and checked shortly after the service starts), and keeps 36 hours.
+- The guide (XMLTV) is refreshed every six hours (and checked shortly after the service starts), and keeps 36 hours, plus the last day of the channels with Replay.
 - The guide address can be an `.xml` or `.xml.gz` file. When the field is empty, the address in the playlist (`url-tvg` or
   `x-tvg-url`) is used; for an Xtream playlist (`…/get.php?username=…&password=…`) it is the provider's `xmltv.php` on the same server.
 - A playlist channel gets its programmes from the guide channel with the same `tvg-id`. When there is none, the channel's name is

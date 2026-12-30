@@ -154,7 +154,7 @@
       "files": {
         "addon.json": "31320aa0f93fdaf8b4991166e780e5f31e2160b547d2260ba9682a435b5bdae1",
         "devicename.js": "a0ef58074f9c4ef9fd66e7c7a51259b184167304f95e0d36d4bb544db6750d14",
-        "page/index.html": "0aa3bb1cf573a3c90b311475fbbf5912e10ee8ab6f5639e3a1b18999e7e7e9dc",
+        "page/index.html": "e3462caa7ab3e0907c36e0d3fa2754993ba31cd2bc9710d97bbcb39928ad250b",
         "page.js": "fde899bbe67cbf25b20062bb0f060bb051e1f7b4cc1d324de55857e614a3d5a7",
         "pwa/icon-180.png": "57040c5ec7e1dfc01918b2295df594dbc034b85df865140e27829873f02c4aff",
         "pwa/icon-512.png": "08849f214ae06fda96123a5e13ec69f9f30a6b7d13e776e20f21c669af3581e4",
@@ -232,7 +232,7 @@
     {
       "id": "tuner",
       "name": "TV guide (LG tuner)",
-      "version": "1.0.7",
+      "version": "1.0.8",
       "description": "A guide for LG's own tuner (antenna or cable): the channels, what is on now and next, the schedule.",
       "about": "A guide for the channels of the TV's own tuner (antenna, cable), in the look of the Live TV guide: the channels, what is on now and next, and the schedule of the channel you select, read from the same data LG's own guide uses. OK on a channel opens LG's Live TV on it. It is a page next to Home, on its own colour button, and it works on its own: it needs neither Live TV (IPTV) nor a playlist. Nothing is read until you open it. The guide itself is the code of the Live TV guide, built again, so both stay alike. The idea and the first version are from @Tech-Dex (pull request 144, issue 126).",
       "preview": "preview.jpg",
@@ -247,8 +247,8 @@
         "luna://com.webos.applicationManager/launch"
       ],
       "files": {
-        "addon.json": "69480b8e0aef85a77dcb210d33e750bc59efc3741d78119625881c27b4c649fe",
-        "page/index.html": "cee9e0aa3b74ac01a709b50d2f776f2db8fcaf7188b224408bed56adfa01f0d4",
+        "addon.json": "2a468d943ad0878a33f20399bd53c58607bc1d9027e91211ad3f30afd883ccbb",
+        "page/index.html": "48ceba7331ace387e20c3ff3445ea82a69ce09f40c1316a2d1c819428ebc2545",
         "service.js": "9ec8b88db4b510e9de7181f0a8b88e3aca73889e9d2c92bd94c6812753becf5a",
         "src/index.html": "a97da7e3f223e4830404f92b5184cc647777cf4934acd13a960cecddd980e560",
         "tuner.js": "8c22501e09f98da5269c2fd0451f5d769931282d058094324dd8e5e340dfbd40"
