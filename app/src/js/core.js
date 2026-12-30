@@ -1,6 +1,6 @@
 var API = 'http://127.0.0.1:8765',
   CACHE_KEY = 'cytv.cache.v7',
-  VERSION = '1.5.30';
+  VERSION = '1.5.31';
 var DEFAULTS = {
   dock: ['netflix', 'youtube.leanback.v4', 'amazon', 'com.disney.disneyplus-prod'],
   topbar: [
