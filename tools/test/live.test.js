@@ -293,6 +293,18 @@ run(async () => {
         bad.every(x => x.error === 'bad request'),
         'guide, ' + label + ': a range that is empty, longer than three days or half given is refused'
       );
+      const chNow = (await lcall('/api/live/channels')).channels,
+        seek = async w => (await lcall('/api/live/search?q=' + encodeURIComponent(w))).items,
+        hit = await seek('wiadomości'),
+        later = await seek('POG');
+      ok(
+        hit.length === 1 && chNow.find(c => c[0] === hit[0][0])[1] === 'TVP 1' && hit[0][1] === nowP[0] && hit[0][3] === 'Wiadomosci',
+        'guide, ' + label + ': the search finds a programme that is on, with its channel, without case or accents'
+      );
+      ok(
+        later.length === 1 && later[0][1] === nextP[0] && !(await seek('nothing like it')).length && !(await seek(' ')).length,
+        'guide, ' + label + ': and one that is on later; nothing for other words or none'
+      );
     }
     {
       // text cut between two chunks, entities, a description with a line break, a programme without content, a channel on its own
@@ -553,6 +565,7 @@ run(async () => {
           'OUT',
           'var CT = { t: 0 }, o = { exit: function () { OUT.push("exit"); } };' +
             'function closeList() { OUT.push("close"); } function goCats() { OUT.push("cats"); } function goMenu() { OUT.push("menu"); }' +
+            'function leaveSearch() { OUT.push("found"); }' +
             'function isLib() { return L.m === "movie" || L.m === "series"; }' +
             'function libBack() { if (!isLib() || LB[L.m].stack.length < 3) return false; OUT.push("up"); return true; }' +
             src.slice(from, to) +
@@ -566,6 +579,10 @@ run(async () => {
       ok(
         ['c', 'g', 'm'].every(w => back(w) === 'close'),
         'Live TV guide: one Back closes it from the channels, the categories and the menu'
+      );
+      ok(
+        back('c', '', 'search') === 'found' && back('g', '', 'search') === 'found' && back('g', 'tuner', 'search') === 'found',
+        'Live TV search: one Back leaves it, from the results and from the kinds'
       );
       ok(
         ['c', 'g', 'm'].every(w => back(w, 'tuner') === 'exit'),
@@ -770,7 +787,9 @@ run(async () => {
       pcode =
         src.slice(cat, src.indexOf('\n  }\n', src.indexOf('function passes(', cat)) + 4) +
         '\n' +
-        src.slice(fat, src.indexOf('\n  }\n', fat) + 4);
+        src.slice(fat, src.indexOf('\n  }\n', fat) + 4) +
+        '\n' +
+        src.slice(src.indexOf('  function findChannels('), src.indexOf('\n  }\n', src.indexOf('  function findChannels(')) + 4);
     let made = 0;
     const IntlStub = {
       DisplayNames: function () {
@@ -784,7 +803,7 @@ run(async () => {
       'LOC',
       'var F = {}, Q = "";\n' +
         pcode +
-        '\nreturn function (q, l) { Q = fold(q); return l.filter(passes).map(function (c) { return c.num; }).join(","); };'
+        '\nreturn function (q, l, k) { return findChannels(l, fold(q))[k || "live"].map(function (c) { return c.num; }).join(","); };'
     )({ Intl: IntlStub }, IntlStub, 'nl');
     const chl = [
       { num: 1, name: 'NPO 1', cc: 'NL', lang: 'Dutch', cats: ['General'] },
@@ -797,8 +816,19 @@ run(async () => {
         find('belgie', chl) === '2' &&
         find('nederland', chl) === '1,3' &&
         find('sport', chl) === '3' &&
-        find('', chl) === '1,2,3,4',
-      'Live TV search: by name, country, language and category, without accents'
+        find('1 npo', chl) === '1' &&
+        find('xyz', chl) === '',
+      'Live TV search: by name, country, language and category, every word, without accents'
+    );
+    const rk = [
+      { num: 1, name: 'Cinema', cc: '', lang: '', cats: ['Sport'] },
+      { num: 2, name: 'Extra Sport', cc: '', lang: '', cats: [] },
+      { num: 3, name: 'Sport FM', cc: '', lang: '', cats: [], fl: 8 },
+      { num: 4, name: 'Sport 1', cc: '', lang: '', cats: [] },
+    ];
+    ok(
+      find('sport', rk) === '4,2,1' && find('sport', rk, 'radio') === '3',
+      'Live TV search: names that start with the word first, then names that have it, then categories; stations apart'
     );
     ok(made === 3, 'Live TV search: a country name is looked up once, not for every channel at every letter (' + made + ')');
     // audio and subtitle tracks are named by their language; container handler names say nothing. The names come from Intl.DisplayNames,
@@ -952,6 +982,12 @@ run(async () => {
         const a = u.searchParams.get('action');
         hits.api.push(a + (u.searchParams.get('category_id') ? ':' + u.searchParams.get('category_id') : ''));
         r.setHeader('content-type', 'application/json');
+        if (J.raw && !u.searchParams.get('category_id') && /streams|series/.test(a)) {
+          // in small pieces, so that texts, escapes and letters of two bytes are cut anywhere
+          const b = Buffer.from(J.raw);
+          for (let i = 0; i < b.length; i += 7) r.write(b.slice(i, i + 7));
+          return r.end();
+        }
         return r.end(JSON.stringify(J[a] || []));
       }
       r.writeHead(404);
@@ -1054,6 +1090,32 @@ run(async () => {
         (await ask('/api/live/lib/search?kind=series&q=show')).j.items[0][0] === '5' &&
         (await ask('/api/live/lib/search?kind=movie&q=')).j.items.length === 0,
       'search: nothing for other words or an empty search; series too'
+    );
+    // the whole list is read an entry at a time while it arrives (xtEach): pieces cut anywhere, objects, empty, broken
+    const filmRow = (n, name) => ({ name, stream_id: n, category_id: '1', info: { a: [{}] } }),
+      odd = [filmRow(1, 'Odd "a" }] \\'), filmRow(2, 'Odd é {[ \u20ac'), null, 5, 'x', { name: 'Odd, no id' }, filmRow(3, 'Odd \\"')],
+      readRaw = async raw => {
+        J.raw = raw;
+        try {
+          return (
+            await live.xtEach(live.xtreamOf(xurl), 'get_vod_streams', s => (s && s.name && s.stream_id !== undefined ? s.name : null))
+          ).join('|');
+        } catch (e) {
+          return 'ERR';
+        }
+      },
+      want = 'Odd "a" }] \\|Odd é {[ \u20ac|Odd \\"',
+      broken = [];
+    if ((await readRaw(JSON.stringify(odd))) !== want) broken.push('pieces');
+    if ((await readRaw(JSON.stringify(Object.assign({}, odd), null, 1))) !== want) broken.push('object');
+    if ((await readRaw('[]')) !== '' || (await readRaw('null')) !== '') broken.push('empty');
+    for (const raw of ['<html>{}</html>', JSON.stringify(odd).slice(0, -9), '[{"name":}]'])
+      if ((await readRaw(raw)) !== 'ERR') broken.push(raw.slice(0, 12));
+    delete J.raw;
+    ok(
+      !broken.length,
+      'a huge list is read an entry at a time while it arrives, whatever the pieces or the shape' +
+        (broken.length ? ': ' + broken.join(', ') : '')
     );
     // Replay: a channel the server keeps (tv_archive) says how many days; its past programmes, newest first; the address of one
     ok(
