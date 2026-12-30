@@ -389,6 +389,13 @@ For your own add-ons make a [repository](addon-repos.md) instead; this is for ad
 
 1. Put it in `addons/catalog/<id>/` with an `addon.json`.
 2. `node tools/addon-index.js`, and commit the new `addons/index.json`.
+
+`addons/index.json` lists the SHA-256 of every file of every catalog add-on, including the **built pages** (`phoneremote`, `tuner`)
+and the copied Crypto card of `markets`. A translation change rebuilds those pages, so the index changes with it:
+`node tools/build-pages.js` writes the index again when it rewrites a catalog page and says so (`wrote addons/index.json`), and
+`node tools/build-pages.js --check` (so `sh tools/check.sh`) fails with `addons/index.json does not match addons/catalog (run: node
+tools/addon-index.js)` when it is out of date. Commit the index with the pages. A TV that installs from the official catalog refuses a
+page whose checksum is not the index's.
 3. Once merged, it is offered in the manager (the catalog is read from the repository's `main` branch, or the branch named in
    `/media/developer/cleanyourtv/source`).
 

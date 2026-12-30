@@ -240,6 +240,35 @@ run(async () => {
     require('../addon-index').build() === JSON.stringify(idx, null, 2) + '\n',
     'addons/index.json matches addons/catalog (run node tools/addon-index.js)'
   );
+  // a catalog page that changes (a translation rebuilds it) makes the index stale: tools/build-pages.js says so and names the command
+  const bp = require('../build-pages'),
+    ai = require('../addon-index');
+  ok(bp.indexProblem() === '', 'build-pages: addons/index.json is current on a clean tree');
+  const stale = path.join(tmp, 'staleidx');
+  fs.mkdirSync(stale); // no recursive mkdir: Node 8.12 does not have it
+  fs.mkdirSync(path.join(stale, 'catalog'));
+  fs.mkdirSync(path.join(stale, 'catalog', 'demo'));
+  const demoFile = path.join(stale, 'catalog', 'demo', 'page.html');
+  fs.writeFileSync(
+    path.join(stale, 'catalog', 'demo', 'addon.json'),
+    JSON.stringify({ id: 'demo', name: 'Demo', version: '1.0.0', kind: 'service' })
+  );
+  fs.writeFileSync(demoFile, '<p>hallo</p>');
+  ok(
+    /index\.json/.test(bp.indexProblem(stale)) && /node tools\/addon-index\.js/.test(bp.indexProblem(stale)),
+    'build-pages: a catalog with no index is reported with the command to run'
+  );
+  fs.writeFileSync(path.join(stale, 'index.json'), ai.build(stale));
+  ok(bp.indexProblem(stale) === '', 'build-pages: a current index is not reported');
+  fs.writeFileSync(demoFile, '<p>hallo wereld</p>'); // the page changed, as a translation does
+  const problem = bp.indexProblem(stale);
+  ok(
+    /does not match/.test(problem) && /run: node tools\/addon-index\.js/.test(problem),
+    'build-pages: a changed catalog page is reported, naming the command: ' + problem
+  );
+  fs.writeFileSync(path.join(stale, 'index.json'), ai.build(stale));
+  ok(bp.indexProblem(stale) === '', 'build-pages: the index is current again after node tools/addon-index.js');
+
   ok(
     req('addons').cleanIndex(idx).length === idx.addons.length && idx.addons.length >= 1,
     'every catalog entry is clean: id, version and a hash per file'
