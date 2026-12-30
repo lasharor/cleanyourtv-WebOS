@@ -513,6 +513,74 @@ run(async () => {
         order(['a', 'b'], 5).join('') === 'ab',
       'Live TV player: the try that worked last time comes first, and none is lost'
     );
+    // the way that worked is kept for a day, and only for the channel's first stream: one failure does not leave a channel on a lower quality
+    {
+      const cut = name => {
+        const b = src.indexOf('  function ' + name + '(');
+        return src.slice(b, src.indexOf('\n  }\n', b) + 4);
+      };
+      const kept = new Function('return ' + cut('tryKept'))();
+      const day = 86400000;
+      ok(
+        kept([1, 1000], 1000) === 1 && kept([1, 1000], 999 + day) === 1 && kept([1, 1000], 1000 + day) === 0,
+        'Live TV player: the way a channel was opened is kept for a day'
+      );
+      ok(kept(undefined, 5) === 0 && kept([1, 1000], 500) === 0, 'Live TV player: nothing kept, or a clock set back: the usual order');
+      const keep = (si, vi, old) =>
+        new Function(
+          'si',
+          'vi',
+          'TRIES',
+          'localStorage',
+          "var cur = 4, started = true, streams = [{ url: 'hd' }, { url: 'sd' }];" +
+            "var variantsFor = function (u) { return [{ src: u, type: '' }, { src: u, type: 'hls' }]; }, variants = variantsFor(streams[si].url);" +
+            cut('tryKept') +
+            cut('keepTry') +
+            "keepTry({ num: 4, key: 'k' }); return TRIES.k;"
+        )(si, vi, old ? { k: old } : {}, { setItem() {} });
+      ok(keep(0, 1)[0] === 1 && keep(0, 0, [1, Date.now()]) === undefined, 'Live TV player: another way is kept, the usual one clears it');
+      ok(keep(1, 0) === undefined && keep(1, 1) === undefined, 'Live TV player: another stream of the channel (SD for HD) is never kept');
+    }
+    // Back leaves the guide from the channels, the categories and the menu; Movies and Series go up a level first
+    {
+      const from = src.indexOf('  function leaveGuide('),
+        to = src.indexOf('  /* the tab the guide opens on');
+      const back = (where, addon, media, depth) =>
+        new Function(
+          'L',
+          'ADDON',
+          'LB',
+          'OUT',
+          'var CT = { t: 0 }, o = { exit: function () { OUT.push("exit"); } };' +
+            'function closeList() { OUT.push("close"); } function goCats() { OUT.push("cats"); } function goMenu() { OUT.push("menu"); }' +
+            'function isLib() { return L.m === "movie" || L.m === "series"; }' +
+            'function libBack() { if (!isLib() || LB[L.m].stack.length < 3) return false; OUT.push("up"); return true; }' +
+            src.slice(from, to) +
+            'if (L.col === "c") contentBack(); else catKey(461); return OUT.join();'
+        )(
+          { col: where, m: media || 'live' },
+          addon || 'iptv',
+          { movie: { stack: Array(depth || 1) }, series: { stack: Array(depth || 1) } },
+          []
+        );
+      ok(
+        ['c', 'g', 'm'].every(w => back(w) === 'close'),
+        'Live TV guide: one Back closes it from the channels, the categories and the menu'
+      );
+      ok(
+        ['c', 'g', 'm'].every(w => back(w, 'tuner') === 'exit'),
+        'TV guide of the tuner: one Back leaves it'
+      );
+      ok(
+        back('c', '', 'series', 3) === 'up' && back('c', '', 'movie', 2) === 'cats' && back('g', '', 'movie', 2) === 'close',
+        'Live TV guide: in Movies and Series Back goes up a level, and closes the guide from the categories'
+      );
+      ok(
+        /id="lv-okeys"/.test(fs.readFileSync(path.join(root, 'helper', 'addons-bundled', 'iptv', 'src', 'html', 'body.html'), 'utf8')) &&
+          /\$\('lv-okeys'\), playKeys\(c\)/.test(src),
+        'Live TV banner: the colour keys are shown while watching'
+      );
+    }
     // picking the channel that is already on only shows its banner: the stream is not loaded again
     {
       const wf = src.indexOf('  function watch('),

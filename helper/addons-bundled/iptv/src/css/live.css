@@ -123,6 +123,11 @@
   margin-top: 28px;
   color: var(--acc);
 }
+#lv-okeys {
+  width: 100%;
+  margin-top: 22px;
+  justify-content: flex-end;
+}
 #lv-osd.tl .pbar,
 #lv-osd.nobar .pbar,
 #lv-osd .desc,
@@ -552,6 +557,9 @@ svg.st {
 }
 .keys .ky {
   border-color: #f5d90a;
+}
+.keys .kb {
+  border-color: #3e63dd;
 }
 #lv-gkeys {
   position: absolute;

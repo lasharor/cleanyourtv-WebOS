@@ -135,13 +135,17 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (in the time grid, a past programme with Replay plays again) |
 | Guide | Open the [time grid](#the-time-grid) | Close the guide |
 | Green | Add / remove favourite | Add / remove favourite |
-| Yellow | Player menu (the rows that apply, in this order: favourite, previous channel, TV guide (the time grid), audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics, close) | Options: favourite, Replay, filters |
+| Yellow | Player menu (the rows that apply, in this order: favourite, previous channel, TV guide (the time grid), audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics) | Options: favourite, Replay, filters |
 | Blue | Statistics | Replay of the channel, when its server keeps one |
 | Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
-| Back | Return to the launcher | Clear filters and search, bring the time grid back to now, then one level up: the categories, the menu, and out of the guide |
+| Back | Return to the launcher | Clear filters and search, then close the guide (in Movies and Series: one level up, and from the categories out of the guide) |
 
-The colour keys that do something are shown at the bottom of the channel list, each with its coloured frame.
+The colour keys that do something are shown at the bottom of the channel list and in the banner while watching, each with its coloured frame.
 On **Movies** and **Series** only Red does something.
+
+On Home, the row of pages at the bottom (Home, Live TV, ...) can also be reached without the colour keys: press Down from the last row of
+tiles, move with Left and Right, and OK turns to that page; Up or Back returns to the tiles (a row at the top of the screen is left with Down).
+The Magic Remote pointer highlights a page it hovers over and turns to it on a click.
 
 **Themes.** The banner, the guide and the menus follow the launcher's theme: its colours, accent, focus ring, typeface, corners and
 speed (see [Themes](themes.md)).
@@ -161,11 +165,11 @@ cannot be chosen.
 
 ### Finding your way in the guide
 
-The guide has three levels, from left to right. **Left** or **Back** goes up one, **Right** or **OK** goes into what is selected:
+The guide has three levels, from left to right. **Left** goes up one, **Right** or **OK** goes into what is selected. **Back** closes the guide
+from any of them; only inside a category of Movies or Series it goes up a level first:
 
 1. **The menu**: **Live TV** (the list of channels), **TV guide** (the [time grid](#the-time-grid)), **Movies**, **Series** and **Radio**
-   (those you have, see [Films, series and radio](#films-series-and-radio-xtream-codes)), **Search** and **Manage your content**. Back
-   here closes the guide.
+   (those you have, see [Films, series and radio](#films-series-and-radio-xtream-codes)), **Search** and **Manage your content**.
 2. **The categories**. For Live TV: **Favourites** and **Recent** (when there are any), **All channels**, then the categories of your
    playlist with their number of channels. Radio has the same with only stations, and radio stations are left out of Live TV. Movies and
    Series have the provider's categories, with **Continue watching** on top when something was left half-way. What is in the category
@@ -197,11 +201,11 @@ Up and Down show a complete banner at once.
 **TV guide** in the menu, the Guide key and **TV guide** in the player menu (Yellow while watching) open a grid with the channels down and
 the hours across. The channel that plays goes on in the corner.
 
-- **Up / Down** change the channel at the same hour, **Left / Right** go to the previous or next programme and scroll the hours. A red
-  line marks now. The top shows the title, the time and the description of the selected programme.
+- **Up / Down** change the channel at the same hour, **Left / Right** go to the previous or next programme and scroll the hours. A line in
+  the theme's accent colour marks now. The top shows the title, the time and the description of the selected programme.
 - **OK** plays the channel. On a past programme of a channel with [Replay](#films-series-and-radio-xtream-codes) it plays that
   programme, and **Back** returns to the grid.
-- **Back** goes to now first when you have scrolled away from it, then to the categories (Left and Right move through the hours here).
+- **Back** closes the guide. Left and Right move through the hours here; a click on the title at the top goes to the categories.
 
 The grid shows what the TV keeps of the XMLTV guide: up to 36 hours ahead, and what was on from an hour before the guide was last read.
 Older programmes are in the channel's **Replay** list (Blue). Radio, Movies, Series and a Replay list are always lists.
@@ -239,8 +243,8 @@ The Magic Remote's pointer works on every Live TV screen, with the same actions 
 - The TV's own player plays **HLS** (`.m3u8`).
 - Stepping through channels with Up/Down starts the new channel only when the keys have paused for 180 ms. Channels you skip
   are never requested from your provider, which matters for accounts that allow one connection.
-- A channel that only played with a later try (another way to open its address, or another of its streams) starts with that one the next
-  time, instead of waiting for the first tries to fail again. The TV remembers this per channel, without the address.
+- A channel whose address only played when it was opened another way starts that way for a day, instead of waiting for the first try to
+  fail again. The TV remembers this per channel, without the address. It always starts with the channel's first stream, also when another one played last.
 - The player uses one video element for the whole session instead of creating one per channel.
 - The guide (XMLTV) is refreshed every six hours (and checked shortly after the service starts), and keeps 36 hours.
 - The guide address can be an `.xml` or `.xml.gz` file. When the field is empty, the address in the playlist (`url-tvg` or

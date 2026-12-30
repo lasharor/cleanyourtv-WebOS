@@ -41,7 +41,7 @@ var LIVE = (function () {
     searching = false,
     stats = false;
   /* the guide has three levels, from left to right: the menu, the categories of a kind of media (m: 'live', 'movie', 'series', 'radio') and
-     what is in a category. col is where the remote is: 'm', 'g' (categories) or 'c' (the content); Left and Back go up one. CT: i the row in
+     what is in a category. col is where the remote is: 'm', 'g' (categories) or 'c' (the content); Left goes up one, Back leaves the guide. CT: i the row in
      the categories, mi the row in the menu, n the channels per category, last the category each kind was left at */
   var CT = { i: 0, mi: 0, t: 0, n: null, last: {} };
   var L = { open: false, g: 0, m: 'live', col: 'c', ci: 0, list: [] },
@@ -128,13 +128,17 @@ var LIVE = (function () {
     v.push({ src: url, type: 'application/x-mpegURL' });
     return v;
   }
-  /* A try that does not start costs up to START_MS. The stream and the try a channel played with last time are kept (by its key, no address)
-     when they are not the first ones, and come first the next time. */
+  /* A try that does not start costs up to START_MS. The way the channel's first stream was opened last time is kept (by its key, no
+     address: [the try, when]) when it is not the first one, and comes first the next time. After a day the usual order is tried again,
+     so one bad moment does not last. Another stream of the channel is never kept: it can be a lower quality. */
   var TRIES = {},
     tried = 0; /* streams of the channel that failed since it was chosen */
   try {
     TRIES = JSON.parse(localStorage.getItem('live.tries')) || {};
   } catch (e) {}
+  function tryKept(k, now) {
+    return k && k[0] > 0 && now >= k[1] && now - k[1] < 86400000 ? k[0] : 0;
+  }
   function tryOrder(list, first) {
     return first > 0 && first < list.length ? [list[first]].concat(list.slice(0, first), list.slice(first + 1)) : list;
   }
@@ -144,20 +148,20 @@ var LIVE = (function () {
     vi = 0;
   }
   function keepTry(c) {
-    if (!c || !c.key || c.num !== cur || !started || !variants[vi]) return;
+    if (!c || !c.key || c.num !== cur || !started || si || !variants[vi]) return;
     var d = variants[vi],
       n = 0,
       old = TRIES[c.key];
     variantsFor(streams[si].url).forEach(function (x, i) {
       if (x.src === d.src && x.type === d.type) n = i;
     });
-    if (!si && !n) {
+    if (!n) {
       if (!old) return;
       delete TRIES[c.key];
     } else {
-      if (old && old[0] === si && old[1] === n) return;
+      if (tryKept(old, Date.now()) === n) return;
       delete TRIES[c.key]; /* written again at the end: the oldest goes first */
-      TRIES[c.key] = [si, n];
+      TRIES[c.key] = [n, Date.now()];
       var ks = Object.keys(TRIES);
       if (ks.length > 200) delete TRIES[ks[0]];
     }
@@ -500,9 +504,7 @@ var LIVE = (function () {
     reloads = 0;
     tried = 0;
     failed = false;
-    var kept = (c.key && TRIES[c.key]) || [0, 0];
-    if (kept[0] < streams.length) setStream(kept[0], kept[1]);
-    else setStream(0);
+    setStream(0, c.key ? tryKept(TRIES[c.key], Date.now()) : 0);
     layer('lv-msg', false);
     clearTimeout(beginT);
     clearTimeout(spinT);
@@ -660,6 +662,16 @@ var LIVE = (function () {
     }
     return null;
   }
+  /* the colour keys that do something while watching */
+  function playKeys(c) {
+    var tracks = audioList().length > 1 || textList().length > 0;
+    return keysHtml(
+      (c.key ? [['kg', t('Favourite')]] : []).concat([
+        ['ky', tracks ? t('Menu: audio, subtitles') : t('Menu')],
+        ['kb', t('Statistics')],
+      ])
+    );
+  }
   /* the banner: what is on and how long it takes; the programmes around it after Left or Right */
   function fillOsd() {
     var c = byNum[cur];
@@ -672,6 +684,7 @@ var LIVE = (function () {
     cl.toggle('vod', c.num === -1);
     $('lv-oclock').textContent = new Date().toLocaleTimeString(LOC, clockOpts());
     setLogo(c.logo);
+    setHtml($('lv-okeys'), playKeys(c));
     if (c.num === -1) {
       fillVodOsd(c);
       return;
@@ -1018,7 +1031,18 @@ var LIVE = (function () {
       h = '<div class="empty">' + lesc(top && !top.rows ? t('Loading...') : top && top.err ? t(top.err) : t('Nothing here.')) + '</div>';
     setHtml($('lv-cats'), h);
   }
-  /* the keys on the menu and in the panel; false: not one of theirs */
+  function leaveGuide() {
+    clearTimeout(CT.t);
+    if (ADDON !== 'iptv') o.exit(); /* the TV guide of the tuner has no player under it: the launcher goes back to the TV */
+    else closeList();
+  }
+  /* Back in the content, with no search, filter or Replay to clear: from a season, a series or a category of Movies and Series one level
+     up, from the channels and the time grid out of the guide */
+  function contentBack() {
+    if (libBack()) return;
+    if (isLib() && LB[L.m] && LB[L.m].stack.length > 1) goCats();
+    else leaveGuide();
+  }
   /* the keys in the menu and in the categories; false: not one of theirs */
   function catKey(k) {
     var menu = L.col === 'm',
@@ -1032,10 +1056,10 @@ var LIVE = (function () {
     } else if (k === 13 || k === 39) {
       if (menu) menuPick();
       else catOpen(true);
-    } else if (k === 461 || k === 27 || k === 8 || (k === 37 && !menu)) {
-      if (!menu) goMenu();
-      else if (ADDON !== 'iptv') o.exit(); /* the TV guide of the tuner has no player under it: the launcher goes back to the TV */
-      else closeList();
+    } else if (k === 461 || k === 27 || k === 8) {
+      leaveGuide();
+    } else if (k === 37 && !menu) {
+      goMenu();
     } else if (k === 403) {
       clearTimeout(CT.t);
       L.col = 'c';
@@ -1221,7 +1245,7 @@ var LIVE = (function () {
                   ? [
                       ['kg', t('Favourite')],
                       ['ky', t('Options')],
-                    ]
+                    ].concat(hasReplay(L.list[L.ci]) ? [['kb', t('Replay')]] : [])
                   : []
               )
             )
@@ -3484,13 +3508,7 @@ var LIVE = (function () {
           closeReplay();
           return;
         }
-        if (libBack()) return;
-        if (gridOn() && gridAway()) {
-          gridNow();
-          drawList();
-          return;
-        }
-        goCats();
+        contentBack();
         return;
       } else if (k >= 48 && k <= 57) {
         closeList();
