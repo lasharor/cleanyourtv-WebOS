@@ -1,0 +1,155 @@
+{
+  "name": "Modern",
+  "author": "BKNadir",
+  "description": "Modern glass: a deep blue and violet mesh with translucent glass panes, a glass dock panel and cards on the side and above the dock.",
+  "extends": "classic",
+  "colors": {
+    "night": "#070a12",
+    "panel": "#141a26",
+    "ink": "#f2f6ff",
+    "accent": "#f2f6ff",
+    "focus": "#ffffff",
+    "pill": "#ffffff"
+  },
+  "surface": {
+    "pillAlpha": 0.14,
+    "pillRing": 0.28,
+    "pillRadius": 32,
+    "menuAlpha": 0.86,
+    "rowRadius": 26
+  },
+  "type": {
+    "font": "default",
+    "scale": 1
+  },
+  "clock": {
+    "show": true,
+    "date": true,
+    "greeting": false,
+    "layout": "stack",
+    "anchor": "top",
+    "align": "left",
+    "x": 96,
+    "y": 54,
+    "scale": 1.5,
+    "dateScale": 1,
+    "style": "text"
+  },
+  "bar": {
+    "show": true,
+    "style": "pill",
+    "labels": "auto",
+    "anchor": "top",
+    "align": "right",
+    "x": 96,
+    "y": 54,
+    "size": 58,
+    "gap": 14
+  },
+  "strip": {
+    "show": true,
+    "style": "pills",
+    "labels": "current",
+    "colors": "colour",
+    "anchor": "bottom",
+    "align": "center",
+    "y": 14,
+    "size": 0.92
+  },
+  "shelf": {
+    "show": false
+  },
+  "dock": {
+    "anchor": "bottom",
+    "align": "center",
+    "y": 68,
+    "count": 6,
+    "w": 236,
+    "h": 142,
+    "gap": 28,
+    "radius": 34,
+    "panel": 0.16,
+    "tileAlpha": 1,
+    "tileFrost": 0.22,
+    "lift": 10,
+    "focusScale": 1.06,
+    "iconScale": 1,
+    "panelPad": 28,
+    "tileFrostColor": "#ffffff"
+  },
+  "grid": {
+    "mode": "push",
+    "dockUp": 230,
+    "align": "center",
+    "cols": 8,
+    "tileH": 150,
+    "gapX": 26,
+    "gapY": 28,
+    "radius": 30,
+    "x": 96,
+    "width": 1728,
+    "clipTop": 210,
+    "focusScale": 1.1,
+    "overlayDim": 0.55,
+    "iconScale": 1
+  },
+  "tile": {
+    "gloss": 0.6,
+    "border": 0.3,
+    "ringWidth": 4,
+    "ringOffset": 7,
+    "iconScale": 1
+  },
+  "effects": {
+    "glow": 0.45,
+    "focusIcon": false,
+    "glowColor": "accent",
+    "speed": 1,
+    "wallpaper": "modern.jpg",
+    "wallpaperDim": 0.15,
+    "scenes": "off"
+  },
+  "cards": {
+    "style": "flat"
+  },
+  "slots": [
+    {
+      "id": "greeting",
+      "anchor": "top",
+      "align": "left",
+      "x": 102,
+      "y": 214,
+      "w": 800,
+      "h": 30,
+      "grid": "keep"
+    },
+    {
+      "id": "clock-side",
+      "anchor": "top",
+      "align": "left",
+      "x": 560,
+      "y": 60,
+      "w": 420,
+      "h": 140,
+      "grid": "keep"
+    },
+    {
+      "id": "side",
+      "anchor": "top",
+      "align": "right",
+      "x": 96,
+      "y": 150,
+      "w": 520,
+      "h": 460
+    },
+    {
+      "id": "row",
+      "anchor": "bottom",
+      "align": "center",
+      "x": 0,
+      "y": 290,
+      "w": 1200,
+      "h": 250
+    }
+  ]
+}

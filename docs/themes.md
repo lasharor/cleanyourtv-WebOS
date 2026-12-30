@@ -28,6 +28,7 @@ folder of the GitHub repository (the `main` branch):
 | Theme | What it is |
 |---|---|
 | Classic | The original look: near-black, white focus, ten columns. The default. |
+| Modern | Modern glass: a deep blue and violet mesh with translucent glass panes, a glass dock panel at the bottom, card places (greeting, beside the clock, right column, above the dock) and a white focus. |
 | Midnight | Deep blue with a wallpaper and a blue focus. |
 | OLED black | Pure black and no ambient glow, so unlit pixels stay off. |
 | Warm | Brown and amber, with the glow in the accent colour and a wallpaper. |
