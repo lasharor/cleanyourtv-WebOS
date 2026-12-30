@@ -82,6 +82,7 @@ let manage = (o => {
     startFav: !!o.startFav,
     clean: !!o.clean,
     favNum: !!o.favNum,
+    backTwice: !!o.backTwice,
   };
   m.order = Array.isArray(o.order) ? o.order.filter(x => typeof x === 'string').slice(0, 5000) : [];
   // the parental PIN (salted hash) and the categories it locks
@@ -1557,6 +1558,7 @@ async function manageData() {
     startFav: manage.startFav,
     clean: manage.clean,
     favNum: manage.favNum,
+    backTwice: manage.backTwice,
     titles: pl.channels.filter(c => isTitle(c.name)).map(c => c.name), // what clean leaves out
     // the favourites that show, in their order: [key, name, logo, radio]
     favs: state.fav.filter(k => byKey[k]).map(k => [k, byKey[k].name, byKey[k].logo || '', !!(byKey[k].fl & FL_RADIO)]),
@@ -1599,6 +1601,7 @@ function manageSet(o) {
   if (typeof o.startFav === 'boolean') manage.startFav = o.startFav;
   else if (typeof o.clean === 'boolean') manage.clean = o.clean;
   else if (typeof o.favNum === 'boolean') manage.favNum = o.favNum;
+  else if (typeof o.backTwice === 'boolean') manage.backTwice = o.backTwice;
   else if (strs(o.favOrder)) orderFavs(o.favOrder);
   else if (typeof o.pin === 'string') {
     // the count of wrong tries belongs to a PIN: it starts again when there was none (a count left from before must not lock the next one)
@@ -1740,6 +1743,7 @@ async function handle(req, res, u, body) {
             rev: manage.rev,
             startFav: manage.startFav,
             favNum: manage.favNum,
+            backTwice: manage.backTwice,
             locks: locksOf(),
             groups: shown.groups,
             channels: shown.channels.map(c => [
@@ -1870,6 +1874,7 @@ async function handle(req, res, u, body) {
       rev: manage.rev + 1,
       hideCh: [],
       startFav: false,
+      backTwice: false,
       order: [],
       pin: null,
       live: { hide: [], known: [], autoHideNew: false, lock: [] },

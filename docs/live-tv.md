@@ -56,6 +56,7 @@ computer instead of the remote:
 - **Options**: leave out the channels that are only a title between the others (`=== SPORT ===`; the page lists which ones), give only the
   favourites a number, open the guide on **Favourites**, and let new categories of the provider start hidden. A category the page has not
   shown before is marked **New**.
+- **Back twice to leave Live TV**: Back while watching opens the guide; a second Back right after leaves Live TV (the Home key leaves at once). Off by default: one Back goes back to the launcher.
 - **Numbers only for favourites**: the favourites are 1, 2, 3… in their order, the digits of the remote go to them, and no other channel
   shows a number. A new favourite gets the last number. Radio stations count on their own: the digits go to them while one plays.
 - The TV leaves hidden categories and channels out everywhere: the tabs, **All channels**, Up/Down and the channel numbers (which
@@ -150,7 +151,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Yellow | Options (the rows that apply, in this order: audio language, subtitles, quality, favourite, sleep timer, previous channel, TV guide (the time grid), manage channels and VOD, statistics; for a film only the first ones, up to the sleep timer) | Options: favourite, Replay, filters (films and series: start from the beginning, favourite, all episodes, remove from Continue watching) |
 | Blue | Statistics | Replay of the channel, when its server keeps one; a film or series: remove it from Continue watching |
 | Red | | [Search](#search) everything (the TV's keyboard) |
-| Back | Return to the launcher | Leave the search or clear filters, then close the guide (in Movies and Series: one level up, and from the categories out of the guide) |
+| Back | Return to the launcher (with **Back twice** on in Options: open the guide; twice in a row returns to the launcher, the Home key does it at once) | Leave the search or clear filters, then close the guide (in Movies and Series: one level up, and from the categories out of the guide) |
 
 The colour keys that do something are shown at the bottom of the channel list and of the time grid, above the posters of films and series,
 and in the banner while watching, each with its coloured frame.

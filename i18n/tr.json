@@ -917,5 +917,7 @@
  "Start from the beginning": "Baştan başlat",
  "All episodes": "Tüm bölümler",
  "Remove from Continue watching": "İzlemeye devam et listesinden kaldır",
- "Removed from Continue watching": "İzlemeye devam et listesinden kaldırıldı"
+ "Removed from Continue watching": "İzlemeye devam et listesinden kaldırıldı",
+ "Press Back again to leave": "Çıkmak için Geri tuşuna tekrar basın",
+ "Back twice to leave Live TV: the first Back opens the guide": "Live TV'den çıkmak için iki kez Geri: ilk Geri rehberi açar"
 }

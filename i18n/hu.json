@@ -918,5 +918,7 @@
   "Start from the beginning": "Lejátszás elölről",
   "All episodes": "Minden epizód",
   "Remove from Continue watching": "Eltávolítás innen: Nézés folytatása",
-  "Removed from Continue watching": "Eltávolítva innen: Nézés folytatása"
+  "Removed from Continue watching": "Eltávolítva innen: Nézés folytatása",
+  "Press Back again to leave": "A kilépéshez nyomja meg újra a Vissza gombot",
+  "Back twice to leave Live TV: the first Back opens the guide": "Kétszer Vissza a Live TV elhagyásához: az első Vissza megnyitja a műsort"
 }

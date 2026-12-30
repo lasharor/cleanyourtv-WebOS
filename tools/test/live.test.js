@@ -1788,6 +1788,21 @@ run(async () => {
       (await favsNow()).join() === [fmOne, laune].join() && (await ask('/api/live/state', 'POST', { op: 'order' })).code === 400,
       'favourites: the TV changes the order too, one it does not name stays'
     );
+    await set({ backTwice: true });
+    ok(
+      (await ask('/api/live/channels')).j.backTwice === true &&
+        (await H('GET', base + '/m/data', null, C)).json().backTwice === true &&
+        live.manageSet({ backTwice: 'x' }) !== '' &&
+        (function (s) {
+          return (
+            /function backOut\(\)/.test(s) &&
+            /if \(ADDON !== 'iptv' \|\| !backTwice\)/.test(s) &&
+            /again = backTwice && Date\.now\(\) - backAt < 2200/.test(s)
+          );
+        })(fs.readFileSync(path.join(root, 'helper', 'addons-bundled', 'iptv', 'src', 'js', 'live.js'), 'utf8')),
+      'Back twice option: saved, sent to the TV page; off leaves at once, on opens the channels and a second Back leaves'
+    );
+    await set({ backTwice: false });
     await set({ favNum: true });
     await set({ fav: fmOne, on: false });
     await set({ fav: fmOne, on: true });
