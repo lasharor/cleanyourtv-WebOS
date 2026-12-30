@@ -1915,5 +1915,10 @@
   "Previous channel": "Canale precedente",
   "All stations": "Tutte le stazioni",
   "Choose a category.": "Scegli una categoria.",
-  "Programmes": "Programmi"
+  "Programmes": "Programmi",
+  "This is the order on the TV. Type a number or use the arrows to move a channel.": "Questo è l'ordine sulla TV. Digita un numero o usa le frecce per spostare un canale.",
+  "Leave out the channels that are only a title between the others": "Escludi i canali che sono solo un titolo tra gli altri",
+  "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Numeri solo per i preferiti: 1, 2, 3… nell'ordine della scheda Preferiti",
+  "No favourite has this number": "Nessun preferito ha questo numero",
+  "Up / Down: move. OK: done. Back: cancel.": "Su / Giù: sposta. OK: fatto. Indietro: annulla."
 }

@@ -1917,5 +1917,10 @@
  "Previous channel": "Föregående kanal",
  "All stations": "Alla stationer",
  "Choose a category.": "Välj en kategori.",
- "Programmes": "Program"
+ "Programmes": "Program",
+ "This is the order on the TV. Type a number or use the arrows to move a channel.": "Det här är ordningen på tv:n. Skriv ett nummer eller använd pilarna för att flytta en kanal.",
+ "Leave out the channels that are only a title between the others": "Utelämna kanaler som bara är en rubrik mellan de andra",
+ "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Nummer bara för favoriter: 1, 2, 3… i ordningen från fliken Favoriter",
+ "No favourite has this number": "Ingen favorit har det här numret",
+ "Up / Down: move. OK: done. Back: cancel.": "Upp / Ned: flytta. OK: klar. Bakåt: avbryt."
 }
