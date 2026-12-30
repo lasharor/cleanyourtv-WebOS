@@ -1916,5 +1916,11 @@
  "Save the PIN": "PIN speichern",
  "Remove the PIN": "PIN entfernen",
  "Lock": "Sperren",
- "Set a PIN under Options to lock categories.": "Lege unter Optionen eine PIN fest, um Kategorien zu sperren."
+ "Set a PIN under Options to lock categories.": "Lege unter Optionen eine PIN fest, um Kategorien zu sperren.",
+ "View": "Ansicht",
+ "List": "Liste",
+ "Category": "Kategorie",
+ "Previous channel": "Vorheriger Sender",
+ "All stations": "Alle Radiosender",
+ "Choose a category.": "Wähle eine Kategorie."
 }

@@ -884,5 +884,13 @@
  "Save the PIN": "Lưu mã PIN",
  "Remove the PIN": "Xóa mã PIN",
  "Lock": "Khóa",
- "Set a PIN under Options to lock categories.": "Đặt mã PIN trong Tùy chọn để khóa danh mục."
+ "Set a PIN under Options to lock categories.": "Đặt mã PIN trong Tùy chọn để khóa danh mục.",
+ "View": "Chế độ xem",
+ "List": "Danh sách",
+ "Category": "Danh mục",
+ "TV guide": "Lịch phát sóng",
+ "Previous channel": "Kênh trước",
+ "%d min left": "Còn %d phút",
+ "All stations": "Tất cả các đài",
+ "Choose a category.": "Chọn một danh mục."
 }

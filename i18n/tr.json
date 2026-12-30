@@ -902,5 +902,13 @@
  "Save the PIN": "PIN kodunu kaydet",
  "Remove the PIN": "PIN kodunu kaldır",
  "Lock": "Kilitle",
- "Set a PIN under Options to lock categories.": "Kategorileri kilitlemek için Seçenekler’de bir PIN ayarlayın."
+ "Set a PIN under Options to lock categories.": "Kategorileri kilitlemek için Seçenekler’de bir PIN ayarlayın.",
+ "View": "Görünüm",
+ "List": "Liste",
+ "Category": "Kategori",
+ "TV guide": "TV rehberi",
+ "Previous channel": "Önceki kanal",
+ "%d min left": "%d dk kaldı",
+ "All stations": "Tüm istasyonlar",
+ "Choose a category.": "Bir kategori seçin."
 }

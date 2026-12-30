@@ -272,6 +272,27 @@ run(async () => {
         'guide, ' + label + ': a channel without tvg-id is found by name; a programme on one line works'
       );
       ok(!g.epg.Other && !g.epg['Nobody watches this'], 'guide, ' + label + ': channels nobody lists are left out');
+      // the time grid asks for what is on between two moments
+      const t0 = Math.floor(Date.now() / 1000),
+        range = (a, b) => lcall('/api/live/epg?ids=TVP%201,nobody&from=' + a + '&to=' + b),
+        nowP = g.epg['TVP 1'].now,
+        nextP = g.epg['TVP 1'].next;
+      const both = await range(t0, nextP[0] + 1),
+        one = await range(t0, nextP[0]);
+      ok(
+        both['TVP 1'].list.map(x => x[2]).join() === [nowP[2], nextP[2]].join() && one['TVP 1'].list.length === 1 && !both.nobody,
+        'guide, ' + label + ': the programmes between two moments, the one that is on at the start included'
+      );
+      const bad = await Promise.all([
+        range(t0, t0),
+        range(t0, t0 + 73 * 3600),
+        range('x', t0),
+        lcall('/api/live/epg?ids=TVP%201&from=' + t0),
+      ]);
+      ok(
+        bad.every(x => x.error === 'bad request'),
+        'guide, ' + label + ': a range that is empty, longer than three days or half given is refused'
+      );
     }
     {
       // text cut between two chunks, entities, a description with a line break, a programme without content, a channel on its own
@@ -482,6 +503,254 @@ run(async () => {
         gfn('', gs, { cats: [] }, all) === 0,
       "Live TV guide: with no remembered tab, or one that no longer holds the channel, it opens on the channel's category"
     );
+    // the try a channel played with last time comes first, the others stay behind it
+    const oat = src.indexOf('  function tryOrder(');
+    const order = new Function('return ' + src.slice(oat, src.indexOf('\n  }\n', oat) + 4))();
+    ok(
+      order(['a', 'b', 'c'], 0).join('') === 'abc' &&
+        order(['a', 'b', 'c'], 1).join('') === 'bac' &&
+        order(['a', 'b', 'c'], 2).join('') === 'cab' &&
+        order(['a', 'b'], 5).join('') === 'ab',
+      'Live TV player: the try that worked last time comes first, and none is lost'
+    );
+    // the way that worked is kept for a day, and only for the channel's first stream: one failure does not leave a channel on a lower quality
+    {
+      const cut = name => {
+        const b = src.indexOf('  function ' + name + '(');
+        return src.slice(b, src.indexOf('\n  }\n', b) + 4);
+      };
+      const kept = new Function('return ' + cut('tryKept'))();
+      const day = 86400000;
+      ok(
+        kept([1, 1000], 1000) === 1 && kept([1, 1000], 999 + day) === 1 && kept([1, 1000], 1000 + day) === 0,
+        'Live TV player: the way a channel was opened is kept for a day'
+      );
+      ok(kept(undefined, 5) === 0 && kept([1, 1000], 500) === 0, 'Live TV player: nothing kept, or a clock set back: the usual order');
+      const keep = (si, vi, old) =>
+        new Function(
+          'si',
+          'vi',
+          'TRIES',
+          'localStorage',
+          "var cur = 4, started = true, streams = [{ url: 'hd' }, { url: 'sd' }];" +
+            "var variantsFor = function (u) { return [{ src: u, type: '' }, { src: u, type: 'hls' }]; }, variants = variantsFor(streams[si].url);" +
+            cut('tryKept') +
+            cut('keepTry') +
+            "keepTry({ num: 4, key: 'k' }); return TRIES.k;"
+        )(si, vi, old ? { k: old } : {}, { setItem() {} });
+      ok(keep(0, 1)[0] === 1 && keep(0, 0, [1, Date.now()]) === undefined, 'Live TV player: another way is kept, the usual one clears it');
+      ok(keep(1, 0) === undefined && keep(1, 1) === undefined, 'Live TV player: another stream of the channel (SD for HD) is never kept');
+    }
+    // Back leaves the guide from the channels, the categories and the menu; Movies and Series go up a level first
+    {
+      const from = src.indexOf('  function leaveGuide('),
+        to = src.indexOf('  /* the tab the guide opens on');
+      const back = (where, addon, media, depth) =>
+        new Function(
+          'L',
+          'ADDON',
+          'LB',
+          'OUT',
+          'var CT = { t: 0 }, o = { exit: function () { OUT.push("exit"); } };' +
+            'function closeList() { OUT.push("close"); } function goCats() { OUT.push("cats"); } function goMenu() { OUT.push("menu"); }' +
+            'function isLib() { return L.m === "movie" || L.m === "series"; }' +
+            'function libBack() { if (!isLib() || LB[L.m].stack.length < 3) return false; OUT.push("up"); return true; }' +
+            src.slice(from, to) +
+            'if (L.col === "c") contentBack(); else catKey(461); return OUT.join();'
+        )(
+          { col: where, m: media || 'live' },
+          addon || 'iptv',
+          { movie: { stack: Array(depth || 1) }, series: { stack: Array(depth || 1) } },
+          []
+        );
+      ok(
+        ['c', 'g', 'm'].every(w => back(w) === 'close'),
+        'Live TV guide: one Back closes it from the channels, the categories and the menu'
+      );
+      ok(
+        ['c', 'g', 'm'].every(w => back(w, 'tuner') === 'exit'),
+        'TV guide of the tuner: one Back leaves it'
+      );
+      ok(
+        back('c', '', 'series', 3) === 'up' && back('c', '', 'movie', 2) === 'cats' && back('g', '', 'movie', 2) === 'close',
+        'Live TV guide: in Movies and Series Back goes up a level, and closes the guide from the categories'
+      );
+      ok(
+        /id="lv-okeys"/.test(fs.readFileSync(path.join(root, 'helper', 'addons-bundled', 'iptv', 'src', 'html', 'body.html'), 'utf8')) &&
+          /\$\('lv-okeys'\), playKeys\(c\)/.test(src),
+        'Live TV banner: the colour keys are shown while watching'
+      );
+    }
+    // picking the channel that is already on only shows its banner: the stream is not loaded again
+    {
+      const wf = src.indexOf('  function watch('),
+        watch = new Function(
+          'cur',
+          'failed',
+          'video',
+          'byNum',
+          'isLocked',
+          'started',
+          'showOsd',
+          'play',
+          'return ' + src.slice(wf, src.indexOf('\n  }\n', wf) + 4)
+        );
+      const did = [];
+      const run1 = (num, env) => {
+        did.length = 0;
+        const base = {
+          cur: 4,
+          failed: false,
+          video: { paused: false, readyState: 4 },
+          byNum: { 4: {}, 5: {} },
+          isLocked: () => false,
+          started: true,
+        };
+        const e = Object.assign({}, base, env || {});
+        watch(
+          e.cur,
+          e.failed,
+          e.video,
+          e.byNum,
+          e.isLocked,
+          e.started,
+          () => did.push('osd'),
+          n => did.push(n)
+        )(num);
+        return did.join();
+      };
+      ok(run1(4) === 'osd' && run1(4, { started: false }) === 'osd', 'the channel that is on, picked again: only the banner');
+      ok(
+        run1(5) === '5' &&
+          run1(4, { failed: true }) === '4' &&
+          run1(4, { video: { paused: true, readyState: 4 } }) === '4' &&
+          run1(4, { video: { paused: false, readyState: 2 } }) === '4',
+        'another channel, or the same one when it failed, stopped or hangs: loads'
+      );
+    }
+    // the player menu opens a list of choices for the audio language, the subtitles, the quality and the sleep timer
+    const mjat = src.indexOf('  function menuList('),
+      mjend = src.indexOf('  function menuBack('),
+      mj = new Function(
+        src.slice(mjat, mjend) +
+          'var OUT = [];' +
+          'var t = function (s) { return s; };' +
+          'var streams = [{ q: "HD" }, { q: "" }], si = 0, SLEEPS = [0, 15, 30], SL = { at: 0 }, sleepLeft = function () { return 0; };' +
+          'var audioList = function () { return [{ i: 0, name: "English", on: false }, { i: 1, name: "French", on: true }]; };' +
+          'var textList = function () { return [{ i: 1, name: "English", on: true }]; };' +
+          'var menuBack = function () { OUT.push("b"); };' +
+          'var pickAudio = function (i) { OUT.push("a" + i); }, pickText = function (i) { OUT.push("t" + i); },' +
+          '  pickStream = function (i) { OUT.push("s" + i); }, setSleep = function (m) { OUT.push("z" + m); };' +
+          'return { choices: menuChoices, out: function () { return OUT; } };'
+      )(),
+      au = mj.choices('audio'),
+      tx = mj.choices('text'),
+      qs = mj.choices('stream'),
+      zs = mj.choices('sleep');
+    au[0].fn();
+    tx[0].fn();
+    qs[1].fn();
+    zs[2].fn();
+    ok(
+      mj.out().join() === 'a0,b,t-1,b,s1,b,z30,b' &&
+        au.length === 2 &&
+        au[0].label === 'English' &&
+        !au[0].tick &&
+        au[1].tick &&
+        tx.map(x => x.label).join() === 'Off,English' &&
+        !tx[0].tick &&
+        tx[1].tick &&
+        qs[0].label === 'Stream 1  HD' &&
+        qs[0].tick &&
+        qs[1].label === 'Stream 2' &&
+        zs.map(x => x.label).join() === 'Off,15 min,30 min' &&
+        /menuList\('audio', t\('Audio language'\)/.test(src) &&
+        /menuList\('text', t\('Subtitles'\)/.test(src) &&
+        /menuList\('stream', t\('Quality'\)/.test(src) &&
+        !/pickAudio\(au\[\(ai \+ 1\)/.test(src),
+      'Live TV player menu: Audio language, Subtitles, Quality and Sleep timer open a list to choose from (the choice is ticked)'
+    );
+    // the Options panel of the guide opens lists too: countries, languages, qualities; booleans are switches
+    const fcat = src.indexOf('  function filterChoices('),
+      fcend = src.indexOf('  function filterBack('),
+      fc = new Function(
+        src.slice(fcat, fcend) +
+          'var OUT = [], F = { cc: "", lang: "", q: "" }, fac = { cc: ["NL", "FR"], lang: [], q: [] };' +
+          'var t = function (s) { return s; }, cname = function (x) { return "c:" + x; };' +
+          'var fvals = function (k) { return [""].concat(fac[k]); };' +
+          'var filterBack = function () { OUT.push("b"); }, relist = function () { OUT.push("r"); };' +
+          'return { choices: filterChoices, F: function () { return F.cc; }, out: function () { return OUT; } };'
+      )(),
+      ccs = fc.choices('cc');
+    ccs[2].fn();
+    ok(
+      ccs.map(x => x.label).join() === 'All,c:NL,c:FR' &&
+        ccs[0].tick &&
+        !ccs[1].tick &&
+        fc.F() === 'FR' &&
+        fc.out().join() === 'r,b' &&
+        /k: 'cc', label: t\('Country'\), val: [^,]+, more: true/.test(src) &&
+        /sw: true,\s*on: isFav\(c\)/.test(src) &&
+        !/stepFilter/.test(src),
+      'Live TV guide Options: Country, Language and Quality open a list (current choice ticked); Favourite is a switch'
+    );
+    // the menu on top separates radio from TV: each has its own total and its own categories
+    const kat = src.indexOf('  function countKinds(');
+    const kinds = new Function('return ' + src.slice(kat, src.indexOf('\n  }\n', kat) + 4))()([
+      { fl: 0, cats: ['News', 'NL'] },
+      { fl: 1, cats: ['News'] },
+      { fl: 8, cats: ['Pop'] },
+      { fl: 9, cats: ['NL'] },
+    ]);
+    ok(
+      JSON.stringify(kinds) === '{"live":{"n":2,"g":{"News":2,"NL":1}},"radio":{"n":2,"g":{"Pop":1,"NL":1}}}',
+      'Live TV guide: TV channels and radio stations are counted apart, also in a category that has both'
+    );
+    // the time grid: what a row has at a moment, and where Left and Right go (window 9000 s, scrolled by 5400)
+    const cat0 = src.indexOf('  function gridCell('),
+      mat = src.indexOf('  function gridMove(');
+    const gm = new Function(
+      src.slice(cat0, src.indexOf('\n  }\n', cat0) + 4) +
+        src.slice(mat, src.indexOf('\n  }\n', mat) + 4) +
+        'return { cell: gridCell, move: gridMove };'
+    )();
+    const row = [
+        [0, 3600, 'A'],
+        [3600, 5400, 'B'],
+        [7200, 21600, 'Long'],
+        [21000, 23400, 'Overlaps'],
+      ],
+      mv = (at, w, d, list) => {
+        const m = gm.move(list || row, at, w, d, 9000, 5400, 0, 90000);
+        return m.at + '@' + m.t0;
+      };
+    ok(
+      gm.cell(row, 100)[2][2] === 'A' && gm.cell(row, 3600)[2][2] === 'B' && gm.cell(row, 6000).join() === '5400,7200,',
+      'time grid: the programme at a moment (its start belongs to it), and a gap between two'
+    );
+    ok(
+      gm.cell(row, 21300)[2][2] === 'Long' &&
+        gm.cell(row, 22000).slice(0, 2).join() === '21600,23400' &&
+        gm.cell(row, 30000)[1] === Infinity,
+      'time grid: programmes that overlap follow each other; after the last one there is nothing'
+    );
+    ok(
+      mv(100, 0, 1) === '3600@0' && mv(3600, 0, 1) === '5400@0' && mv(3600, 0, -1) === '0@0' && mv(0, 0, -1) === '0@0',
+      'time grid: Left and Right step through the programmes, and Left stops at the start'
+    );
+    ok(
+      mv(7200, 0, 1) === '7200@5400' && mv(7200, 5400, 1) === '10800@10800' && mv(10800, 10800, 1) === '21600@16200',
+      'time grid: a programme longer than the screen is scrolled through before the next one is chosen'
+    );
+    ok(mv(16200, 16200, -1) === '10800@10800' && mv(5400, 5400, -1) === '3600@0', 'time grid: Left scrolls back the same way');
+    ok(
+      mv(3600, 1800, -1, row.slice(1)) === '3600@1800' && mv(4000, 3600, -1, row.slice(1)) === '3600@0',
+      'time grid: Left does not choose the empty time before the first programme'
+    );
+    ok(
+      mv(0, 0, 1, []) === '5400@5400' && mv(90000, 90000, 1, []) === '90000@90000' && mv(5400, 5400, -1, []) === '0@0',
+      'time grid: a channel without a guide scrolls too, up to the last window'
+    );
     // the search goes through every channel at each letter: the text of a channel and the name of a country are made once
     const cat = src.indexOf('  var cnames = {};'),
       fat = src.indexOf('  function fold(s) {'),
@@ -619,7 +888,16 @@ run(async () => {
       get_vod_streams: [
         { stream_id: 100, name: 'Film (2020)', stream_icon: 'c.jpg', rating: '7.25', container_extension: 'mkv', category_id: '7' },
       ],
-      get_vod_info: { info: { plot: 'A plot', genre: 'Action', releasedate: '2020-05-01', duration: '01:50:00', movie_image: 'p.jpg' } },
+      get_vod_info: {
+        info: {
+          plot: 'A plot',
+          genre: 'Action',
+          releasedate: '2020-05-01',
+          duration: '01:50:00',
+          movie_image: 'p.jpg',
+          backdrop_path: ['w.jpg', 'x.jpg'],
+        },
+      },
       get_series_categories: [{ category_id: '9', category_name: 'Drama' }],
       get_series: [{ series_id: 5, name: 'Show', cover: 's.jpg', rating: '8', releaseDate: '2019-01-01' }],
       get_series_info: {
@@ -726,7 +1004,10 @@ run(async () => {
       "films: a category's films with rating, year and the stream address"
     );
     r = await ask('/api/live/lib/info?kind=movie&id=100');
-    ok(r.j.plot === 'A plot' && r.j.genre === 'Action' && r.j.year === '2020' && r.j.cover === 'p.jpg', "films: one film's details");
+    ok(
+      r.j.plot === 'A plot' && r.j.genre === 'Action' && r.j.year === '2020' && r.j.cover === 'p.jpg' && r.j.back === 'w.jpg',
+      "films: one film's details"
+    );
     r = await ask('/api/live/lib?kind=series&cat=9');
     ok(
       r.j.items && r.j.items[0][0] === '5' && r.j.items[0][4] === '2019' && r.j.items[0][5] === '',
@@ -735,6 +1016,7 @@ run(async () => {
     r = await ask('/api/live/lib/info?kind=series&id=5');
     ok(
       r.j.plot === 'Show plot' &&
+        r.j.back === '' &&
         r.j.episodes.length === 2 &&
         r.j.episodes[0][0] === 1 &&
         r.j.episodes[0][3] === xs.url + '/series/u/p%26q/501.mp4' &&
@@ -1754,6 +2036,19 @@ run(async () => {
     });
   }
   ok(!animBad.length, 'the Live TV page animates only transform and opacity' + (animBad.length ? ': ' + animBad.join(', ') : ''));
+  // the look follows the theme and paints no gradient
+  {
+    const css = fs.readFileSync(path.join(iptv, 'src', 'css', 'live.css'), 'utf8');
+    const base = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    ok(!/gradient\(/.test(base), 'Live TV look: no gradient (theme colours, panels, flat grounds)');
+    ok(
+      /#lv-guide\s*\{[^}]*background:\s*var\(--menu-bg\)/.test(base) &&
+        /#lv-osd\s*\{[^}]*background:\s*var\(--panel\)/.test(base) &&
+        /var\(--focus\)/.test(base) &&
+        !/#lv\s*\{[^}]*--ink2/.test(base),
+      'Live TV look: the banner is the theme panel, the guide the theme menu ground, the focus the theme focus, ink follows the theme'
+    );
+  }
   // flex gap is ignored before Chromium 84: the Live TV styles space flex children with margins (pages.test.js checks one rule at a time,
   // this one reads the whole sheet of the add-on, including media queries and the script's inline styles)
   const gapIn = [];

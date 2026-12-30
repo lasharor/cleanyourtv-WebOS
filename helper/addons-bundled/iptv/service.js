@@ -914,7 +914,7 @@ async function libSearch(x, kind, q, unlocked) {
       .map(o => [o[1][0], o[1][1], o[1][3], o[1][4], o[1][5], k === 'series' ? '' : xtStream(x, 'movie', o[1][0], o[1][6])]),
   };
 }
-// A film: {plot, genre, year, duration, cover}. A series: the same and its episodes as [season, number, title, url, plot, duration].
+// A film: {plot, genre, year, duration, cover, back}. A series: the same and its episodes as [season, number, title, url, plot, duration].
 async function libInfo(x, kind, id) {
   const series = kind === 'series';
   return libCached((series ? 'si:' : 'vi:') + id, async () => {
@@ -926,6 +926,7 @@ async function libInfo(x, kind, id) {
       year: yearOf(i.releasedate || i.releaseDate || i.release_date || i.year),
       duration: str(i.duration, 20),
       cover: str(i.movie_image || i.cover_big || i.cover, 500),
+      back: str(Array.isArray(i.backdrop_path) ? i.backdrop_path[0] : i.backdrop_path, 500), // a wide picture
     };
     if (series) {
       const eps = [];
@@ -1614,11 +1615,20 @@ async function handle(req, res, u, body) {
     );
   }
   if (u === '/api/live/epg') {
+    // with from and to (seconds): every programme that is on between them, for the time grid
     const out = {},
-      now = Math.floor(Date.now() / 1000);
+      now = Math.floor(Date.now() / 1000),
+      from = parseInt(q.get('from'), 10),
+      to = parseInt(q.get('to'), 10),
+      span = q.get('from') !== null || q.get('to') !== null;
+    if (span && !(from > 0 && to > from && to - from <= 72 * 3600)) return json({ error: 'bad request' }, 400);
     for (const id of (q.get('ids') || '').split(',').filter(Boolean).slice(0, 60)) {
       const list = epg && epg.byId[id];
       if (!list) continue;
+      if (span) {
+        out[id] = { list: list.filter(p => p[1] > from && p[0] < to) };
+        continue;
+      }
       const i = list.findIndex(p => p[1] > now);
       if (i < 0) continue;
       if (q.get('full')) out[id] = { list: list.slice(i, i + 8) };
