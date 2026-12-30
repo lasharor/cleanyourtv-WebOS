@@ -948,6 +948,8 @@
  "TV guide": "TV-guide",
  "%d min left": "%d min kvar",
  "Next episode": "Nästa avsnitt",
+ "Previous episode": "Föregående avsnitt",
+ "Episodes": "Avsnitt",
  "Nothing to continue": "Inget att fortsätta",
  "Jellyfin is not connected: set it up from Add-ons > Jellyfin continue watching > Set up from your phone.": "Jellyfin är inte anslutet: ställ in det från Tillägg > Jellyfin fortsätt titta > Ställ in från telefonen.",
  "No Jellyfin app is installed: Jellyfin, Litefin or Moonfin.": "Ingen Jellyfin-app är installerad: Jellyfin, Litefin eller Moonfin.",

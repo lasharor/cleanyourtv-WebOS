@@ -745,7 +745,7 @@ var LIVE = (function () {
     if (audioList().length > 1) opt.push(t('Audio language'));
     if (textList().length) opt.push(t('Subtitles'));
     return keysHtml(
-      (c.key ? [['kg', t('Favourite')]] : []).concat([
+      (c.key ? [['kg', t('Favourite')]] : []).concat(c.num === -1 && c.row && epOf(c.row).sid ? [['kr', t('Episodes')]] : [], [
         ['ky', opt.join('  ·  ')],
         ['kb', t('Statistics')],
       ])
@@ -942,6 +942,7 @@ var LIVE = (function () {
     stream: '<path d="M12 4l9 4.5-9 4.5-9-4.5zM3 13.5l9 4.5 9-4.5"/>',
     fav: '<path d="M12 3l2.7 5.9 6.3.7-4.7 4.3 1.3 6.3L12 17l-5.6 3.2 1.3-6.3L3 9.6l6.3-.7z"/>',
     prev: '<path d="M9 14L4 9l5-5M4 9h10a5.5 5.5 0 0 1 0 11h-4"/>',
+    next: '<path d="M15 14l5-5-5-5M20 9H10a5.5 5.5 0 0 0 0 11h4"/>',
     sleep: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>',
     stats: '<path d="M5 20v-6M12 20V4M19 20v-9"/>',
     replay: '<path d="M4 4v5h5M4.6 9A8 8 0 1 1 4 13"/>',
@@ -2032,6 +2033,24 @@ var LIVE = (function () {
       var x = exOf(L.g);
       if (L.open && x && x.k === k && libTop(k) === top) {
         L.list = listFor(L.g);
+        if (top.pick) {
+          /* from an episode that played: the row of the episode (or of its season) */
+          for (var pi = 0; pi < L.list.length; pi++) {
+            var pr = L.list[pi].lib;
+            if (
+              pr &&
+              (pr.id === top.pick ||
+                (pr.type === 'season' &&
+                  pr.extra.eps.some(function (e) {
+                    return e.lib.id === top.pick;
+                  })))
+            ) {
+              L.ci = pi;
+              break;
+            }
+          }
+          top.pick = '';
+        }
         L.ci = Math.max(0, Math.min(L.ci, L.list.length - 1));
         drawList();
         fetchVisible();
@@ -2299,6 +2318,46 @@ var LIVE = (function () {
     };
     play(-1);
     seekTo = fresh ? 0 : vodPos(k); /* after play(), which forgets the place of a live channel */
+  }
+  /* from an episode that plays: the guide on the series, at the episode (or its season) (Red while playing, Options > All episodes) */
+  function episodesOfVod() {
+    var c = byNum[-1],
+      ex = c && c.row ? epOf(c.row) : {};
+    if (cur !== -1 || !ex.sid) return false;
+    saveVodPos();
+    var last = 0;
+    try {
+      last = parseInt(localStorage.getItem('live.last'), 10) || 0;
+    } catch (e) {}
+    var n = firstPlayable(last);
+    forceG = -1;
+    if (n) play(n, true);
+    else {
+      try {
+        video.pause();
+      } catch (e) {}
+      cur = 0;
+    }
+    layer('lv-osd', false);
+    layer('lv-menu', false);
+    M.open = false;
+    var k = c.row.lib.kind || 'series',
+      lvl = seriesLevel(ex.sid, ex.sn || c.row.name);
+    lvl.pick = c.row.lib.id;
+    Q = '';
+    RP.on = false;
+    L.open = true;
+    L.col = 'c';
+    L.m = k;
+    L.g = exIndex(k);
+    LB[k] = { stack: [{ title: '', req: '/lib?kind=' + k, rows: null, ci: 0 }, lvl] };
+    L.ci = 0;
+    L.list = [];
+    drawList();
+    $('lv').classList.add('gd');
+    layer('lv-guide', true);
+    fetchVisible();
+    return true;
   }
   /* Back while a film plays, or its end: the last live channel again, under the tab the film was chosen from */
   function leaveVod() {
@@ -2957,6 +3016,35 @@ var LIVE = (function () {
           drawMenu();
         },
       });
+    if (film && c.row && epOf(c.row).sid) {
+      var ei = c.seq ? c.seq.indexOf(c.row) : -1,
+        openEps = function () {
+          layer('lv-osd', false);
+          layer('lv-menu', false);
+          episodesOfVod();
+        };
+      if (ei > 0)
+        it.push({
+          ic: 'prev',
+          label: t('Previous episode'),
+          fn: function () {
+            M.open = false;
+            layer('lv-menu', false);
+            playVod(c.seq[ei - 1], c.seq, false);
+          },
+        });
+      if (ei >= 0 && c.seq[ei + 1])
+        it.push({
+          ic: 'next',
+          label: t('Next episode'),
+          fn: function () {
+            M.open = false;
+            layer('lv-menu', false);
+            playVod(c.seq[ei + 1], c.seq, false);
+          },
+        });
+      it.push({ ic: 'series', label: t('All episodes'), fn: openEps });
+    }
     it.push(menuList('sleep', t('Sleep timer'), SL.at ? sleepLeft() + ' ' + t('min') : t('Off')));
     if (film) return it; /* the rest is about channels */
     var pv = previous();
@@ -3967,6 +4055,7 @@ var LIVE = (function () {
       if (k === 37 || k === 412) return vodSeek(-10);
       if (k === 39 || k === 417) return vodSeek(30);
       if (k === 38 || k === 40 || k === 33 || k === 34 || k === 427 || k === 428 || k === 457) return showOsd();
+      if (k === 403 && episodesOfVod()) return;
       if (k === 461 || k === 27 || k === 8 || k === 413) return leaveVod();
     } else if (cur === -1 && (k === 461 || k === 27 || k === 8)) return leaveVod();
     if (k === 13) {

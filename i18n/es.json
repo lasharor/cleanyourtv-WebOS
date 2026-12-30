@@ -955,6 +955,8 @@
  "TV guide": "Guía de TV",
  "%d min left": "%d min restantes",
  "Next episode": "Siguiente episodio",
+ "Previous episode": "Episodio anterior",
+ "Episodes": "Episodios",
  "Nothing to continue": "Nada que continuar",
  "Jellyfin is not connected: set it up from Add-ons > Jellyfin continue watching > Set up from your phone.": "Jellyfin no está conectado: configúralo desde Complementos > Jellyfin continuar viendo > Configurar desde el móvil.",
  "No Jellyfin app is installed: Jellyfin, Litefin or Moonfin.": "No hay ninguna app de Jellyfin instalada: Jellyfin, Litefin o Moonfin.",

@@ -865,6 +865,8 @@
  "Nothing to replay.": "Không có gì để xem lại.",
  "Continue watching": "Xem tiếp",
  "Next episode": "Tập tiếp theo",
+ "Previous episode": "Tập trước",
+ "Episodes": "Tập phim",
  "Starts in %d s. OK: now. Back: stop.": "Bắt đầu sau %d giây. OK: ngay. Quay lại: dừng.",
  "Enter the PIN": "Nhập mã PIN",
  "Wrong PIN": "Sai mã PIN",
