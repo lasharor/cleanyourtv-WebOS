@@ -195,12 +195,12 @@ $('favs').addEventListener('click',function(e){
 });
 $('favs').addEventListener('change',function(e){var v=parseInt(e.target.value,10);if(v)moveFav(e.target.closest('.row').getAttribute('data-k'),v-1);else drawFavs()});
 function drawOpts(){
- var o=[['clean',L['Leave out the channels that are only a title between the others'],D.clean],['favNum',L['Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab'],D.favNum],['startFav',L['Open the guide on Favourites'],D.startFav],['live',L['New categories of channels start hidden'],D.live.autoHideNew]];
+ var o=[['clean',L['Leave out the channels that are only a title between the others'],D.clean],['favNum',L['Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab'],D.favNum],['startFav',L['Open the guide on Favourites'],D.startFav],['backTwice',L['Back twice to leave Live TV: the first Back opens the guide'],D.backTwice],['live',L['New categories of channels start hidden'],D.live.autoHideNew]];
  if(!D.movie.error)o.push(['movie',L['New film categories start hidden'],D.movie.autoHideNew],['series',L['New series categories start hidden'],D.series.autoHideNew]);
  $('opts').innerHTML=o.map(function(x){return '<label class=opt><input type=checkbox data-o="'+x[0]+'"'+(x[2]?' checked':'')+'>'+h(x[1])+'</label>'+(x[0]==='clean'&&D.titles.length?'<details><summary>'+D.titles.length+' '+h(L.channels)+'</summary>'+D.titles.slice(0,500).map(h).join('<br>')+'</details>':'')}).join('')+'<p><button id=seen>'+h(L['Mark the new categories as seen'])+'</button></p>'+
   '<h3>'+h(L['Parental PIN'])+'</h3><p class=hint>'+h(L['Locked categories ask for this PIN on the TV before they open or play.'])+(D.pin?' '+h(L['A PIN is set.']):'')+'</p>'+
   '<div class=pin><input id=pinv type=password inputmode=numeric maxlength=4 autocomplete=off placeholder="'+h(L['Four digits'])+'"><button class=p id=pinsave>'+h(L['Save the PIN'])+'</button>'+(D.pin?'<button id=pinoff>'+h(L['Remove the PIN'])+'</button>':'')+'</div>';
- [].forEach.call(document.querySelectorAll('[data-o]'),function(c){c.onchange=function(){var k=c.getAttribute('data-o');if(k==='startFav'||k==='clean'||k==='favNum'){var b={};b[k]=D[k]=c.checked;set(b)}else{D[k].autoHideNew=c.checked;set({kind:k,autoHideNew:c.checked})}}});
+ [].forEach.call(document.querySelectorAll('[data-o]'),function(c){c.onchange=function(){var k=c.getAttribute('data-o');if(k==='startFav'||k==='clean'||k==='favNum'||k==='backTwice'){var b={};b[k]=D[k]=c.checked;set(b)}else{D[k].autoHideNew=c.checked;set({kind:k,autoHideNew:c.checked})}}});
  $('seen').onclick=function(){set({seen:true}).then(load)};
  $('pinsave').onclick=function(){var v=$('pinv').value;if(!/^\\d{4}$/.test(v)){toast(L['Four digits']);return}set({pin:v}).then(function(r){if(r){D.pin=true;drawOpts()}})};
  if($('pinoff'))$('pinoff').onclick=function(){set({pin:''}).then(function(r){if(r){D.pin=false;drawOpts()}})};

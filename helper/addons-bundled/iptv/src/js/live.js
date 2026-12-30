@@ -59,6 +59,7 @@ var LIVE = (function () {
   var loadedRev = -1,
     startFav = false,
     favNum = false /* chosen on the phone page: only the favourites have a number, their place */,
+    backTwice = false /* chosen on the phone page: Back twice leaves Live TV (the first opens the guide) */,
     MG = { open: false, t: 0 };
   var EX = [],
     LB = {},
@@ -3712,6 +3713,7 @@ var LIVE = (function () {
             loadedRev = x.rev === undefined ? -1 : x.rev;
             startFav = !!x.startFav;
             favNum = !!x.favNum;
+            backTwice = !!x.backTwice;
             libOn = !!x.lib;
             LK.locks = x.locks || null;
             RP = { on: false, ch: null, rows: null, err: '', ci: 0, playing: false };
@@ -3828,8 +3830,27 @@ var LIVE = (function () {
     $('lv').classList.remove('on');
     if (o.leave) o.leave(); /* the page asks the launcher to close its frame (js/start.js) */
   };
+  /* with the option Back twice on: Back while watching opens the channels; a second press right after leaves (the Home key leaves at
+     once). backAt: when the list was opened that way, 0 once another key was pressed */
+  var backAt = 0;
+  function backOut() {
+    if (ADDON !== 'iptv' || !backTwice) {
+      o.exit();
+      return;
+    }
+    openList(false);
+    backAt = Date.now();
+    toastL(t('Press Back again to leave'));
+  }
   o.key = function (e) {
-    var k = e.keyCode;
+    var k = e.keyCode,
+      again = backTwice && Date.now() - backAt < 2200;
+    if (!e.repeat) backAt = 0;
+    if (again && L.open && (k === 461 || k === 27 || k === 8)) {
+      e.preventDefault();
+      if (!e.repeat) o.exit();
+      return;
+    }
     if (SL.warn) {
       /* the sleep timer is about to turn the TV off: any key keeps it on */
       e.preventDefault();
@@ -3984,7 +4005,9 @@ var LIVE = (function () {
     } else if (k === 457) showOsd();
     else if (k >= 48 && k <= 57) digit(k - 48);
     else if (k >= 96 && k <= 105) digit(k - 96);
-    else if (k === 461 || k === 27 || k === 8) o.exit();
+    else if (k === 461 || k === 27 || k === 8) {
+      if (!e.repeat) backOut();
+    }
   };
 
   /* ---- the pointer (Magic Remote): the same actions as the keys, on every screen ----
