@@ -1368,7 +1368,12 @@ var LIVE = (function () {
                       ['kg', t('Favourite')],
                       ['ky', t('Options')],
                     ].concat(hasReplay(L.list[L.ci]) ? [['kb', t('Replay')]] : [])
-                  : []
+                  : !menu && !pan && !RP.on && libFav(L.list[L.ci])
+                    ? [
+                        ['kg', t('Favourite')],
+                        ['ky', t('Options')],
+                      ].concat(inHistory(L.list[L.ci]) ? [['kb', t('Remove from Continue watching')]] : [])
+                    : []
               )
             )
     );
@@ -2005,37 +2010,17 @@ var LIVE = (function () {
     drawList();
     fetchVisible();
   }
-  /* a film or an episode with a place: go on from there, or start again; go(fresh) plays it */
-  function askStart(c, go) {
-    var at = vodPos(vodKey(c)),
-      rows = [
-        {
-          label: t('Resume from') + ' ' + clock(at),
-          fn: function () {
-            go(false);
-          },
-        },
-        {
-          label: t('Start from the beginning'),
-          fn: function () {
-            go(true);
-          },
-        },
-      ];
-    if (!at) return go(false);
-    if (c.lib.type === 'go') rows.push(allEpisodes(c));
-    FP = { open: true, i: 0, title: c.name, rows: rows };
-    drawFilter();
-    layer('lv-filter', true);
+  /* plays a film, an episode or a series of Continue watching: from the place it was left, or fresh from the start (Options) */
+  function startTitle(c, fresh) {
+    var k = c.lib.kind;
+    if (c.lib.type === 'go') return playSeries(c, fresh);
+    keepTab();
+    closeList();
+    playVod(c, c.lib.type === 'ep' ? epSeq(k) : null, fresh);
   }
   function allEpisodes(c) {
-    return {
-      label: t('All episodes'),
-      fn: function () {
-        libTop(c.lib.kind).ci = L.ci;
-        openLevel(c.lib.kind, seriesLevel(c.lib.id, c.name));
-      },
-    };
+    libTop(c.lib.kind).ci = L.ci;
+    openLevel(c.lib.kind, seriesLevel(c.lib.id, c.name));
   }
   function libLoad(k) {
     var top = libTop(k);
@@ -2130,12 +2115,7 @@ var LIVE = (function () {
       openLevel(k, ch.lib.type === 'cat' ? catLevel(ch) : seriesLevel(ch.lib.id, ch.name));
       return;
     }
-    askStart(ch, function (fresh) {
-      if (ch.lib.type === 'go') return playSeries(ch, fresh);
-      keepTab();
-      closeList();
-      playVod(ch, ch.lib.type === 'ep' ? epSeq(k) : null, fresh);
-    });
+    startTitle(ch, false);
   }
   /* Back in Movies or Series goes up a level first (a season, a series); from a category's list it goes to the panel */
   function libBack() {
@@ -2244,7 +2224,10 @@ var LIVE = (function () {
     var all = kept('live.vodser');
     delete all[sid];
     if (r) all[sid] = { sn: epOf(r).sn, ep: r.lib.id, n: r.name, l: r.logo, s: r.lib.sub, u: r.url, at: Date.now() };
-    var ks = Object.keys(all);
+    /* the oldest go first: the ids are numbers, which an object always lists from low to high */
+    var ks = Object.keys(all).sort(function (a, b) {
+      return all[a].at - all[b].at;
+    });
     while (ks.length > 60) delete all[ks.shift()];
     keep('live.vodser', all);
   }
@@ -2650,9 +2633,25 @@ var LIVE = (function () {
   function filterRows() {
     var c = L.col === 'c' ? L.list[L.ci] : null,
       r = [];
-    if (FP.rows) return FP.rows; /* a question (askStart) */
     if (isLib() || (c && libFav(c))) {
       /* films and series: the channel filters have nothing to do here */
+      var away = function (fn) {
+        return function () {
+          FP = { open: false, i: 0, page: '' };
+          layer('lv-filter', false);
+          fn();
+        };
+      };
+      if (c && c.lib.type !== 'series' && vodPos(vodKey(c)))
+        r.push({
+          ic: 'replay',
+          label: t('Start from the beginning'),
+          fn: away(function () {
+            if (L.m === 'search') SR.at = L.ci;
+            else libTop(c.lib.kind).ci = L.ci;
+            startTitle(c, true);
+          }),
+        });
       if (c && libFav(c))
         r.push({
           k: 'fav',
@@ -2661,27 +2660,25 @@ var LIVE = (function () {
           on: isFav(c),
           fn: function () {
             toggleFav(c);
-            drawFilter();
+            if (filterRows().length) drawFilter();
+            else away(function () {})();
           },
         });
       if (c && c.lib.type === 'go')
         r.push({
+          ic: 'series',
           label: t('All episodes'),
-          fn: function () {
-            FP = { open: false, i: 0, page: '' };
-            layer('lv-filter', false);
-            allEpisodes(c).fn();
-          },
+          fn: away(function () {
+            allEpisodes(c);
+          }),
         });
       if (inHistory(c))
         r.push({
           ic: 'away',
           label: t('Remove from Continue watching'),
-          fn: function () {
-            FP = { open: false, i: 0, page: '' };
-            layer('lv-filter', false);
+          fn: away(function () {
             forget(c);
-          },
+          }),
         });
       return r;
     }
@@ -2785,17 +2782,13 @@ var LIVE = (function () {
       rows = page ? filterChoices(page) : filterRows(),
       c = L.col === 'c' ? L.list[L.ci] : null,
       over = page ? '‹   ' + { cc: t('Country'), lang: t('Language'), q: t('Quality') }[page] : t('Options'),
-      title = FP.title || (c && c.name) || catName() || t('Options');
+      title = (c && c.name) || catName() || t('Options');
     if (FP.i >= rows.length) FP.i = rows.length - 1;
     if (FP.i < 0) FP.i = 0;
     setHtml($('lv-filter'), panelHtml(over, title, rows, FP.i));
   }
   function filterPick(r) {
     if (!r.fn) return;
-    if (FP.rows) {
-      FP = { open: false, i: 0, page: '' };
-      layer('lv-filter', false);
-    }
     r.fn();
   }
   function filterKey(k) {

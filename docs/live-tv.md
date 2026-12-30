@@ -103,8 +103,8 @@ While a film or an episode plays:
 | Back, Stop | Back to the list it was chosen from; the live channel plays again behind it |
 | Up / Down | Show the banner (time played and length) |
 
-The place you left a film or an episode is kept on the TV (the last 60 titles); the list shows it as a badge, and **OK** then asks whether
-to resume there or to start from the beginning. **Continue watching**, at the top of **Movies** and of **Series**, lists what was left
+The place you left a film or an episode is kept on the TV (the last 60 titles); the list shows it as a badge, and it starts there
+next time (Options > **Start from the beginning** plays it from the start). **Continue watching**, at the top of **Movies** and of **Series**, lists what was left
 half-way, the latest first. A film watched past 95% counts as seen and leaves it. A series has one entry, at the episode you are at; when
 that one was seen to its end the entry moves on to the next episode, and after the last one it goes. **Blue**, or Options, takes a title
 out of the list (its place is forgotten too).
@@ -147,13 +147,13 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (the one already on goes on without loading again; in the time grid, a past programme with Replay plays again) |
 | Guide | Open the [time grid](#the-time-grid) | Close the guide |
 | Green | Add / remove favourite | Add / remove favourite |
-| Yellow | Options (the rows that apply, in this order: audio language, subtitles, quality, favourite, sleep timer, previous channel, TV guide (the time grid), manage channels and VOD, statistics; for a film only the first ones, up to the sleep timer) | Options: favourite, Replay, filters (a series: all episodes; a film or series: remove from Continue watching) |
+| Yellow | Options (the rows that apply, in this order: audio language, subtitles, quality, favourite, sleep timer, previous channel, TV guide (the time grid), manage channels and VOD, statistics; for a film only the first ones, up to the sleep timer) | Options: favourite, Replay, filters (films and series: start from the beginning, favourite, all episodes, remove from Continue watching) |
 | Blue | Statistics | Replay of the channel, when its server keeps one; a film or series: remove it from Continue watching |
 | Red | | [Search](#search) everything (the TV's keyboard) |
 | Back | Return to the launcher | Leave the search or clear filters, then close the guide (in Movies and Series: one level up, and from the categories out of the guide) |
 
-The colour keys that do something are shown at the bottom of the channel list and in the banner while watching, each with its coloured frame.
-On **Movies** and **Series** only Red does something.
+The colour keys that do something are shown at the bottom of the channel list and of the time grid, above the posters of films and series,
+and in the banner while watching, each with its coloured frame.
 
 On Home, the row of pages at the bottom (Home, Live TV, ...) can also be reached without the colour keys: press Down from the last row of
 tiles, move with Left and Right, and OK turns to that page; Up or Back returns to the tiles (a row at the top of the screen is left with Down).

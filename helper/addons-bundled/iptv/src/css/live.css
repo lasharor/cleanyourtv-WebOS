@@ -624,15 +624,15 @@ svg.st {
   right: 72px;
   bottom: 36px;
 }
+/* the posters go down to the edge: the keys are above them */
 .po #lv-gkeys {
-  /* the posters go down to the edge: above them */
   left: 72px;
   right: auto;
   top: 494px;
   bottom: auto;
 }
-.gr #lv-gkeys {
-  display: none; /* the grid goes down to the edge */
+.po.pan #lv-gkeys {
+  display: none;
 }
 /* a channel, a season, an episode, a past programme */
 #lv-rows {
@@ -914,7 +914,7 @@ svg.st {
   right: 880px; /* the picture is in the corner this leaves open */
 }
 .gr #lv-rows {
-  top: 470px;
+  top: 450px;
   width: 1872px;
 }
 .gr #lv-detail {
@@ -1001,6 +1001,13 @@ svg.st {
   height: 82px;
   padding-right: 8px; /* the space to the next programme */
 }
+.gr .grow,
+.gr .gc {
+  height: 72px; /* six channels, and the colour keys below */
+}
+.gr .grow {
+  margin-bottom: 6px;
+}
 .gc > div {
   height: 100%;
   padding: 0 22px;
@@ -1011,6 +1018,9 @@ svg.st {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.gr .gc > div {
+  line-height: 72px;
 }
 .gc.sm > div {
   padding: 0;

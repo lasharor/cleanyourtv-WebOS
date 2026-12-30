@@ -751,6 +751,14 @@ run(async () => {
       ok(ser[5].ep === 'b' && ser[6].ep === 'z', 'an episode seen to its end: the entry moves on to the next one of that series');
       at({ row: seq[1], seq }, true);
       ok(!ser[5] && ser[6], 'the last episode seen: the series leaves the list');
+      // at most 60 series: the one that was watched longest ago goes, whatever its number (an object lists numbers from low to high)
+      ser = {};
+      for (let i = 0; i < 60; i++) ser[500 + i] = { ep: 'x', at: i === 30 ? 1 : 1000 + i };
+      at({ row: seq[0], seq }, false);
+      ok(
+        Object.keys(ser).length === 60 && ser[5] && !ser[530] && ser[500],
+        'Continue watching: the oldest series goes, not the lowest number'
+      );
       // what was left half-way holds episodes of several series: that list is not what plays next
       const LB = { series: { stack: [{ rows: [] }, { cid: 'cont', rows: [ep('5', 'a'), ep('6', 'z')] }] } };
       const next = pageFn(['epSeq', 'episodes'], { LB });
@@ -765,6 +773,25 @@ run(async () => {
           .map(e => e.lib.id)
           .join('') === 'ab',
         'the season after the last episode of one'
+      );
+    }
+    // OK plays a title at once, from its place; only Options > Start from the beginning starts it again
+    {
+      const did = [],
+        note = n => (x, y, z) => did.push([n, z === undefined ? y : z].join(':'));
+      const start = pageFn(['startTitle'], {
+        playSeries: note('series'),
+        playVod: note('film'),
+        keepTab: () => {},
+        closeList: () => did.push('close'),
+        epSeq: () => [],
+      });
+      start({ lib: { kind: 'movie', type: 'movie' } }, false);
+      start({ lib: { kind: 'movie', type: 'movie' } }, true);
+      start({ lib: { kind: 'series', type: 'go' } }, false);
+      ok(
+        did.join() === 'close,film:false,close,film:true,series:false' && /\n    startTitle\(ch, false\);\n/.test(src),
+        'films and series: OK goes on from the place without a question'
       );
     }
     // a film left in its first seconds keeps the place it had, so it stays in Continue watching
