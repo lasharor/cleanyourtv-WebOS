@@ -71,7 +71,8 @@ function pruneState() {
 }
 // What the viewer chose to show, from the phone page (manage.js): categories hidden per kind (live channels, films, series), by
 // name because a provider's category ids change more often than its names; channels hidden by key; the order of the live categories;
-// whether new categories start hidden; and whether the guide opens on Favourites. rev counts the changes, so the TV page knows when
+// whether new categories start hidden; whether the guide opens on Favourites; whether the title channels are left out (clean); and
+// whether only favourites have a number (favNum). rev counts the changes, so the TV page knows when
 // to read its channels again.
 const KINDS = ['live', 'movie', 'series'];
 let manage = (o => {
@@ -79,6 +80,8 @@ let manage = (o => {
     rev: +o.rev || 0,
     hideCh: Array.isArray(o.hideCh) ? o.hideCh.filter(k => validKeyM(k)).slice(0, 20000) : [],
     startFav: !!o.startFav,
+    clean: !!o.clean,
+    favNum: !!o.favNum,
   };
   m.order = Array.isArray(o.order) ? o.order.filter(x => typeof x === 'string').slice(0, 5000) : [];
   // the parental PIN (salted hash) and the categories it locks
@@ -131,6 +134,17 @@ function hiddenTest(kind) {
     newHidden = m.autoHideNew && known.size > 0;
   return name => hide.has(name) || (newHidden && !known.has(name));
 }
+// A channel that is only a title between the others ("=== SPORT ===", "•●★---|FR| NEWS |FR|---★●•", "##### KIDS", "--------"): signs at
+// both ends, a long row of them in front, or nothing but signs. One sign is not enough: "|FR| 100%" or "E!" are channels.
+const SIGN = '[-_=~*#+.:<>/\\\\•●○★☆✦✪♣♦♥♠◆◇■□▪▫▬►◄▶◀▼▲─━═│┃║…·»«]',
+  TITLES = {
+    front: new RegExp('^\\s*' + SIGN + '\\s*' + SIGN),
+    end: new RegExp(SIGN + '\\s*' + SIGN + '\\s*$'),
+    row: new RegExp('^\\s*' + SIGN + '{4}'),
+    only: new RegExp('^(?:' + SIGN + '|[\\s|()\\[\\]])+$'),
+  };
+// one short test for each, so that a name of any length is read in no time
+const isTitle = name => (TITLES.front.test(name) && TITLES.end.test(name)) || TITLES.row.test(name) || TITLES.only.test(name);
 // the channels and categories the TV shows: hidden categories and channels left out, categories in the chosen order, numbers again
 // from 1 (number entry and zapping follow what is shown)
 function shownPlaylist(pl) {
@@ -145,7 +159,7 @@ function shownPlaylist(pl) {
   groups.sort((a, b) => r(a) - r(b) || gi[a] - gi[b]);
   const pos = {};
   groups.forEach((g, i) => (pos[g] = i));
-  const ch = pl.channels.filter(c => !hideCh.has(c.key) && !(c.cats.length && c.cats.every(hid)));
+  const ch = pl.channels.filter(c => !hideCh.has(c.key) && !(manage.clean && isTitle(c.name)) && !(c.cats.length && c.cats.every(hid)));
   // channels follow their category's place, keeping their own order inside it
   const cp = c => {
     let best = 1e9;
@@ -158,9 +172,21 @@ function shownPlaylist(pl) {
         .sort((a, b) => cp(a[0]) - cp(b[0]) || a[1] - b[1])
         .map(x => x[0])
     : ch;
-  return { groups, channels: sorted.map((c, i) => Object.assign({}, c, { num: i + 1 })) };
+  // a clean list also counts the TV channels without a gap: the radio stations between them come after
+  const list = manage.clean ? sorted.filter(c => !(c.fl & FL_RADIO)).concat(sorted.filter(c => c.fl & FL_RADIO)) : sorted;
+  return { groups, channels: list.map((c, i) => Object.assign({}, c, { num: i + 1 })) };
 }
 
+// a new favourite comes first; when the favourites have numbers it comes last, so the others keep theirs
+const addFav = key => (manage.favNum ? state.fav.push(key) : state.fav.unshift(key));
+// the favourites in another order. Only the order changes: what is no favourite is ignored, and one that was not named (hidden) stays,
+// at the end
+function orderFavs(keys) {
+  const names = Array.from(new Set(keys)).filter(k => state.fav.indexOf(k) >= 0);
+  state.fav = names.concat(state.fav.filter(k => names.indexOf(k) < 0));
+  saveState();
+  return true;
+}
 function changeState(b) {
   if (!b || typeof b !== 'object') return false;
   if (b.op === 'clear') {
@@ -169,10 +195,11 @@ function changeState(b) {
     saveState();
     return true;
   }
+  if (b.op === 'order') return Array.isArray(b.keys) && orderFavs(b.keys); // moved on the TV
   if (!validKey(b.key)) return false;
   if (b.op === 'fav') {
     state.fav = state.fav.filter(k => k !== b.key);
-    if (b.on) state.fav.unshift(b.key);
+    if (b.on) addFav(b.key);
   } else if (b.op === 'recent') {
     state.recent = [b.key].concat(state.recent.filter(k => k !== b.key)).slice(0, 30);
   } else if (b.op === 'failed') {
@@ -1524,8 +1551,15 @@ async function manageData() {
     const lock = new Set(manage[kind].lock);
     return names.map(n => [n, (cnt && cnt[n]) || 0, (rad && rad[n]) || 0, hid(n), !known.has(n), lock.has(n)]);
   };
+  const byKey = {};
+  shownPlaylist(pl).channels.forEach(c => (byKey[c.key] = c));
   const out = {
     startFav: manage.startFav,
+    clean: manage.clean,
+    favNum: manage.favNum,
+    titles: pl.channels.filter(c => isTitle(c.name)).map(c => c.name), // what clean leaves out
+    // the favourites that show, in their order: [key, name, logo, radio]
+    favs: state.fav.filter(k => byKey[k]).map(k => [k, byKey[k].name, byKey[k].logo || '', !!(byKey[k].fl & FL_RADIO)]),
     pin: !!manage.pin,
     lib: xtOn(),
     live: { autoHideNew: manage.live.autoHideNew, items: rows('live', liveNames, count, radio) },
@@ -1563,6 +1597,9 @@ function manageSet(o) {
   if (!o || typeof o !== 'object') return 'bad request';
   const strs = a => Array.isArray(a) && a.every(x => typeof x === 'string' && x.length <= 300);
   if (typeof o.startFav === 'boolean') manage.startFav = o.startFav;
+  else if (typeof o.clean === 'boolean') manage.clean = o.clean;
+  else if (typeof o.favNum === 'boolean') manage.favNum = o.favNum;
+  else if (strs(o.favOrder)) orderFavs(o.favOrder);
   else if (typeof o.pin === 'string') {
     // the count of wrong tries belongs to a PIN: it starts again when there was none (a count left from before must not lock the next one)
     if (o.pin === '' || !manage.pin) {
@@ -1702,6 +1739,7 @@ async function handle(req, res, u, body) {
             lib: xtOn(),
             rev: manage.rev,
             startFav: manage.startFav,
+            favNum: manage.favNum,
             locks: locksOf(),
             groups: shown.groups,
             channels: shown.channels.map(c => [
@@ -2010,5 +2048,6 @@ module.exports = {
   xtOffset,
   xtStreamId,
   xtEach,
+  isTitle,
   manageSet,
 };

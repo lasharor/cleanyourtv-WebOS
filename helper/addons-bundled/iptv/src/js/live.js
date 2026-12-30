@@ -58,6 +58,7 @@ var LIVE = (function () {
   var SR = { text: '', q: '', rows: {}, k: '', at: 0, from: null, busy: false, t: 0 };
   var loadedRev = -1,
     startFav = false,
+    favNum = false /* chosen on the phone page: only the favourites have a number, their place */,
     MG = { open: false, t: 0 };
   var EX = [],
     LB = {},
@@ -174,6 +175,27 @@ var LIVE = (function () {
   function isFav(c) {
     return S.fav.indexOf(c.key) >= 0;
   }
+  /* the favourites that have a number, stations and TV channels apart */
+  function favsLike(radio) {
+    return S.fav
+      .map(function (k) {
+        return byKey[k];
+      })
+      .filter(function (c) {
+        return c && isRadio(c) === radio;
+      });
+  }
+  /* the number that is shown with a channel ('' for none), and the channel of a number that was typed */
+  function numOf(c) {
+    return favNum ? favsLike(isRadio(c)).indexOf(c) + 1 || '' : c.num;
+  }
+  function byNumber(n) {
+    return favNum ? favsLike(!!(byNum[cur] && isRadio(byNum[cur])))[n - 1] : byNum[n];
+  }
+  /* in the lists of the guide only Favourites is numbered then */
+  function numbered() {
+    return !favNum || L.g === 1;
+  }
   function post(b) {
     api(LIVE_API + '/state', b).catch(function () {});
   }
@@ -183,7 +205,8 @@ var LIVE = (function () {
     S.fav = S.fav.filter(function (k) {
       return k !== c.key;
     });
-    if (on) S.fav.unshift(c.key);
+    if (on && favNum) S.fav.push(c.key); /* last, so the others keep their number */
+    else if (on) S.fav.unshift(c.key);
     post({ op: 'fav', key: c.key, on: on });
     toastL(t(on ? 'Added to favourites' : 'Removed from favourites'));
     if (L.open) {
@@ -191,6 +214,35 @@ var LIVE = (function () {
       L.ci = Math.max(0, Math.min(L.ci, L.list.length - 1));
       drawList();
     }
+  }
+  /* moving a favourite (Options > Move): Up and Down take the channel along, OK leaves it there, Back puts it back. fav: how they were */
+  var MV = { on: false, fav: null };
+  function canMove() {
+    return ADDON === 'iptv' && L.g === 1 && L.m !== 'search' && !RP.on && L.list.length > 1;
+  }
+  function moveFav(d) {
+    var a = L.list[L.ci],
+      b = L.list[L.ci + d];
+    if (!a || !b) return;
+    S.fav = S.fav.map(function (k) {
+      return k === a.key ? b.key : k === b.key ? a.key : k;
+    });
+    L.list = listFor(L.g);
+    L.ci += d;
+    drawList();
+    fetchVisible();
+  }
+  function endMove(keep) {
+    if (!MV.on) return;
+    MV.on = false;
+    if (keep) post({ op: 'order', keys: S.fav });
+    else {
+      var c = L.list[L.ci];
+      S.fav = MV.fav;
+      L.list = listFor(L.g);
+      L.ci = Math.max(0, L.list.indexOf(c));
+    }
+    if (L.open) drawList();
   }
   function markPlayed(c) {
     if (!c || !c.key) return;
@@ -695,7 +747,7 @@ var LIVE = (function () {
       p = (line.length && gridCell(line, now)[2]) || e.now,
       nx = p && ((line.length && gridCell(line, p[1])[2]) || e.next),
       sm = c.q ? '   ·   ' + c.q : '';
-    $('lv-oname').textContent = c.num + (p || tl ? '   ' + c.name : '') + sm;
+    $('lv-oname').textContent = [numOf(c), p || tl ? c.name : ''].filter(Boolean).join('   ') + sm;
     $('lv-oafter').textContent = nx && !tl ? t('Next') + '   ' + hm(nx[0]) + '   ' + nx[2] : '';
     if (tl) {
       fillLine(c, line);
@@ -872,6 +924,7 @@ var LIVE = (function () {
     away: '<path d="M6 6l12 12M18 6L6 18"/>',
     check: '<path d="M5 12.5l5 5L19.5 7"/>',
     more: '<path d="M9 5l7 7-7 7"/>',
+    move: '<path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4"/>',
   };
   function goMenu() {
     clearTimeout(CT.t);
@@ -1186,6 +1239,7 @@ var LIVE = (function () {
   }
   function closeList() {
     L.open = false;
+    endMove(true);
     GR.data = {};
     GR.n = 0;
     if (!RP.playing) RP.on = false;
@@ -1269,16 +1323,18 @@ var LIVE = (function () {
       $('lv-gkeys'),
       searching
         ? ''
-        : keysHtml(
-            [['kr', t('Search')]].concat(
-              !menu && !pan && (chan || ADDON !== 'iptv')
-                ? [
-                    ['kg', t('Favourite')],
-                    ['ky', t('Options')],
-                  ].concat(hasReplay(L.list[L.ci]) ? [['kb', t('Replay')]] : [])
-                : []
+        : MV.on
+          ? lesc(t('Up / Down: move. OK: done. Back: cancel.'))
+          : keysHtml(
+              [['kr', t('Search')]].concat(
+                !menu && !pan && (chan || ADDON !== 'iptv')
+                  ? [
+                      ['kg', t('Favourite')],
+                      ['ky', t('Options')],
+                    ].concat(hasReplay(L.list[L.ci]) ? [['kb', t('Replay')]] : [])
+                  : []
+              )
             )
-          )
     );
     drawCats();
     if (!posters || pan || menu) drawBack('');
@@ -1306,12 +1362,12 @@ var LIVE = (function () {
         pn = e && e.now;
       h +=
         '<div class="crow' +
-        (j === L.ci && !pan ? ' f' : '') +
+        (j === L.ci && !pan ? (MV.on ? ' f mv' : ' f') : '') +
         (c.num && c.num === cur ? ' cur' : '') +
         '" data-j="' +
         j +
         '">' +
-        (c.lib ? '' : '<div class="n">' + (L.g >= gb() && c.lg ? c.lg : c.num) + '</div>') +
+        (c.lib || !numbered() ? '' : '<div class="n">' + (L.g >= gb() && c.lg ? c.lg : numOf(c)) + '</div>') +
         '<div class="lg">' +
         (c.logo ? '<img src="' + lesc(c.logo) + '" alt="">' : '') +
         '</div><div class="t"><div class="nm">' +
@@ -1671,12 +1727,12 @@ var LIVE = (function () {
         sel = j === L.ci;
       h +=
         '<div class="grow' +
-        (sel ? ' f' : '') +
+        (sel ? (MV.on ? ' f mv' : ' f') : '') +
         (c.num === cur ? ' cur' : '') +
         '" data-j="' +
         j +
         '"><div class="gch"><div class="n">' +
-        c.num +
+        (numbered() ? numOf(c) : '') +
         '</div>' +
         (c.logo ? '<img class="lg" src="' + lesc(c.logo) + '" alt="">' : '') +
         '<div class="nm">' +
@@ -2422,6 +2478,18 @@ var LIVE = (function () {
           drawFilter();
         },
       });
+    if (c && canMove())
+      r.push({
+        k: 'move',
+        ic: 'move',
+        label: t('Move'),
+        fn: function () {
+          FP.open = false;
+          layer('lv-filter', false);
+          MV = { on: true, fav: S.fav.slice() };
+          drawList();
+        },
+      });
     if (c && hasReplay(c))
       r.push({
         k: 'replay',
@@ -2815,14 +2883,16 @@ var LIVE = (function () {
     }
     numBuf += d;
     if (numBuf.length > 5) numBuf = numBuf.slice(-5);
-    $('lv-numin').textContent = numBuf;
+    var typed = byNumber(parseInt(numBuf, 10));
+    $('lv-numin').textContent = numBuf + (typed ? '   ' + typed.name : '');
     layer('lv-numin', true);
     clearTimeout(numT);
     numT = setTimeout(function () {
-      var n = parseInt(numBuf, 10);
+      var c = byNumber(parseInt(numBuf, 10));
       numBuf = '';
       layer('lv-numin', false);
-      if (byNum[n]) watch(n);
+      if (c) watch(c.num);
+      else if (favNum) toastL(t('No favourite has this number'));
       else showOsd();
     }, 1800);
   }
@@ -3427,6 +3497,7 @@ var LIVE = (function () {
             LI = {};
             loadedRev = x.rev === undefined ? -1 : x.rev;
             startFav = !!x.startFav;
+            favNum = !!x.favNum;
             libOn = !!x.lib;
             LK.locks = x.locks || null;
             RP = { on: false, ch: null, rows: null, err: '', ci: 0, playing: false };
@@ -3595,6 +3666,13 @@ var LIVE = (function () {
       menuKey(k);
       return;
     }
+    if (MV.on) {
+      if (k === 38) moveFav(-1);
+      else if (k === 40) moveFav(1);
+      else if (k === 13) endMove(true);
+      else if (k === 461 || k === 27 || k === 8) endMove(false);
+      return;
+    }
     if (L.open) {
       var n7 = 7;
       if (L.col !== 'c' && catKey(k)) return;
@@ -3710,7 +3788,7 @@ var LIVE = (function () {
     return +el.getAttribute(a);
   }
   lvEl.addEventListener('mousemove', function (ev) {
-    if (!o.on || !loaded || searching || Date.now() - lastKey < 1500) return;
+    if (!o.on || !loaded || searching || MV.on || Date.now() - lastKey < 1500) return;
     if (pX < 0) {
       pX = ev.clientX;
       pY = ev.clientY;
@@ -3761,7 +3839,7 @@ var LIVE = (function () {
   lvEl.addEventListener('mousedown', function (ev) {
     heldP = false;
     clearTimeout(holdP);
-    if (!o.on || !loaded || searching || FP.open || M.open) return;
+    if (!o.on || !loaded || searching || MV.on || FP.open || M.open) return;
     var el = L.open ? near(ev, '.crow,.grow,.pc') : null;
     if (L.open && !el) return;
     holdP = setTimeout(function () {
@@ -3779,6 +3857,10 @@ var LIVE = (function () {
       return;
     }
     if (!o.on) return;
+    if (MV.on) {
+      endMove(true);
+      return;
+    }
     if (searching) {
       if (ev.target.id !== 'lv-search') endSearch();
       return;
@@ -3875,6 +3957,10 @@ var LIVE = (function () {
     'wheel',
     function (ev) {
       if (!o.on || searching || !ev.deltaY) return;
+      if (MV.on) {
+        moveFav(ev.deltaY < 0 ? -1 : 1);
+        return;
+      }
       ev.preventDefault();
       lastKey = Date.now(); // lastKey also keeps the pointer from taking the selection back while rows slide under it
       var now = lastKey,

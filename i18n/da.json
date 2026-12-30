@@ -1916,5 +1916,10 @@
  "Previous channel": "Forrige kanal",
  "All stations": "Alle stationer",
  "Choose a category.": "Vælg en kategori.",
- "Programmes": "Programmer"
+ "Programmes": "Programmer",
+ "This is the order on the TV. Type a number or use the arrows to move a channel.": "Dette er rækkefølgen på tv'et. Skriv et nummer, eller brug pilene til at flytte en kanal.",
+ "Leave out the channels that are only a title between the others": "Udelad kanaler, der kun er en overskrift mellem de andre",
+ "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Kun numre til favoritter: 1, 2, 3… i rækkefølgen fra fanen Favoritter",
+ "No favourite has this number": "Ingen favorit har dette nummer",
+ "Up / Down: move. OK: done. Back: cancel.": "Op / Ned: flyt. OK: færdig. Tilbage: annuller."
 }

@@ -1914,5 +1914,10 @@
  "List": "List",
  "Previous channel": "Previous channel",
  "All stations": "All stations",
- "Programmes": "Programmes"
+ "Programmes": "Programmes",
+ "This is the order on the TV. Type a number or use the arrows to move a channel.": "This is the order on the TV. Type a number or use the arrows to move a channel.",
+ "Leave out the channels that are only a title between the others": "Leave out the channels that are only a title between the others",
+ "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab",
+ "No favourite has this number": "No favourite has this number",
+ "Up / Down: move. OK: done. Back: cancel.": "Up / Down: move. OK: done. Back: cancel."
 }

@@ -1920,5 +1920,10 @@
  "Previous channel": "Vorheriger Sender",
  "All stations": "Alle Radiosender",
  "Choose a category.": "Wähle eine Kategorie.",
- "Programmes": "Sendungen"
+ "Programmes": "Sendungen",
+ "This is the order on the TV. Type a number or use the arrows to move a channel.": "Das ist die Reihenfolge auf dem TV. Mit einer Nummer oder den Pfeilen verschieben Sie einen Sender.",
+ "Leave out the channels that are only a title between the others": "Sender weglassen, die nur eine Überschrift zwischen den anderen sind",
+ "Numbers only for favourites: 1, 2, 3… in the order of the Favourites tab": "Nummern nur für Favoriten: 1, 2, 3… in der Reihenfolge des Tabs Favoriten",
+ "No favourite has this number": "Kein Favorit hat diese Nummer",
+ "Up / Down: move. OK: done. Back: cancel.": "Hoch / Runter: verschieben. OK: fertig. Zurück: abbrechen."
 }
