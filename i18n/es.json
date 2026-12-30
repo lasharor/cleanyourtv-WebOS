@@ -1886,13 +1886,10 @@
  "set up a playlist first": "primero configura una lista",
  "<li>Phone or computer on the <b>same Wi-Fi</b> as the TV.</li><li>Scan the code with the camera.</li><li>Enter the <b>code</b> below, then hide what you do not watch.</li>": "<li>Móvil u ordenador en la <b>misma wifi</b> que el televisor.</li><li>Escanea el código con la cámara.</li><li>Introduce el <b>código</b> de abajo y oculta lo que no ves.</li>",
  "Search in": "Buscar en",
- "Channels, films and series": "Canales, películas y series",
- "Red: search elsewhere": "Rojo: buscar en otro sitio",
  "Season": "Temporada",
  "Specials": "Especiales",
  "episodes": "episodios",
  "Menu: audio, subtitles": "Menú: audio, subtítulos",
- "Search elsewhere": "Buscar en otro sitio",
  "Audio language": "Idioma de audio",
  "Subtitles": "Subtítulos",
  "Track": "Pista",
@@ -1922,5 +1919,6 @@
  "Category": "Categoría",
  "Previous channel": "Canal anterior",
  "All stations": "Todas las emisoras",
- "Choose a category.": "Elige una categoría."
+ "Choose a category.": "Elige una categoría.",
+ "Programmes": "Programas"
 }

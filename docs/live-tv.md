@@ -85,7 +85,8 @@ When the playlist address is an Xtream Codes one (`…/get.php?username=…&pass
   series lists its seasons (one OK further, a season's episodes; a series of one season lists its episodes at once). **Back**
   goes up a level. Films and series show as posters, with the title, the year,
   the genre, the length and the plot of the selected one above them, over its wide picture when the provider has one. Nothing is
-  read until Movies, Series or a category is opened, and an answer is kept for half an hour.
+  read until Movies, Series or a category is opened, and an answer is kept for half an hour (the list of every film or series, which a search reads, for three
+  minutes).
 
 While a film or an episode plays:
 
@@ -137,8 +138,8 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Green | Add / remove favourite | Add / remove favourite |
 | Yellow | Options (the rows that apply, in this order: audio language, subtitles, quality, favourite, sleep timer, previous channel, TV guide (the time grid), manage channels and VOD, statistics; for a film only the first ones, up to the sleep timer) | Options: favourite, Replay, filters |
 | Blue | Statistics | Replay of the channel, when its server keeps one |
-| Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
-| Back | Return to the launcher | Clear filters and search, then close the guide (in Movies and Series: one level up, and from the categories out of the guide) |
+| Red | | [Search](#search) everything (the TV's keyboard) |
+| Back | Return to the launcher | Leave the search or clear filters, then close the guide (in Movies and Series: one level up, and from the categories out of the guide) |
 
 The colour keys that do something are shown at the bottom of the channel list and in the banner while watching, each with its coloured frame.
 On **Movies** and **Series** only Red does something.
@@ -180,11 +181,25 @@ OK while watching opens the guide on the content, at the channel that plays.
 
 The number, the logo, the name and what is on (with how far it is) are shown for each channel, and a badge when it has
 [Replay](#films-series-and-radio-xtream-codes). **Options** (Yellow) make the channel a favourite, open its Replay, and narrow the list by
-country, language and quality when the playlist names them (for example `NL`, `EN`, `HD`). **Search** (Red) looks where you are: the category you pressed it in, or the level of Movies or Series you are
-at; from **All channels**, every channel; from the menu, everywhere. Red again while typing widens it to every channel, then (with an Xtream account) to
-**channels, films and series** together; the guide's title says where it looks. Case and accents do not matter. OK on a series found
-this way opens its episodes under **Series**. The guide opens on the category you last chose a channel from (in **All channels** you
+country, language and quality when the playlist names them (for example `NL`, `EN`, `HD`).
+
+The guide opens on the category you last chose a channel from (in **All channels** you
 stay in **All channels**), or on the channel's category when that one does not hold the playing channel.
+
+### Search
+
+**Red** anywhere in the guide, or **Search** in the menu, looks through everything: channels, the programme guide, and (with an Xtream
+account) films and series. Type on the TV's keyboard; what is found shows while you type, per kind, on the left with its number:
+
+- **Channels** and **Radio**: every word is in the name, the category, the country or the language. Names that start with it come first.
+- **Programmes**: what is on now or later, by its title, in order of time (at most 100). The channels that share a guide count once. OK
+  plays the channel, also when the programme is on later; a message then says when.
+- **Movies** and **Series**: by title (at most 60 of each).
+
+Programmes, films and series are searched from two letters on. OK closes the keyboard; then Up / Down choose a kind, Right or OK goes
+into it and Left goes back to the kinds. Back from a film or a series returns to the results, and Back from the results, the kinds or the
+keyboard to where you were. Case and accents do not
+matter. In a [Replay](#films-series-and-radio-xtream-codes) list, Red searches that list only.
 
 ### The channel banner
 
