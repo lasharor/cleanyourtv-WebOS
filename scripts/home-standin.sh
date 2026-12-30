@@ -117,18 +117,46 @@ log "started as uid $(id -u), arguments: $(echo "$*" | cut -c1-200)"
 power_watch &
 show start "$1"
 
-# the registration: SAM's events arrive one JSON line each
+# the registration: SAM's events arrive one JSON line each. The status is 0 when SAM had registered this script. A refused luna-send can
+# stay open without ever saying more, so it is ended here.
+register() {  # $1: the method
+  luna_send -i -a com.webos.app.home "luna://com.webos.applicationManager/$1" '{}' 2>&1 | {
+    reg=1
+    while read -r line; do
+      case "$line" in
+        *'"event"'*relaunch*) show relaunch "$line" ;;
+        *'"event"'*close*) log "closed by the app manager"; kill $$ 2>/dev/null; exit 0 ;;
+        *'"event"'*registered*) reg=0; log "registered with the app manager ($1)" ;;
+        *'com.webos.applicationManager is not running'*) sam_restarted ;;
+        *'"returnValue":false'* | *'"returnValue": false'*)
+          log "$1 refused: $(echo "$line" | cut -c1-200)"
+          pkill -f "[l]una-send -i -a com.webos.app.home" 2>/dev/null ;;
+      esac
+    done
+    [ $reg = 0 ]
+  }
+}
+
+# A registration can end after hours while the app manager is still up (issue 354, webOS 5.6.2). The app manager does not start this
+# script again while it runs, so the Home key did nothing any more: it registers again the same way. When that fails five times without
+# a registration that lasted a minute, the script ends, and the app manager starts it afresh on the next Home key.
 for m in registerApp registerNativeApp; do
-  luna_send -i -a com.webos.app.home "luna://com.webos.applicationManager/$m" '{}' 2>&1 | while read -r line; do
-    case "$line" in
-      *'"event"'*relaunch*) show relaunch "$line" ;;
-      *'"event"'*close*) log "closed by the app manager"; kill $$ 2>/dev/null; exit 0 ;;
-      *'"event"'*registered*) log "registered with the app manager ($m)" ;;
-      *'com.webos.applicationManager is not running'*) sam_restarted ;;
-      *'"returnValue"'*false*) log "$m refused: $(echo "$line" | cut -c1-200)" ;;
-    esac
+  known=0 tries=0
+  while :; do
+    t0=$(up)
+    if register $m; then
+      known=1
+      [ $(($(up | cut -d. -f1) - ${t0%.*})) -ge 60 ] && tries=0
+    fi
+    log "$m ended"
+    [ $known = 1 ] || break
+    tries=$((tries + 1))
+    if [ $tries -gt 5 ]; then
+      log "no registration any more: this script ends, and the app manager starts it again on the Home key"
+      exit 0
+    fi
+    sleep 2
   done
-  log "$m ended"
 done
 
 log "running without registration: the app manager restarts this script on the Home key"

@@ -77,7 +77,8 @@ card are small and stay single files.
       so it starts the stand-in for Home. The stand-in sends `wam-launch.json` (written by `stage-home.sh` with `jtool.js wamlaunch`) to
       `com.palm.webappmanager/launchApp`, which opens the directory from step 2 as `com.webos.app.home`, and holds a registration
       with `sam` so the Home key sends it `relaunch`. Without registration, `sam` restarts the stand-in on the Home key, which opens
-      the launcher the same way. When `sam` starts the stand-in only to preload Home (`"reason":"preload"`, seen on webOS 4.5 about
+      the launcher the same way. A registration that ends while `sam` is up (issue 354, seen after hours on webOS 5.6.2) is made again
+      with the same method; after five failed tries the stand-in ends, so `sam` starts it afresh on the next Home key. When `sam` starts the stand-in only to preload Home (`"reason":"preload"`, seen on webOS 4.5 about
       15 seconds after LG's Home is stopped), it registers but opens nothing, so the launcher does not cover the input on screen;
       the first Home key opens it. `/tmp/cleanyourtv-home-standin` holds the program's path while it is mounted; `reload-home.sh`,
       `undo-home.sh`, the debloat hook and the manager's status read it. If `webapp-mgr` does not list the launcher within 30

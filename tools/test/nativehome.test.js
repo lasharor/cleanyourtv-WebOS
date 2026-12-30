@@ -309,6 +309,74 @@ run(async () => {
       'after the app manager restarts, the stand-in waits for it, closes the launcher and ends (' + (Date.now() - t0) + ' ms)'
     );
   }
+  // issue 354: the registration ends while the app manager is up. The stand-in registers again the same way, and a relaunch (the Home key)
+  // shows the launcher again; when it cannot, it ends, so that the app manager starts it afresh. A refused method that never closes (its
+  // luna-send stays open) does not hold it up.
+  const registration = (name, app, native) => {
+    const D = path.join(tmp, name);
+    fs.mkdirSync(D);
+    fs.mkdirSync(path.join(D, 'bin'));
+    fs.writeFileSync(
+      path.join(D, 'bin', 'luna-send'),
+      '#!/bin/sh\nD=' +
+        JSON.stringify(D) +
+        '\nfor a; do case "$a" in luna://*) m=$a ;; esac; done\necho "$m" >> $D/calls\n' +
+        'refused() { echo \'{"errorCode":1,"returnValue":false,"errorText":"unmatched method"}\'; while :; do sleep 1; done; }\n' +
+        'case "$m" in\n*registerApp) n=$(cat $D/n 2>/dev/null || echo 0); echo $((n+1)) > $D/n; ' +
+        app +
+        ' ;;\n*registerNativeApp) ' +
+        native +
+        ' ;;\n*getPowerState) while :; do sleep 1; done ;;\n*) echo \'{"returnValue":true}\' ;;\nesac\n'
+    );
+    fs.chmodSync(path.join(D, 'bin', 'luna-send'), 0o755);
+    const c = cp.spawn('sh', [path.join(root, 'scripts', 'home-standin.sh'), '{"reason":"preload"}'], {
+      env: Object.assign({}, process.env, { PATH: path.join(D, 'bin') + ':' + process.env.PATH, CYTV_BOOT_LOG: path.join(D, 'boot.log') }),
+      stdio: 'ignore',
+      detached: true,
+    });
+    let ended = false;
+    c.on('exit', () => (ended = true));
+    const read = f => (fs.existsSync(path.join(D, f)) ? fs.readFileSync(path.join(D, f), 'utf8') : '');
+    // done(log) says when the test has seen enough; at most 25 s
+    return done =>
+      new Promise(res => {
+        const t0 = Date.now(),
+          look = () => {
+            if (!ended && !done(read('boot.log')) && Date.now() - t0 < 25000) return setTimeout(look, 100);
+            const was = ended;
+            try {
+              process.kill(-c.pid);
+            } catch (_) {}
+            cp.spawnSync('pkill', ['-f', D]);
+            res({ log: read('boot.log'), calls: read('calls'), ended: was });
+          };
+        look();
+      });
+  };
+  const REG = 'echo \'{"registered":true,"event":"registered"}\'';
+  let rg = await registration(
+    'standin-reg-again',
+    REG + '; [ $n = 0 ] && exit 0; echo \'{"event":"relaunch","parameters":{}}\'; while :; do sleep 1; done',
+    'refused'
+  )(l => /registerNativeApp|registered with[\s\S]*registered with/.test(l));
+  ok(
+    (rg.log.match(/registered with the app manager \(registerApp\)/g) || []).length === 2 &&
+      !rg.ended &&
+      !/registerNativeApp/.test(rg.calls),
+    'a registration that ends while the app manager is up is made again the same way (issue 354)'
+  );
+  rg = await registration('standin-reg-lost', '[ $n = 0 ] && { ' + REG + '; exit 0; }; refused', 'refused')(() => false);
+  ok(
+    rg.ended && /no registration any more: this script ends/.test(rg.log) && !/registerNativeApp/.test(rg.calls),
+    'when it cannot register again the stand-in ends, so the app manager starts it afresh'
+  );
+  rg = await registration('standin-reg-native', 'refused', REG + '; while :; do sleep 1; done')(l => /\(registerNativeApp\)/.test(l));
+  ok(
+    /registerApp refused/.test(rg.log) && /registered with the app manager \(registerNativeApp\)/.test(rg.log),
+    'a refused method whose luna-send stays open does not keep the stand-in from the next method'
+  );
+  rg = await registration('standin-reg-none', 'refused', 'refused')(l => /running without registration/.test(l));
+  ok(!rg.ended && /running without registration/.test(rg.log), 'a TV that takes neither method keeps the stand-in, as before');
   // Home at power on: when the TV comes back from standby (the power state Active after Active Standby) with LG's setting Home Auto
   // Launch on and an input in front, the stand-in launches Home, as LG's own Home program does; with the setting off, or with an
   // app the TV was turned on with in front, it does not
