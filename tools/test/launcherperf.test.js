@@ -23,6 +23,7 @@ run(async () => {
     retryTileIcons: () => {},
     setCardsIdleMinutes: () => {},
     toast: () => {},
+    logLine: () => {},
     t: s => s,
     window: {},
     setTimeout: fn => {
