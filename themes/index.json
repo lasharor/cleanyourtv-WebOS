@@ -100,6 +100,13 @@
    "preview": "midnight/preview.jpg"
   },
   {
+   "id": "modern",
+   "name": "Modern",
+   "author": "BKNadir",
+   "description": "Modern glass: a deep blue and violet mesh with translucent glass panes, a glass dock panel and cards on the side and above the dock.",
+   "preview": "modern/preview.jpg"
+  },
+  {
    "id": "moon",
    "name": "Moon",
    "author": "capegf",

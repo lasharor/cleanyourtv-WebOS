@@ -135,7 +135,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (in the time grid, a past programme with Replay plays again) |
 | Guide | Open the [time grid](#the-time-grid) | Close the guide |
 | Green | Add / remove favourite | Add / remove favourite |
-| Yellow | Player menu (the rows that apply, in this order: favourite, previous channel, TV guide (the time grid), audio language, subtitles, a stream per quality, sleep timer, manage channels and VOD, statistics) | Options: favourite, Replay, filters |
+| Yellow | Options (the rows that apply, in this order: audio language, subtitles, quality, favourite, sleep timer, previous channel, TV guide (the time grid), manage channels and VOD, statistics; for a film only the first ones, up to the sleep timer) | Options: favourite, Replay, filters |
 | Blue | Statistics | Replay of the channel, when its server keeps one |
 | Red | | Search (the TV's keyboard); Red again while typing searches elsewhere (see below) |
 | Back | Return to the launcher | Clear filters and search, then close the guide (in Movies and Series: one level up, and from the categories out of the guide) |

@@ -670,6 +670,19 @@ run(async () => {
         !/pickAudio\(au\[\(ai \+ 1\)/.test(src),
       'Live TV player menu: Audio language, Subtitles, Quality and Sleep timer open a list to choose from (the choice is ticked)'
     );
+    // a long list (countries) shows the nine rows around the selected one: more do not fit on the screen
+    {
+      const pf = src.indexOf('  function panelHtml('),
+        panel = new Function(
+          'var lesc = String, icon = function (k) { return "<" + k + ">"; }; return ' + src.slice(pf, src.indexOf('\n  }\n', pf) + 4)
+        )(),
+        rows = Array.from({ length: 40 }, (x, i) => ({ label: 'r' + i, tick: i === 3 })),
+        shown = at => (panel('', '', rows, at).match(/data-i="\d+"/g) || []).map(x => +x.slice(8, -1));
+      ok(
+        shown(0).join() === '0,1,2,3,4,5,6,7,8' && shown(20)[0] === 16 && shown(20).length === 9 && shown(39)[8] === 39,
+        'Live TV panel: a long list shows nine rows, with the selected one among them'
+      );
+    }
     // the Options panel of the guide opens lists too: countries, languages, qualities; booleans are switches
     const fcat = src.indexOf('  function filterChoices('),
       fcend = src.indexOf('  function filterBack('),
@@ -689,8 +702,8 @@ run(async () => {
         !ccs[1].tick &&
         fc.F() === 'FR' &&
         fc.out().join() === 'r,b' &&
-        /k: 'cc', label: t\('Country'\), val: [^,]+, more: true/.test(src) &&
-        /sw: true,\s*on: isFav\(c\)/.test(src) &&
+        /k: 'cc', ic: 'place', label: t\('Country'\), val: [^,]+, more: true/.test(src) &&
+        /ic: 'fav',\s*label: t\('Favourite'\),\s*on: isFav\(c\)/.test(src) &&
         !/stepFilter/.test(src),
       'Live TV guide Options: Country, Language and Quality open a list (current choice ticked); Favourite is a switch'
     );
