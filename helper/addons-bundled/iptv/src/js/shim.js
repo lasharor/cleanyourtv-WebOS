@@ -25,7 +25,10 @@ function api(p, body) {
     return x.json();
   });
 }
-function perfMark() {}
+/* a timing for tools/perf-tv.sh, in the service's log as the launcher's own */
+function perfMark(m) {
+  fetch(API + '/api/log?m=' + encodeURIComponent('perf ' + m)).catch(function () {});
+}
 var OLDGPU = (function () {
   var m = /Chrome\/(\d+)/.exec(navigator.userAgent || '');
   return !!m && +m[1] < 79;
@@ -48,19 +51,6 @@ function clockOpts() {
     o.hour = 'numeric';
   }
   return o;
-}
-function hsl2rgb(h, s, l) {
-  var a = s * Math.min(l, 1 - l);
-  function f(n) {
-    var k = (n + h / 30) % 12;
-    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
-  }
-  return [f(0), f(8), f(4)];
-}
-function hashHue(id) {
-  var h = 0;
-  for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 360;
-  return h;
 }
 /* the time of the last key: Live TV keeps the pointer from taking the selection back for a moment after one */
 var lastKey = 0;

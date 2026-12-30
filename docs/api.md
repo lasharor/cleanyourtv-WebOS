@@ -37,6 +37,7 @@ you can call it from a shell on the TV (for example over SSH).
 | `POST /api/book/open` `{id}`; `GET /api/book/open?since=<t>` | Opens a page of the book, also one left out of it (manager > an add-on > **Open page**): Home is launched with `{page, t}`, and the launcher, which waits on `GET`, is told at once. `GET` answers `{id, t, fresh}` when an open newer than `since` comes, else after 25 s; `fresh` is false for an open older than 10 s |
 | `POST /api/book/page` `{id}`; `GET /api/book` | The launcher's book: which page shows now (`''` is Home). It is what arms the Home key (the learned code, else 773), only while a page shows; `GET` answers `{page, key}`. The launcher sends it on each turn, every 30 s while a page shows and when it is shown again; see [Add-ons](development/addons.md#pages-home-is-page-1-of-a-book) |
 | `GET /api/live/status`, `/api/live/channels`, `/api/live/epg` | Live TV data |
+| `GET /api/live/search?q=<words>` | Search in Live TV's programme guide: `{items: [[channel number, start, end, title, description]]}`, on now or later, in order of time, at most 100 |
 | `POST /api/live/settings`, `/api/live/refresh`, `/api/live/reset` | Live TV setup |
 | `GET /api/manager/status` | Versions, updates, options, hook state, the screen saver (`saver: {enabled, replaced, supported}`: switched on, mounted now, possible on this TV) |
 | `GET /api/version` | The service's version |

@@ -1,5 +1,6 @@
-/* Live TV (the page of the iptv add-on, shown by the launcher in a frame). The channel banner, the guide and its menus take the theme's colours (--panel, --acc, ...);
-   the error and setup cards keep their own. */
+/* Live TV (the page of the iptv add-on, shown by the launcher in a frame). The channel banner, the guide and its menus take the theme's
+   colours (--night, --panel, --acc, ...); the error and setup cards keep their own. The picture stays full screen: what is over it
+   stands on a dark fade, not in boxes, and only what is selected has a card. */
 #lv {
   --ink2: rgba(245, 246, 248, 0.76);
   position: absolute;
@@ -38,73 +39,72 @@
 #lv-pin.on {
   pointer-events: auto; /* the pointer works on them while they are open */
 }
-/* channel banner: a floating panel in the launcher's style */
-#lv-osd {
-  left: 96px;
-  right: 96px;
-  bottom: 64px;
-  height: 232px;
-  border-radius: 44px;
-  padding: 0 44px 0 36px;
-  display: flex;
-  align-items: center;
-  background: var(--panel);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 30px 60px rgba(0, 0, 0, 0.5);
+/* in the time grid the picture is in the corner */
+#lv.sm #lv-stage video {
+  left: 1120px;
+  width: 800px;
+  height: 450px;
 }
-/* channel banner: a floating panel in the launcher's style */
-#lv-osd > * + * {
-  margin-left: 32px;
+/* channel banner */
+#lv-osd {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 260px 72px 72px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  background: linear-gradient(0deg, rgba(var(--night-rgb), 0.96) 0, rgba(var(--night-rgb), 0.82) 45%, rgba(var(--night-rgb), 0) 100%);
 }
 #lv-osd .logo {
-  width: 150px;
-  height: 150px;
-  border-radius: 34px;
-  background: var(--panel2);
+  width: 180px;
+  height: 120px;
+  margin-right: 44px;
   object-fit: contain;
-  flex: none;
-}
-#lv-osd .num {
-  font-size: 92px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  min-width: 120px;
   flex: none;
 }
 #lv-osd .info {
   flex: 1;
   min-width: 0;
 }
-#lv-osd .name {
-  font-size: 50px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
+#lv-osd .side {
+  flex: none;
+  max-width: 640px;
+  margin-left: 60px;
+  text-align: right;
+}
+#lv-osd .name,
+#lv-osd .now,
+#lv-osd .next,
+#lv-osd .desc {
+  white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+#lv-osd .name,
+#lv-osd .next,
+#lv-osd .desc {
+  min-height: 38px;
+  font-size: 27px;
+  line-height: 38px;
+  color: var(--ink2);
 }
 #lv-osd .now {
-  font-size: 32px;
-  margin-top: 6px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 50px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 66px;
 }
-#lv-osd .next {
-  font-size: 26px;
-  color: var(--ink2);
-  margin-top: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+#lv-oclock {
+  font-size: 56px;
+  font-weight: 500;
+  line-height: 66px;
+  font-variant-numeric: tabular-nums;
 }
 .pbar {
   height: 8px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.28);
   overflow: hidden;
 }
 .pbar i {
@@ -115,8 +115,47 @@
   width: 0;
 }
 #lv-osd .pbar {
-  margin-top: 16px;
+  width: 100%;
+  margin-top: 28px;
   color: var(--acc);
+}
+#lv-osd.tl .pbar,
+#lv-osd.nobar .pbar,
+#lv-osd .desc,
+#lv-oline {
+  display: none;
+}
+#lv-okeys {
+  position: absolute;
+  right: 72px;
+  bottom: 36px;
+}
+/* with the programmes (Left, Right), and a film: a line of text under the title */
+#lv-osd.tl .desc,
+#lv-osd.vod .desc {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+}
+#lv-osd.tl #lv-oline {
+  display: block;
+  position: relative;
+  width: 100%;
+  margin-top: 18px;
+}
+#lv-oline .ghead {
+  position: relative;
+  margin-bottom: 4px;
+}
+#lv-oline .gday {
+  display: none;
+}
+#lv-oline .gline {
+  margin-left: 0;
+  height: 82px;
+}
+#lv-oline .gnow {
+  left: 0;
 }
 #lv-numin {
   right: 96px;
@@ -163,8 +202,9 @@
   max-width: 1100px;
 }
 #lv.gd #lv-spin,
+#lv.gd #lv-osd,
 #lv.gd #lv-tune {
-  visibility: hidden; /* the guide list covers the middle of the screen */
+  visibility: hidden; /* the guide covers the screen, and it is not quite opaque */
 }
 #lv-tune {
   left: 0;
@@ -195,59 +235,157 @@
   white-space: pre;
   color: #cfe;
 }
+/* the panel of options (Yellow), over the right side from top to bottom */
 #lv-menu,
 #lv-filter {
-  right: 96px;
-  top: 196px;
-  width: 640px;
-  padding: 30px 28px 22px;
-  border-radius: 40px;
-  background: var(--panel);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 30px 60px rgba(0, 0, 0, 0.5);
+  right: 0;
+  top: 0;
+  width: 700px;
+  height: 1080px;
+  padding: 64px 40px 0 48px;
+  background: linear-gradient(90deg, rgba(var(--night-rgb), 0.92) 0, rgb(var(--night-rgb)) 30%);
+  border-left: 2px solid rgba(255, 255, 255, 0.1);
+  transform: translateX(36px);
+}
+#lv .layer#lv-menu,
+#lv .layer#lv-filter {
+  transition:
+    opacity 0.18s linear,
+    transform 0.18s ease-out;
+}
+#lv-menu.on,
+#lv-filter.on {
+  transform: none;
+}
+#lv-menu .mo,
+#lv-filter .mo {
+  margin-left: 24px;
+  font-size: 24px;
+  line-height: 32px;
+  color: var(--ink2);
 }
 #lv-menu h3,
 #lv-filter h3 {
-  font-size: 34px;
-  margin: 0 0 14px 10px;
+  max-height: 96px;
+  margin: 6px 0 30px 24px;
+  font-size: 38px;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 48px;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 .mrow {
   display: flex;
+  position: relative;
   align-items: center;
-  height: 76px;
-  margin-bottom: 10px;
-  padding: 0 28px;
-  border-radius: var(--row-r);
-  background: var(--panel2);
+  height: 72px;
+  margin-bottom: 4px;
+  padding: 0 24px;
+  border-radius: 14px;
   font-size: 28px;
+  font-weight: 500;
+}
+.mrow.sep {
+  margin-top: 29px;
+}
+.mrow.sep:before {
+  content: "";
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: -15px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.mrow svg {
+  display: block;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mrow > svg {
+  margin-right: 24px;
+  opacity: 0.76;
+}
+.mrow .mk {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-right: 24px;
+}
+.mrow .mk svg {
+  stroke-width: 2.6;
+}
+.mrow .mm {
+  flex: none;
+  margin: 0 -6px 0 10px;
+  opacity: 0.5;
+}
+.mrow .mm svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.4;
 }
 .mrow .ml {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .mrow .mv {
-  color: var(--ink2);
   flex: none;
-  max-width: 55%;
+  max-width: 46%;
   margin-left: 20px;
+  font-size: 25px;
+  font-weight: 400;
+  color: var(--ink2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* a switch */
+.mrow .sw {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 34px;
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.mrow .sw:after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background: #fff;
+}
+.mrow .sw.on {
+  background: #30a46c;
+}
+.mrow .sw.on:after {
+  left: 30px;
 }
 .mrow.f {
   background: var(--acc);
   color: var(--acc-ink);
 }
+.mrow.f > svg {
+  opacity: 1;
+}
 .mrow.f .mv {
   color: inherit;
-  opacity: 0.62;
+  opacity: 0.66;
+}
+.mrow.f .sw:not(.on) {
+  background: rgba(11, 12, 16, 0.32);
 }
 .bds {
   display: flex;
@@ -257,10 +395,6 @@
 }
 .bds > * + * {
   margin-left: 8px;
-}
-/* the badges keep their own 16 px on top of the row's spacing */
-.crow > .bds {
-  margin-left: 38px;
 }
 .bd {
   font-size: 19px;
@@ -292,17 +426,15 @@ svg.st {
   fill: #c98a00;
 } /* the favourite star; a plain .st is the menu's right-hand text */
 .empty {
-  padding: 40px 30px;
+  padding: 20px 24px;
   font-size: 30px;
   color: var(--ink2);
   max-width: 860px;
   line-height: 1.35;
 }
 .ctab.f {
-  background: none;
-  box-shadow: none;
   color: var(--ink2);
-  font-size: 23px;
+  font-size: 26px;
 }
 #lv-search {
   display: none;
@@ -317,14 +449,6 @@ svg.st {
   font-size: 26px;
   background: var(--ink);
   color: #0b0c10;
-}
-#lv-osd .facts {
-  font-size: 24px;
-  color: var(--ink2);
-  margin-top: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 #lv-spin {
   left: 932px;
@@ -341,296 +465,531 @@ svg.st {
     transform: rotate(360deg);
   }
 }
-/* guide screen (OK) */
+/* the guide. The menu (.mn), the categories (.pan) and the channels stand on a fade over the picture; films and series (.po posters, .lb
+   rows with their description) and the tuner's guide on a plain ground (.op) */
 #lv-guide {
+  z-index: 0; /* the order of its parts stays inside */
   left: 0;
   top: 0;
   width: 1920px;
   height: 1080px;
-  background: rgba(var(--night-rgb), 0.9);
+  background: linear-gradient(90deg, rgba(var(--night-rgb), 0.96) 0, rgba(var(--night-rgb), 0.9) 36%, rgba(var(--night-rgb), 0) 80%);
 }
-#lv-glow {
+#lv-guide.mn {
+  background: linear-gradient(90deg, rgba(var(--night-rgb), 0.96) 0, rgba(var(--night-rgb), 0.88) 24%, rgba(var(--night-rgb), 0) 66%);
+}
+#lv-guide.pan {
+  background: linear-gradient(90deg, rgba(var(--night-rgb), 0.96) 0, rgba(var(--night-rgb), 0.9) 52%, rgba(var(--night-rgb), 0) 100%);
+}
+#lv-guide.op {
+  background: var(--night);
+}
+/* the wide picture of a film, fading into the ground */
+#lv-back {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 1440px;
+  height: 810px;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.3s linear;
+}
+#lv-back.on {
+  opacity: 0.9;
+}
+#lv-back.faint {
+  opacity: 0.22;
+}
+#lv-shade {
+  display: none;
   position: absolute;
   left: 0;
   top: 0;
   width: 1920px;
-  height: 720px;
-  background: radial-gradient(ellipse 1400px 640px at 26% -6%, rgba(var(--c), 0.3), transparent 70%);
+  height: 1080px;
+  background: linear-gradient(90deg, var(--night) 25%, rgba(var(--night-rgb), 0) 75%),
+    linear-gradient(0deg, var(--night) 40%, rgba(var(--night-rgb), 0) 75%);
+}
+.po:not(.pan) #lv-shade {
+  display: block;
 }
 #lv-gtop {
   position: absolute;
-  left: 96px;
-  right: 96px;
-  top: 54px;
-  height: 76px;
+  left: 72px;
+  right: 72px;
+  top: 40px;
+  height: 64px;
   display: flex;
   align-items: center;
 }
 #lv-gtop > * + * {
   margin-left: 36px;
 }
+/* where the guide is, with an arrow to the level above */
 #lv-gtitle {
-  font-size: 56px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  flex: none;
-}
-#lv-gtabs {
   flex: 1;
-  display: flex;
-  overflow: hidden;
-  align-items: center;
-}
-#lv-gtabs > * + * {
-  margin-left: 14px;
-}
-.ctab {
-  height: 56px;
-  padding: 0 26px;
-  max-width: 340px;
+  min-width: 0;
+  font-size: 32px;
+  font-weight: 500;
+  white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-radius: 28px;
-  font-size: 25px;
+}
+#lv-gtabs,
+#lv-gclock {
+  flex: none;
+}
+#lv-gclock {
+  font-size: 32px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+/* the menu and the categories */
+#lv-cats {
+  position: absolute;
+  z-index: 2;
+  left: 48px;
+  top: 140px;
+  width: 500px;
+}
+.mn #lv-cats {
+  top: 190px;
+}
+.cat {
   display: flex;
   align-items: center;
-  white-space: nowrap;
-  flex: none;
-  background: var(--pill-bg);
-  box-shadow: inset 0 0 0 1px var(--pill-ring);
+  height: 80px;
+  margin-bottom: 7px;
+  padding: 0 28px;
+  border-radius: 14px;
+  font-size: 30px;
+  font-weight: 500;
 }
-.ctab.on {
+.mn .cat {
+  height: 88px;
+  margin-bottom: 12px;
+  font-size: 33px;
+}
+.cat svg {
+  width: 40px;
+  height: 40px;
+  margin-right: 26px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  flex: none;
+}
+.cat.on {
+  background: rgba(255, 255, 255, 0.1);
+}
+.cat.f {
   background: var(--acc);
   color: var(--acc-ink);
 }
-.ctab.m {
-  background: none;
-  box-shadow: none;
-  color: var(--ink2);
-  padding: 0 6px;
+.cat .cn {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-/* the colour keys and what they do: under the guide, and in the banner while watching */
+.cat .cc {
+  flex: none;
+  margin-left: 20px;
+  font-size: 25px;
+  font-weight: 400;
+  opacity: 0.66;
+  font-variant-numeric: tabular-nums;
+}
+/* the colour keys and what they do */
 .keys {
   display: flex;
   align-items: center;
   font-size: 24px;
-  color: rgba(255, 255, 255, 0.78);
 }
 .keys > span {
   display: flex;
   align-items: center;
 }
 .keys > span + span {
-  margin-left: 34px;
+  margin-left: 44px;
 }
 .keys i {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  margin-right: 10px;
+  width: 30px;
+  height: 20px;
+  border: 3px solid;
+  border-radius: 5px;
+  margin-right: 12px;
 }
 .keys .kr {
-  background: #e5484d;
+  border-color: #e5484d;
 }
 .keys .kg {
-  background: #30a46c;
+  border-color: #30a46c;
 }
 .keys .ky {
-  background: #f5d90a;
+  border-color: #f5d90a;
 }
 .keys .kb {
-  background: #3e63dd;
+  border-color: #3e8ef7;
 }
+/* always at the bottom right, on a fade: over the picture and over the posters, under everything else */
 #lv-gkeys {
   position: absolute;
-  left: 96px;
-  bottom: 40px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 50px 72px 36px;
+  justify-content: flex-end;
+  background: linear-gradient(0deg, rgba(var(--night-rgb), 0.96) 60%, rgba(var(--night-rgb), 0) 100%);
+  pointer-events: none;
 }
-#lv-okeys {
-  margin-top: 10px;
-  font-size: 22px;
-}
-#lv-okeys:empty {
+#lv-gkeys:empty {
   display: none;
 }
-#lv-gclock {
-  font-size: 56px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  flex: none;
+.po #lv-gkeys {
+  z-index: 1;
 }
+/* a channel, a season, an episode, a past programme */
 #lv-rows {
   position: absolute;
-  left: 96px;
-  top: 196px;
-  width: 900px;
+  left: 48px;
+  top: 140px;
+  width: 860px;
+}
+.pan #lv-rows {
+  left: 612px;
+  width: 820px;
+}
+.pan #lv-rows:before {
+  content: "";
+  position: absolute;
+  left: -32px;
+  top: 0;
+  width: 2px;
+  height: 863px;
+  background: rgba(255, 255, 255, 0.16);
 }
 .crow {
   display: flex;
   align-items: center;
-  height: 104px;
-  margin-bottom: 12px;
-  padding: 0 28px 0 18px;
-  border-radius: var(--row-r);
-  background: var(--panel2);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-}
-.crow > * + * {
-  margin-left: 22px;
-}
-.crow .lg {
-  width: 72px;
-  height: 72px;
-  border-radius: 20px;
-  background: var(--panel);
-  object-fit: contain;
-  flex: none;
+  height: 116px;
+  margin-bottom: 8px;
+  padding: 0 28px;
+  border-radius: 14px;
 }
 .crow .n {
-  width: 78px;
-  font-size: 27px;
-  color: var(--ink2);
+  width: 92px;
+  font-size: 28px;
   font-variant-numeric: tabular-nums;
   flex: none;
+}
+.crow .lg {
+  width: 100px;
+  height: 66px;
+  margin-right: 30px;
+  flex: none;
+}
+.crow .lg img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .crow .t {
   flex: 1;
   min-width: 0;
 }
 .crow .nm {
-  font-size: 30px;
-  font-weight: 600;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 42px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .crow .nw {
-  font-size: 24px;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  font-size: 25px;
+  line-height: 34px;
   color: var(--ink2);
-  margin-top: 2px;
+}
+.crow .nw span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .crow .pbar {
-  margin-top: 9px;
+  width: 70px;
   height: 6px;
-  color: var(--acc);
-}
-.crow.cur .n {
+  margin-right: 20px;
   color: var(--ink);
+  flex: none;
+}
+.crow.cur .nm {
+  font-weight: 700;
 }
 .crow.f {
   background: var(--acc);
   color: var(--acc-ink);
-  box-shadow: 0 20px 34px rgba(0, 0, 0, 0.5);
 }
-.crow.f .n,
+.crow.mv,
+.grow.mv .gch {
+  box-shadow:
+    0 0 0 5px var(--night),
+    0 0 0 9px var(--acc); /* being moved */
+}
 .crow.f .nw {
   color: inherit;
-  opacity: 0.62;
+  opacity: 0.74;
 }
 .crow.f .pbar {
-  background: rgba(11, 12, 16, 0.18);
+  background: rgba(11, 12, 16, 0.24);
   color: var(--acc-ink);
 }
-.crow.f .lg {
-  background: #e9ebef;
+/* posters */
+.po #lv-rows {
+  left: 72px;
+  top: 520px;
+  width: 1800px;
 }
-.cmore {
-  height: 22px;
-  text-align: center;
-  font-size: 20px;
-  color: var(--ink2);
-  width: 900px;
+.po.pan #lv-rows {
+  left: 636px;
+  top: 140px;
+  width: 1040px;
+}
+.pc {
+  position: relative;
+  float: left;
+  width: 236px;
+  height: 354px;
+  margin: 0 20px 38px 0;
+  border-radius: 14px;
+  background: var(--panel2);
+}
+.pc span {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 20px;
+  max-height: 204px;
+  overflow: hidden;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 34px;
+}
+.pc img {
   position: absolute;
   left: 0;
+  top: 0;
+  width: 236px;
+  height: 354px;
+  border-radius: 14px;
+  object-fit: cover;
 }
+.pc b {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 2px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 21px;
+}
+/* a person who was found: the name stays readable on the photo */
+.pc.who span {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 12px 14px;
+  border-radius: 0 0 14px 14px;
+  background: rgba(0, 0, 0, 0.72);
+  font-size: 25px;
+  line-height: 30px;
+}
+.pc svg.st {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.72);
+}
+.pc.f {
+  box-shadow:
+    0 0 0 6px var(--night),
+    0 0 0 11px var(--acc);
+}
+/* what is selected: a film above its poster, an episode or a programme beside the rows */
 #lv-detail {
   position: absolute;
-  left: 1070px;
-  top: 196px;
-  width: 754px;
+  left: 1010px;
+  top: 150px;
+  width: 838px;
+}
+.po #lv-detail {
+  left: 72px;
+  width: 900px;
 }
 #lv-detail .dn {
-  font-size: 64px;
+  font-size: 50px;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.05;
-  white-space: nowrap;
+  letter-spacing: -0.01em;
+  line-height: 64px;
+  max-height: 128px;
+  overflow: hidden;
+}
+.po #lv-detail .dn {
+  font-size: 60px;
+  line-height: 76px;
+  max-height: 152px;
+}
+#lv-detail .dg {
+  margin-top: 8px;
+  font-size: 27px;
+  line-height: 38px;
+  color: var(--ink2);
+  white-space: pre;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-#lv-detail .dg {
-  font-size: 24px;
-  color: var(--ink2);
-  margin-top: 6px;
-}
-#lv-detail .card {
-  margin-top: 30px;
-  padding: 30px 34px;
-  border-radius: 36px;
-  background: var(--panel2);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-#lv-detail .dt {
-  font-size: 24px;
-  color: var(--ink2);
-  font-variant-numeric: tabular-nums;
-}
-#lv-detail .dp {
-  font-size: 42px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin-top: 6px;
-  line-height: 1.12;
-  max-height: 96px;
-  overflow: hidden;
-}
 #lv-detail .dd {
-  font-size: 26px;
-  color: rgba(245, 246, 248, 0.82);
   margin-top: 14px;
-  line-height: 1.35;
-  max-height: 140px;
+  font-size: 27px;
+  line-height: 40px;
+  max-height: 240px;
   overflow: hidden;
 }
-/* a film's or a series' poster (Movies and Series tabs) */
+.po #lv-detail .dd {
+  max-height: 120px;
+}
+/* with the cast under it there is one line for the title and two for the plot */
+.po #lv-detail.wp {
+  width: 1776px;
+}
+#lv-detail.wp .dn {
+  max-height: 76px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#lv-detail.wp .dd {
+  width: 1100px;
+  max-height: 80px;
+}
+#lv-detail .pps {
+  position: absolute;
+  left: 0;
+  top: 236px;
+  width: 1800px;
+  height: 104px;
+}
+.pp {
+  display: flex;
+  float: left;
+  align-items: center;
+  width: 288px;
+  height: 104px;
+  margin-right: 10px;
+  padding: 0 12px;
+  border-radius: 14px;
+}
+.pp .ph {
+  position: relative;
+  flex: none;
+  width: 80px;
+  height: 80px;
+  margin-right: 14px;
+  border-radius: 50%;
+  background: var(--panel2);
+  color: var(--ink2);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 80px;
+  text-align: center;
+}
+.pp .ph img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.pp .pt {
+  min-width: 0;
+}
+.pp .pn {
+  max-height: 56px;
+  overflow: hidden;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 28px;
+}
+.pp .pr {
+  overflow: hidden;
+  font-size: 21px;
+  line-height: 28px;
+  color: var(--ink2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pp.f {
+  background: var(--acc);
+  color: var(--acc-ink);
+}
+.pp.f .pr {
+  color: inherit;
+  opacity: 0.74;
+}
 #lv-detail .lbc {
   display: block;
   max-width: 300px;
   max-height: 420px;
-  margin-top: 24px;
-  border-radius: 24px;
+  margin-top: 28px;
+  border-radius: 14px;
 }
-#lv-detail .card .dd:first-child {
-  margin-top: 0;
-  max-height: 210px;
+/* the programmes of a channel (the tuner's guide) */
+#lv-detail .card {
+  margin-top: 34px;
+}
+#lv-detail .dt {
+  font-size: 27px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+#lv-detail .dp {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 48px;
+  max-height: 96px;
+  overflow: hidden;
 }
 #lv-detail .card .pbar {
   margin-top: 20px;
   color: var(--acc);
 }
 #lv-detail h3 {
-  font-size: 26px;
-  font-weight: 600;
+  font-size: 27px;
+  font-weight: 500;
   color: var(--ink2);
-  margin: 30px 0 10px;
+  margin: 34px 0 8px;
 }
 #lv-detail .up {
   display: flex;
-  font-size: 27px;
   height: 50px;
   align-items: center;
+  font-size: 28px;
   white-space: nowrap;
 }
-#lv-detail .up > * + * {
-  margin-left: 22px;
-}
 #lv-detail .up .tm {
-  width: 86px;
+  width: 108px;
   color: var(--ink2);
   font-variant-numeric: tabular-nums;
   flex: none;
@@ -638,6 +997,158 @@ svg.st {
 #lv-detail .up .tt {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* the time grid: the selected programme on top, the picture in the corner (the ground leaves it open and fades into it), then channels
+   down and hours across */
+#lv-guide.gr {
+  background:
+    linear-gradient(90deg, var(--night) 0, rgba(var(--night-rgb), 0) 100%) 1119px 0 / 360px 451px no-repeat,
+    linear-gradient(0deg, var(--night) 0, rgba(var(--night-rgb), 0) 100%) 1119px 300px / 801px 151px no-repeat,
+    linear-gradient(var(--night), var(--night)) 0 0 / 1120px 1080px no-repeat,
+    linear-gradient(var(--night), var(--night)) 1119px 450px / 801px 630px no-repeat;
+}
+.gr #lv-rows {
+  top: 430px;
+  width: 1872px;
+}
+.gr #lv-detail {
+  left: 72px;
+  top: 126px;
+  width: 1000px;
+}
+.gr #lv-detail .dn {
+  max-height: 64px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.gr #lv-detail .dd {
+  max-height: 120px;
+}
+.gr #lv-detail .bd {
+  margin-left: 20px;
+}
+.ghead,
+.grow {
+  display: flex;
+  height: 82px;
+  margin-bottom: 10px;
+}
+.ghead {
+  height: 44px;
+  font-size: 26px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+}
+.gday,
+.gch {
+  width: 360px;
+  flex: none;
+}
+.gday {
+  padding-left: 24px;
+  color: var(--ink);
+  font-weight: 700;
+}
+.gline {
+  position: relative;
+  flex: 1;
+  margin-left: 12px;
+}
+.ghead span {
+  position: absolute;
+}
+.gch {
+  display: flex;
+  align-items: center;
+  padding: 0 10px 0 24px;
+}
+.gch .n {
+  min-width: 52px;
+  font-size: 25px;
+  color: var(--ink2);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.gch .lg {
+  width: 72px;
+  height: 50px;
+  margin-right: 18px;
+  object-fit: contain;
+  flex: none;
+}
+.gch .nm {
+  flex: 1;
+  min-width: 0;
+  font-size: 26px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grow.f .nm,
+.grow.cur .nm {
+  font-weight: 700;
+}
+.gc {
+  position: absolute;
+  top: 0;
+  height: 82px;
+  padding-right: 8px; /* the space to the next programme */
+}
+.gr .grow,
+.gr .gc {
+  height: 76px; /* six channels, and the colour keys below */
+}
+.gr .grow {
+  margin-bottom: 8px;
+}
+.gc > div {
+  height: 100%;
+  padding: 0 22px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.09);
+  font-size: 26px;
+  line-height: 82px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gr .gc > div {
+  line-height: 76px;
+}
+.gc.sm > div {
+  padding: 0;
+}
+.gc.live > div {
+  background: rgba(255, 255, 255, 0.15);
+}
+.gc.past > div,
+.gc.no > div {
+  color: var(--ink2);
+}
+.gc.no > div {
+  background: rgba(255, 255, 255, 0.04);
+}
+.gc.f > div {
+  background: var(--acc);
+  color: var(--acc-ink);
+  font-weight: 700;
+}
+.gnow {
+  position: absolute;
+  left: 372px;
+  right: 0;
+  top: 44px;
+  bottom: 10px;
+  pointer-events: none;
+}
+.gnow i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: #ff5a4f;
 }
 
 /* the parental PIN: four dots and a keypad the arrows move on (digits on the remote type at once) */
