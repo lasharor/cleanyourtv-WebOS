@@ -10,7 +10,8 @@ const nc = require('../../netcompat'),
   { URL, URLSearchParams } = nc;
 const manageUi = require('./manage');
 // subtitles inside a film's file, shown by the TV's player (see subtitles.js)
-const subs = require('./subtitles').create({ luna: require('../../luna'), run: require('../../exec').run });
+const luna = require('../../luna');
+const subs = require('./subtitles').create({ luna, run: require('../../exec').run });
 const P = require('../../paths'),
   fetch = require('../../fetch'),
   web = require('../../web'),
@@ -1676,6 +1677,11 @@ async function handle(req, res, u, body) {
   if (u === '/api/live/subtitles/watch' && req.method === 'POST') {
     subs.watch().catch(() => {});
     return json({ ok: true });
+  }
+  // the sleep timer of the page: the TV switches off completely, as the launcher's power button (the page cannot call /api/power/off itself)
+  if (u === '/api/live/power/off' && req.method === 'POST') {
+    luna('luna://com.webos.service.tvpower/power/shutDown', { reason: 'remoteKey' }).catch(() => {});
+    return json({ returnValue: true });
   }
   // the parental PIN typed on the TV: {pin} → {ok} or {error}
   if (u === '/api/live/pin' && req.method === 'POST') {
