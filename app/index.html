@@ -5585,6 +5585,8 @@ var SCENES = (function () {
     if (box) {
       if (box.parentNode) box.parentNode.removeChild(box);
       box = null;
+      if (frost && frost.parentNode) frost.parentNode.removeChild(frost); /* build() makes a new one */
+      frost = null;
       els = [];
       cur = 0;
     }
