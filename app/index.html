@@ -8838,6 +8838,16 @@ function checkWakeFocus(first) {
     first ? 800 : 1500
   );
 }
+/* Home shown again: the screen still shows what it did when it was left. The reload keeps the page busy for most of a second, so it
+   starts after two animation frames, when the new time is on screen */
+function reloadAfterPaint() {
+  requestAnimationFrame(function () {
+    requestAnimationFrame(function () {
+      load();
+      refreshSoon();
+    });
+  });
+}
 document.addEventListener('webOSRelaunch', function () {
   var p = {};
   try {
@@ -8862,8 +8872,8 @@ document.addEventListener('webOSRelaunch', function () {
   }
   csSearchEnd();
   if (PAGER.on && !(p && (p.live || p.page))) PAGER.home(); /* Home pressed: back to the first page */
-  load();
-  refreshSoon();
+  tick();
+  reloadAfterPaint();
   wantInputs(PAGER.load());
 });
 document.addEventListener('visibilitychange', function () {
@@ -8884,8 +8894,8 @@ document.addEventListener('visibilitychange', function () {
     if (liveBlip && LIVE.on) LIVE.exit();
     liveBlip = false;
     pageOnShow(); /* before the refresh below, which keeps the page busy for most of a second */
-    load();
-    refreshSoon();
+    tick(); /* else the old time stays until the next quarter minute */
+    reloadAfterPaint();
     WALL.shown();
     SCENES.shown();
     if (PAGER.on) PAGER.report(); /* back on a page: the Home key is bound again at once (the service may have restarted meanwhile) */
