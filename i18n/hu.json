@@ -884,6 +884,8 @@
   "Nothing to replay.": "Nincs visszanézhető műsor.",
   "Continue watching": "Nézés folytatása",
   "Next episode": "Következő epizód",
+  "Previous episode": "Előző epizód",
+  "Episodes": "Epizódok",
   "Starts in %d s. OK: now. Back: stop.": "Indul %d mp múlva. OK: most. Vissza: leállítás.",
   "Enter the PIN": "Adja meg a PIN-kódot",
   "Wrong PIN": "Hibás PIN-kód",

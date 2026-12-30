@@ -883,6 +883,8 @@
  "Nothing to replay.": "Tekrar izlenecek bir şey yok.",
  "Continue watching": "İzlemeye devam et",
  "Next episode": "Sonraki bölüm",
+ "Previous episode": "Önceki bölüm",
+ "Episodes": "Bölümler",
  "Starts in %d s. OK: now. Back: stop.": "%d sn sonra başlar. OK: şimdi. Geri: durdur.",
  "Enter the PIN": "PIN kodunu girin",
  "Wrong PIN": "Yanlış PIN",

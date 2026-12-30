@@ -917,6 +917,8 @@
  "Nothing to replay.": "Нечего пересмотреть.",
  "Continue watching": "Продолжить просмотр",
  "Next episode": "Следующая серия",
+ "Previous episode": "Предыдущая серия",
+ "Episodes": "Эпизоды",
  "Starts in %d s. OK: now. Back: stop.": "Начнётся через %d с. OK: сейчас. Назад: стоп.",
  "Enter the PIN": "Введите PIN-код",
  "Wrong PIN": "Неверный PIN-код",

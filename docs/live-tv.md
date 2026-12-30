@@ -102,6 +102,7 @@ While a film or an episode plays:
 | Left / Right, Rewind / Forward | Back 10 s / forward 30 s |
 | Back, Stop | Back to the list it was chosen from; the live channel plays again behind it |
 | Up / Down | Show the banner (time played and length) |
+| Red | An episode: the series' seasons and episodes, on the one that plays |
 
 The place you left a film or an episode is kept on the TV (the last 60 titles); the list shows it as a badge, and it starts there
 next time (Options > **Start from the beginning** plays it from the start). **Continue watching**, at the top of **Movies** and of **Series**, lists what was left
@@ -111,6 +112,9 @@ out of the list (its place is forgotten too).
 
 **Favourite films and series.** **Green** on a film or a series (or on one of its seasons or episodes) adds it to **Favourites**, under
 Continue watching, or takes it out again. They are kept on the TV, apart from the favourite channels.
+
+**Episodes of a series.** While an episode plays, **Red** (or Options > **All episodes**) opens the series' seasons and episodes, on the
+episode that plays; Back goes up to the series' categories. Options also has **Previous episode** and **Next episode** when there is one.
 
 **Next episode.** When an episode ends, also one that was opened from Continue watching, the next one (the next season after the last episode of one) starts after a
 10-second countdown: **OK** starts it at once, **Back** stops and goes back to the list.
@@ -149,7 +153,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 | Green | Add / remove favourite | Add / remove favourite |
 | Yellow | Options (the rows that apply, in this order: audio language, subtitles, quality, favourite, sleep timer, previous channel, TV guide (the time grid), manage channels and VOD, statistics; for a film only the first ones, up to the sleep timer) | Options: favourite, Replay, filters (films and series: start from the beginning, favourite, all episodes, remove from Continue watching) |
 | Blue | Statistics | Replay of the channel, when its server keeps one; a film or series: remove it from Continue watching |
-| Red | | [Search](#search) everything (the TV's keyboard) |
+| Red | An episode: the series' seasons and episodes | [Search](#search) everything (the TV's keyboard) |
 | Back | Return to the launcher | Leave the search or clear filters, then close the guide (in Movies and Series: one level up, and from the categories out of the guide) |
 
 The colour keys that do something are shown at the bottom of the channel list and of the time grid, above the posters of films and series,

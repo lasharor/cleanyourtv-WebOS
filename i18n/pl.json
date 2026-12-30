@@ -1067,6 +1067,8 @@
  "Dark background": "Ciemne tło",
  "%d min left": "Zostało %d min",
  "Next episode": "Następny odcinek",
+ "Previous episode": "Poprzedni odcinek",
+ "Episodes": "Odcinki",
  "Nothing to continue": "Nie ma czego kontynuować",
  "Jellyfin is not connected: set it up from Add-ons > Jellyfin continue watching > Set up from your phone.": "Jellyfin nie jest połączony: skonfiguruj go w Dodatki > Jellyfin continue watching > Skonfiguruj z telefonu.",
  "No Jellyfin app is installed: Jellyfin, Litefin or Moonfin.": "Nie zainstalowano żadnej aplikacji Jellyfin: Jellyfin, Litefin ani Moonfin.",

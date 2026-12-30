@@ -770,6 +770,8 @@
   "other": "%d min. tilbage"
  },
  "Next episode": "Næste afsnit",
+ "Previous episode": "Forrige afsnit",
+ "Episodes": "Afsnit",
  "Nothing to continue": "Intet at fortsætte med",
  "The Jellyfin app did not open.": "Jellyfin-appen kunne ikke åbnes.",
  "Jellyfin refused the user name or password": "Jellyfin afviste brugernavnet eller adgangskoden",

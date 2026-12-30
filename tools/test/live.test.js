@@ -810,6 +810,59 @@ run(async () => {
       [9, 700, 5900].forEach(at => leave(at, 6000));
       ok(kept.join() === '700,0', 'a film left at once keeps its place; later it is the new one, and none at the end');
     }
+    // from an episode that plays: Red or Options > All episodes opens the series at that episode
+    {
+      const calls = [];
+      const env = {
+        byNum: {
+          '-1': {
+            row: { name: 'Ep 2', lib: { kind: 'series', type: 'ep', id: 'e2', extra: { sid: '7', sn: 'Show' } } },
+            seq: null,
+          },
+        },
+        cur: -1,
+        saveVodPos: () => calls.push('save'),
+        localStorage: { getItem: () => '5' },
+        firstPlayable: () => 5,
+        play: n => calls.push('play' + n),
+        forceG: 0,
+        video: { pause: () => calls.push('pause') },
+        layer: (n, on) => calls.push(n + ':' + (on ? 1 : 0)),
+        M: { open: true },
+        seriesLevel: (sid, name) => ({ title: name, sid: sid, req: '/api', rows: null, ci: 0 }),
+        Q: '',
+        RP: { on: true },
+        L: { open: false, col: '', m: '', g: 0, ci: 0, list: [] },
+        LB: {},
+        exIndex: () => 5,
+        drawList: () => calls.push('draw'),
+        fetchVisible: () => calls.push('fetch'),
+        $: () => ({ classList: { add: () => calls.push('gd') } }),
+      };
+      const ev = pageFn(['episodesOfVod', 'epOf'], env);
+      ok(
+        ev() === true &&
+          env.L.m === 'series' &&
+          env.L.g === 5 &&
+          env.LB.series.stack.length === 2 &&
+          env.LB.series.stack[1].sid === '7' &&
+          env.LB.series.stack[1].pick === 'e2' &&
+          calls.join() === 'save,play5,lv-osd:0,lv-menu:0,draw,gd,lv-guide:1,fetch',
+        'from an episode, Red or Options > All episodes opens the series at that episode'
+      );
+      env.byNum[-1].row.lib = { kind: 'movie', type: 'movie' };
+      env.LB = {};
+      calls.length = 0;
+      ok(ev() === false && !calls.length, 'from a film, there are no episodes to open');
+      ok(
+        /ic: 'series', label: t\('All episodes'\)/.test(src) &&
+          /k === 403 && episodesOfVod\(\)/.test(src) &&
+          /'kr', t\('Episodes'\)/.test(src) &&
+          /label: t\('Previous episode'\)/.test(src) &&
+          /ic: 'next',\s*label: t\('Next episode'\)/.test(src),
+        'an episode: Red and Options reach the episodes, Previous episode and Next episode'
+      );
+    }
     // the menu on top separates radio from TV: each has its own total and its own categories
     const kat = src.indexOf('  function countKinds(');
     const kinds = new Function('return ' + src.slice(kat, src.indexOf('\n  }\n', kat) + 4))()([

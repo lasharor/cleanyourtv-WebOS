@@ -929,6 +929,8 @@
  "Nothing to replay.": "لا يوجد ما يُعاد.",
  "Continue watching": "متابعة المشاهدة",
  "Next episode": "الحلقة التالية",
+ "Previous episode": "الحلقة السابقة",
+ "Episodes": "الحلقات",
  "Starts in %d s. OK: now. Back: stop.": "يبدأ خلال %d ث. موافق: الآن. رجوع: إيقاف.",
  "Enter the PIN": "أدخل رمز PIN",
  "Wrong PIN": "رمز PIN غير صحيح",

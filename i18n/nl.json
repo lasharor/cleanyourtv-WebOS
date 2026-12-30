@@ -817,6 +817,8 @@
  "No, keep them": "Nee, behouden",
  "%d min left": "nog %d min",
  "Next episode": "Volgende aflevering",
+ "Previous episode": "Vorige aflevering",
+ "Episodes": "Afleveringen",
  "Nothing to continue": "Niets om verder te kijken",
  "Jellyfin is not connected: set it up from Add-ons > Jellyfin continue watching > Set up from your phone.": "Jellyfin is niet gekoppeld: stel het in via Add-ons > Jellyfin verder kijken > Instellen met je telefoon.",
  "No Jellyfin app is installed: Jellyfin, Litefin or Moonfin.": "Er is geen Jellyfin-app geïnstalleerd: Jellyfin, Litefin of Moonfin.",
