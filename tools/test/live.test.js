@@ -40,6 +40,10 @@ run(async () => {
   const pl = await serve((q, r) => r.end('#EXTM3U\n#EXTINF:-1 group-title="G",Chan A\nhttp://127.0.0.1:1/live/u/p/1.m3u8\n'));
   const pairInfo = (await ask('/api/live/pair', 'POST')).j;
   ok(/^\d{6}$/.test(String(pairInfo.code)) && /^http:\/\//.test(pairInfo.url), 'live pairing gives a 6 digit code and an address');
+  {
+    const po = await ask('/api/live/power/off', 'POST');
+    ok(po.code === 200 && po.j && po.j.returnValue === true, 'sleep timer: the service switches the TV off for the Live TV page');
+  }
   const pairPort = new nc.URL(pairInfo.url).port;
   const form = code => 'code=' + code + '&epg=&playlist=' + encodeURIComponent(pl.url + '/pl.m3u');
   ok((await post('http://127.0.0.1:' + pairPort + '/set', form('000000'))).status === 403, 'a wrong code is refused');

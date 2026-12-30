@@ -3265,7 +3265,7 @@ var LIVE = (function () {
     var ms = SL.at - Date.now();
     if (ms <= 0) {
       setSleep(0);
-      api('/api/power/off', {}).catch(function () {});
+      api(LIVE_API + '/power/off', {}).catch(function () {});
       return;
     }
     if (ms <= 60000 && o.on) {
