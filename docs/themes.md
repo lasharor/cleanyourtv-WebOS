@@ -260,7 +260,7 @@ when the focus moves down into it (Back or Up closes it); a dock at the top leav
 ### Scenes and the glass clock
 
 `effects.scenes` `couch` shows five landscapes that ship with the launcher (Night, Golden hour, Waterline, Fog, Dawn), each for
-`effects.sceneSecs` seconds, cross-faded. They take the place of `effects.wallpaper` and of [Wallpapers](wallpapers.md).
+`effects.sceneSecs` seconds, cross-faded; a change waits until the arrow keys have been still for three seconds. They take the place of `effects.wallpaper` and of [Wallpapers](wallpapers.md).
 `clock.style` `glass` draws the time as a large glass clock in Antonio: its fill is a blurred, brightened copy of the scene, with a thin
 rim and a sheen. In four scenes the scenery is cut out of the photo and drawn over the clock, so the peaks stand in front of the digits;
 in Waterline the clock sits on the water with a reflection under it. Each scene places the clock and the date above it, so the other

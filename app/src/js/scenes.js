@@ -150,12 +150,15 @@ var SCENES = (function () {
   var lib = COUCH /* active scene list */,
     custom = false /* whether lib comes from the theme */,
     customBase = ''; /* URL prefix for custom scene images */
+  var FROST_W = 480,
+    FROST_H = 270; /* the size the frosted backdrop is drawn at (drawFrost) */
   var box = null,
     frost = null,
     solo = null,
     els = [],
     cur = 0,
     timer = 0,
+    sceneAge = 0 /* seconds the scene has been on */,
     shownHm = '',
     on = false,
     secs = 20,
@@ -200,7 +203,9 @@ var SCENES = (function () {
     });
     document.body.insertBefore(box, document.body.firstChild);
     /* frosted glass behind the app grid (cards.style glass): the blurred scene instead of the dark layer */
-    frost = document.createElement('div');
+    frost = document.createElement('canvas');
+    frost.width = FROST_W;
+    frost.height = FROST_H;
     frost.id = 'sglass';
     $('view').parentNode.insertBefore(frost, $('view')); /* #view is inside #homepage, not the body */
   }
@@ -308,12 +313,16 @@ var SCENES = (function () {
     }
     return (i + 1) % lib.length;
   }
+  /* a new full-screen photo costs a few frames, so the scene does not change while the arrow keys are in use: looked at every second */
   function arm() {
     clearInterval(timer);
-    if (on)
+    sceneAge = 0;
+    if (on && !document.hidden)
       timer = setInterval(function () {
+        if (++sceneAge < secs || (lastMove > 0 && performance.now() - lastMove < 3000)) return;
+        sceneAge = 0;
         show(nextFrom(cur));
-      }, secs * 1000);
+      }, 1000);
   }
   /* the theme decides: scenes on or off, how long each stays, the glass clock with or without them */
   function apply(th) {
@@ -400,13 +409,49 @@ var SCENES = (function () {
       });
     if (solo && solo.style.display !== 'none') drawClock(solo, null, x);
   }
+  /* the frosted scene behind the app grid, drawn small and stretched by the GPU: as a CSS background it was rastered at the screen's
+     full resolution (4K on a TV with devicePixelRatio 2) each time the grid opened, which made it stutter. It is blurred already, so
+     the small size does not show. Until the picture is there, or when it cannot be loaded, the dark tint alone is behind the grid. */
+  function drawFrost(g) {
+    var el = frost;
+    if (!el || el._url === g || (!g && !el._url)) return;
+    var cx = el.getContext('2d');
+    if (!cx) return;
+    el._url = g;
+    function paint(im) {
+      cx.clearRect(0, 0, FROST_W, FROST_H);
+      if (im) cx.drawImage(im, 0, 0, FROST_W, FROST_H);
+      var gr = cx.createLinearGradient(0, 0, 0, FROST_H);
+      gr.addColorStop(0, 'rgba(16,14,26,0.34)');
+      gr.addColorStop(1, 'rgba(16,14,26,0.46)');
+      cx.fillStyle = gr;
+      cx.fillRect(0, 0, FROST_W, FROST_H);
+      el._painted = !!im;
+    }
+    if (!g) {
+      cx.clearRect(0, 0, FROST_W, FROST_H);
+      el._painted = false;
+      return;
+    }
+    if (!el._painted) paint(null);
+    var im = new Image();
+    im.onload = function () {
+      if (el === frost && el._url === g) paint(im);
+    };
+    im.onerror = function () {
+      if (el !== frost || el._url !== g) return;
+      paint(null);
+      el._url = ''; /* the next call tries again */
+    };
+    im.src = g.slice(5, -2); /* fillOf gives url("...") */
+  }
   /* glass cards: the blurred scene behind each card, lined up with the screen; without scenes the CSS gives a plain frosted panel */
   function glassCards() {
     var cards = $('cards');
     if (!cards) return;
     var els2 = cards.children,
       g = cardsGlass() && on ? fillOf(lib[cur]) : '';
-    if (frost) frost.style.backgroundImage = g ? 'linear-gradient(rgba(16,14,26,0.34),rgba(16,14,26,0.46)),' + g : '';
+    drawFrost(g);
     for (var i = 0; i < els2.length; i++) {
       var el = els2[i];
       if (!/\bcard-(weather|ha-|frame\b)/.test(el.className)) continue;

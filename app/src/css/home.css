@@ -1555,7 +1555,8 @@ body.scenes-on {
   color: var(--acc-ink);
   text-shadow: none;
 }
-/* the app grid over frosted glass (scenes.js #sglass) instead of the dark layer, with scenes and glass cards */
+/* the app grid over frosted glass (scenes.js #sglass, a small canvas stretched to the screen) instead of the dark layer, with scenes
+   and glass cards */
 #sglass {
   position: absolute;
   left: 0;
@@ -1565,9 +1566,6 @@ body.scenes-on {
   z-index: 1;
   opacity: 0;
   pointer-events: none;
-  background-size:
-    100% 100%,
-    1920px 1080px;
   transition: opacity calc(0.25s * var(--spd)) linear;
 }
 .scenes-on[data-cards="glass"].grid-open #sglass {
