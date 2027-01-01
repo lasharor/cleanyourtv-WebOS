@@ -21,6 +21,10 @@ on logs && units="$units remotelogger service-logger"
 on suggestions && { units="$units contentminer nudge"; bins="$bins sportsalarm"; }
 on tracking && bins="$bins acr2"
 on ads && bins="$bins adoverlay-service"
+# nudge does not end when it is asked to (seen on webOS 9.2.2): systemd kills it after 90 s, and once it crashed meanwhile. LG's fault
+# manager answers any crash report with a reboot at the next power-off instead of standby. SIGKILL ends it at once, without a report;
+# the stop below then keeps systemd from starting it again.
+on suggestions && systemctl kill -s KILL nudge.service 2>/dev/null
 # --no-block: contentminer can take a minute to stop, which held up the rest of the script (and the manager waiting for it)
 for s in $units; do systemctl --no-block stop $s.service 2>&1 | sed "s/^/$s: /"; done
 # luna dynamic services: bind a do-nothing stub over the binary so ls-hubd cannot start them
