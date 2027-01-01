@@ -196,6 +196,21 @@ run(async () => {
     adHosts('{"settings":{"smartServiceCountryCode2":"x; rm"}}')[0] === '127.0.0.1 ' + base + ' # cleanyourtv-debloat',
     'only a two-letter code is used'
   );
+  // nudge hangs when it is asked to end, and a crash on the way makes the TV reboot at power-off: it is killed first, then stopped
+  const unitsBlock = stop.slice(stop.indexOf('on() {'), stop.indexOf('# luna dynamic services'));
+  fs.writeFileSync(path.join(fakeBin, 'systemctl'), '#!/bin/sh\necho "$*" >> "$CALLS"\n', { mode: 0o755 });
+  const unitCalls = group => {
+    const calls = path.join(tmp, 'systemctl-' + group);
+    fs.writeFileSync(calls, '');
+    cp.spawnSync('/bin/sh', ['-c', 'G=" ' + group + ' "\n' + unitsBlock], {
+      env: Object.assign({}, process.env, { CALLS: calls, PATH: fakeBin + path.delimiter + process.env.PATH }),
+    });
+    return fs.readFileSync(calls, 'utf8').trim().split('\n');
+  };
+  const sugg = unitCalls('suggestions'),
+    killed = sugg.indexOf('kill -s KILL nudge.service');
+  ok(killed >= 0 && killed < sugg.indexOf('--no-block stop nudge.service'), 'nudge is killed and then stopped: ' + sugg.join(' | '));
+  ok(unitCalls('logs').join().indexOf('nudge') < 0, 'with the suggestions group off nudge is left alone');
   // the installer waits until the TV says "installed" before it removes the package: on an update the files are there already, and an early
   // yes deleted the package while the TV was still unpacking it, so the old version stayed in place
   const installSh = fs.readFileSync(path.join(root, 'install.sh'), 'utf8');
