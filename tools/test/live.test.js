@@ -794,6 +794,48 @@ run(async () => {
         'films and series: OK goes on from the place without a question'
       );
     }
+    // Up and Down (CH+ / CH-) stay in the category the channel was chosen in
+    {
+      const ch = (num, cat, more) => Object.assign({ num, key: 'k' + num, cats: [cat], fl: 0, url: 'u' + num }, more);
+      const chans = [ch(1, 'A'), ch(2, 'A'), ch(3, 'B'), ch(4, 'B', { url: '' }), ch(5, 'B'), ch(6, 'R', { fl: 8 }), ch(7, 'A')];
+      const byNum = {},
+        byKey = {};
+      chans.forEach(c => (byNum[c.num] = byKey[c.key] = c));
+      const zap = (tab, from, d, more) => {
+        let to = 'osd';
+        const store = { 'live.tab': tab };
+        const e = Object.assign(
+          {
+            byNum,
+            byKey,
+            chans,
+            cur: from,
+            groups: ['A', 'B', 'R'],
+            EX: [{ k: 'radio' }],
+            L: { m: 'movie' },
+            S: { fav: ['k5', 'k1', 'k6', 'k7'], recent: ['k3', 'k7', 'k1'] },
+            startFav: false,
+            zapRec: null,
+            isLocked: () => false,
+            showOsd: () => {},
+            play: n => (to = n),
+            localStorage: { getItem: k => store[k], setItem: (k, v) => (store[k] = v) },
+          },
+          more
+        );
+        pageFn(['step', 'zapList', 'baseList', 'guideTab', 'exOf', 'gb', 'isRadio'], e)(d);
+        return to + '|' + store['live.tab'];
+      };
+      ok(
+        zap('1', 5, 1) === '1|1' && zap('1', 1, 1) === '7|1' && zap('1', 7, 1) === '5|1' && zap('1', 5, -1) === '7|1',
+        'Up and Down in Favourites: the next favourite, in their order, round to the first'
+      );
+      ok(zap('g:B', 3, 1) === '5|g:B' && zap('g:B', 5, 1) === '3|g:B', 'in a category: its channels that have a stream');
+      ok(zap('0', 2, 1) === '3|0' && zap('0', 7, 1) === '1|0', 'All channels: every TV channel, no station');
+      ok(zap('1', 3, 1) === '5|g:B', 'a channel that is no favourite: on in its own category, and it stays there');
+      ok(zap('2', 7, 1, { zapRec: ['k7', 'k1', 'k3'] }) === '1|2', 'Recent: in the order it had when the channel was chosen');
+      ok(zap('x:radio', 6, 1) === 'osd|x:radio', 'the only station: nothing loads again');
+    }
     // a film left in its first seconds keeps the place it had, so it stays in Continue watching
     {
       const kept = [],

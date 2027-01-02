@@ -2201,8 +2201,8 @@ var LIVE = (function () {
     if (F.q && c.q !== F.q) return false;
     return true;
   }
-  function baseList(g) {
-    var radio = L.m === 'radio';
+  function baseList(g, radio) {
+    if (radio === undefined) radio = L.m === 'radio';
     function ofKind(c) {
       return c && isRadio(c) === radio;
     }
@@ -2529,7 +2529,8 @@ var LIVE = (function () {
   }
   /* remembers the tab a channel is chosen from, so the guide opens on it again */
   function keepTab() {
-    if (L.m === 'search') return;
+    if (L.m === 'search' || isLib()) return; /* a film leaves the category of the channels as it was */
+    if (L.g === 2) zapRec = S.recent.slice();
     try {
       localStorage.setItem('live.tab', L.g < 3 ? String(L.g) : exOf(L.g) ? 'x:' + exOf(L.g).k : 'g:' + groups[L.g - gb()]);
     } catch (e) {}
@@ -2613,6 +2614,8 @@ var LIVE = (function () {
     fetchVisible();
   }
   function closeList() {
+    /* closed on a category that has the channel on: Up and Down go on in it, and the guide opens on it again */
+    if (L.open && L.col === 'c' && !RP.on && cur > 0 && L.list.indexOf(byNum[cur]) >= 0) keepTab();
     L.open = false;
     endMove(true);
     GR.data = {};
@@ -5098,18 +5101,64 @@ var LIVE = (function () {
         }, 3000);
       });
   }
+  /* what Up and Down (CH+ / CH-) go through while watching: the category the channel was chosen in (Favourites stay Favourites), as the
+     guide opens on it. A channel that is not in it (typed, found by a search) goes on in its own category. Recent keeps the order it
+     had when the channel was chosen: zapping changes it. */
+  var zapRec = null;
+  function zapList(c) {
+    var radio = !!c && isRadio(c),
+      tab = '';
+    function list(g) {
+      if (g !== 2) return baseList(g, radio);
+      if (!zapRec) zapRec = S.recent.slice();
+      return zapRec
+        .map(function (k) {
+          return byKey[k];
+        })
+        .filter(function (x) {
+          return x && isRadio(x) === radio;
+        });
+    }
+    if (!c) return baseList(0, false);
+    try {
+      tab = localStorage.getItem('live.tab') || '';
+    } catch (e) {}
+    if (!tab && startFav) tab = '1';
+    var own = false,
+      g = guideTab(
+        tab,
+        groups,
+        c,
+        function (n) {
+          own = !(exOf(n) && !radio) && list(n).indexOf(c) >= 0;
+          return own;
+        },
+        EX.map(function (x) {
+          return x.k;
+        })
+      );
+    if (!own) {
+      try {
+        localStorage.setItem('live.tab', g < 3 ? String(g) : 'g:' + groups[g - gb()]);
+      } catch (e) {}
+    }
+    return list(g);
+  }
   function step(d) {
-    var i = chans.indexOf(byNum[cur]),
-      n = chans.length,
-      r = !!(byNum[cur] && isRadio(byNum[cur]));
-    /* Up and Down zap through the channels that have a stream: radio stations among themselves, TV channels among themselves */
+    var c = byNum[cur],
+      l = zapList(c),
+      i = l.indexOf(c),
+      n = l.length;
+    /* only channels that have a stream; radio stations among themselves, TV channels among themselves */
     for (var k = 0; k < n; k++) {
       i = (i + d + n) % n;
-      if (chans[i].url && isRadio(chans[i]) === r && !isLocked(chans[i])) {
-        play(chans[i].num, false, 180);
+      if (l[i] === c) break;
+      if (l[i].url && !isLocked(l[i])) {
+        play(l[i].num, false, 180);
         return;
       }
     }
+    if (c) showOsd(); /* the only one there */
   }
   var guideNext = false;
   o.enter = function (guide) {

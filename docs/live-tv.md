@@ -141,7 +141,7 @@ that only plays a playlist or external boxes. The two switches are independent, 
 
 | Key | Watching | In the guide (OK) |
 |---|---|---|
-| Up / Down, CH+ / CH- | Next / previous channel | Move; CH+ / CH- page |
+| Up / Down, CH+ / CH- | Next / previous channel of the category it was chosen in (in **Favourites**: the next favourite) | Move; CH+ / CH- page |
 | Left / Right | The [programmes of the channel](#the-channel-banner) | Left: one level up, to the [categories and the menu](#finding-your-way-in-the-guide); between posters the previous / next one; in the [time grid](#the-time-grid) the previous / next programme |
 | Digits | Jump to a channel number (playlist order, or [only favourites](#managing-what-shows-from-a-phone-or-computer)); 0 on its own: the channel watched before | Same |
 | OK | Open the guide (on a past programme chosen in the banner: Replay) | Play the channel (the one already on goes on without loading again; in the time grid, a past programme with Replay plays again) |
